@@ -1,0 +1,21 @@
+# Owner's active attention. Copy to state/attention.local.toml (gitignored).
+# Entries are appended by `bin/aw attention add`; baselines are edited by hand.
+# Counted: framing, exchanges, copy-paste, reviews, decisions, manual fixes, context recovery.
+# Not counted: compute or waiting time.
+# transitions.local.toml and reviews.local.toml need no example: bin/aw creates them
+# on the first `bin/aw ack` / `bin/aw review-log`.
+schema = 1
+
+[[baselines]]
+mission = "example-app/2026-01-01-example-mission"
+minutes = 45                         # owner's active time for the same work without the workflow
+estimated = true
+basis = "How the baseline was obtained."
+
+[[entries]]
+at = "2026-01-01T10:00-04:00"
+mission = "example-app/2026-01-01-example-mission"
+kind = "framing"                     # framing | exchange | copy_paste | review | decision | manual_fix | context_recovery | install
+minutes = 2.0
+observed = false
+note = "What the owner spent the time on."

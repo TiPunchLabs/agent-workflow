@@ -1,0 +1,517 @@
+#!/usr/bin/env python3
+"""aw — Agent Mission Workflow helper for the Codex pilot pane.
+
+Reads the registries (projects.local.toml, missions.local.toml), scans mission
+artifacts, records handled transitions in an append-only ledger, checks a Herdr
+agent before any hand-off, and logs human attention. Stdlib only, so it runs
+inside the Codex sandbox without a package cache.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+PROJECTS = ROOT / "projects.local.toml"
+MISSIONS = ROOT / "missions.local.toml"
+LEDGER = ROOT / "state" / "transitions.local.toml"
+ATTENTION = ROOT / "state" / "attention.local.toml"
+REVIEWS = ROOT / "state" / "reviews.local.toml"
+CODEX_SESSIONS = Path.home() / ".codex" / "sessions"
+
+MISSION_STATUSES = {
+    "framing", "planned", "in_progress", "in_review", "correcting",
+    "awaiting_decision", "blocked", "on_hold", "done",
+}
+STEP_STATUSES = {"todo", "dispatched", "delivered", "in_review", "correcting", "accepted", "on_hold", "blocked"}
+ATTENTION_KINDS = {
+    "framing", "exchange", "copy_paste", "review", "decision",
+    "manual_fix", "context_recovery", "install",
+}
+VERDICT_RE = re.compile(
+    r"(?im)^(?:-\s*)?verdict\s*:\s*\**\s*(PASS_WITH_RESERVATIONS|CHANGES_REQUESTED|PASS|PARTIAL|BLOCKED|FAIL|NOT_VERIFIED)"
+)
+ARTIFACT_RE = re.compile(r"^(mission|prompt|report|pr-draft|review-brief(?:-\d+)?|review(?:-\d+)?(?:-claude)?)\.md$")
+VERSION_RE = re.compile(r"(?im)^(?:-\s*)?version\s*:\s*`?([0-9a-f]{7,64})")
+REVIEW_FILE_RE = re.compile(r"^review(?:-(\d+))?(-claude)?\.md$")
+
+
+def now() -> str:
+    """Return the local time as an ISO 8601 string, minute precision."""
+    return dt.datetime.now().astimezone().isoformat(timespec="minutes")
+
+
+def load(path: Path) -> dict[str, Any]:
+    """Parse a TOML file, or return an empty dict if it does not exist."""
+    if not path.exists():
+        return {}
+    with path.open("rb") as fh:
+        return tomllib.load(fh)
+
+
+def toml_str(value: str) -> str:
+    """Encode a string as a TOML basic string."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def append_entry(path: Path, table: str, fields: dict[str, Any]) -> None:
+    """Append one [[table]] entry to an append-only ledger file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [f"\n[[{table}]]"]
+    for key, val in fields.items():
+        if isinstance(val, bool):
+            lines.append(f"{key} = {'true' if val else 'false'}")
+        elif isinstance(val, (int, float)):
+            lines.append(f"{key} = {val}")
+        else:
+            lines.append(f"{key} = {toml_str(str(val))}")
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    load(path)  # fail loudly if the append produced invalid TOML
+
+
+def sha256(path: Path) -> str:
+    """Return the SHA-256 of a file's bytes."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def projects_by_id() -> dict[str, dict[str, Any]]:
+    """Index registered projects by id."""
+    return {p["id"]: p for p in load(PROJECTS).get("projects", [])}
+
+
+def missions() -> list[dict[str, Any]]:
+    """Return registered missions."""
+    return load(MISSIONS).get("missions", [])
+
+
+def mission_dir(m: dict[str, Any], projects: dict[str, dict[str, Any]]) -> Path:
+    """Resolve a mission's artifact directory."""
+    return Path(projects[m["project"]]["path"]) / m["dir"]
+
+
+def handled() -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """Index ledger transitions by (mission id, artifact)."""
+    idx: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for t in load(LEDGER).get("transitions", []):
+        idx.setdefault((t["mission"], t["artifact"]), []).append(t)
+    return idx
+
+
+def classify(path: Path, version: str) -> dict[str, Any]:
+    """Describe an artifact: kind, verdict, finalized flag, version match."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    kind = ARTIFACT_RE.match(path.name).group(1)  # type: ignore[union-attr]
+    verdict_m = VERDICT_RE.search(text)
+    verdict = verdict_m.group(1) if verdict_m else None
+    final = verdict is not None if kind.startswith(("review", "report")) and "brief" not in kind else True
+    return {
+        "artifact": path.name,
+        "kind": kind,
+        "verdict": verdict,
+        "finalized": final,
+        "mentions_version": bool(version) and version in text,
+        "mtime": dt.datetime.fromtimestamp(path.stat().st_mtime).astimezone().isoformat(timespec="minutes"),
+        "sha256": sha256(path),
+    }
+
+
+def cmd_check(_: argparse.Namespace) -> int:
+    """Validate both registries and every path they point to."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    try:
+        pdata, mdata = load(PROJECTS), load(MISSIONS)
+        load(LEDGER)
+        load(ATTENTION)
+    except tomllib.TOMLDecodeError as exc:
+        print(f"FAIL toml: {exc}")
+        return 1
+    pilot = pdata.get("pilot", {})
+    if not Path(pilot.get("folder", "")).is_dir():
+        errors.append("pilot.folder missing or not a directory")
+    projects = projects_by_id()
+    for pid, p in projects.items():
+        for key in ("path",):
+            if not Path(p.get(key, "")).is_dir():
+                errors.append(f"project {pid}: {key} not a directory: {p.get(key)}")
+        md = Path(p.get("path", "")) / p.get("missions_dir", "")
+        if not md.is_dir():
+            errors.append(f"project {pid}: missions_dir not found: {md}")
+        doc = p.get("workflow_doc")
+        if doc and not Path(doc).is_file():
+            errors.append(f"project {pid}: workflow_doc not found: {doc}")
+    seen: set[str] = set()
+    for m in mdata.get("missions", []):
+        mid = m.get("id", "?")
+        if mid in seen:
+            errors.append(f"mission {mid}: duplicate id")
+        seen.add(mid)
+        if m.get("project") not in projects:
+            errors.append(f"mission {mid}: unknown project {m.get('project')}")
+            continue
+        if m.get("status") not in MISSION_STATUSES:
+            errors.append(f"mission {mid}: bad status {m.get('status')}")
+        if not mission_dir(m, projects).is_dir():
+            errors.append(f"mission {mid}: dir not found {mission_dir(m, projects)}")
+        step_ids = {s["id"] for s in m.get("steps", [])}
+        for s in m.get("steps", []):
+            if s.get("status") not in STEP_STATUSES:
+                errors.append(f"mission {mid} step {s['id']}: bad status {s.get('status')}")
+            for dep in s.get("depends_on", []):
+                if dep not in step_ids:
+                    errors.append(f"mission {mid} step {s['id']}: unknown dependency {dep}")
+        if m.get("status") != "done" and not m.get("next_action"):
+            warnings.append(f"mission {mid}: active without next_action")
+    for line in errors:
+        print(f"FAIL {line}")
+    for line in warnings:
+        print(f"WARN {line}")
+    print(f"{'OK' if not errors else 'FAIL'}: {len(projects)} project(s), {len(seen)} mission(s), "
+          f"{len(errors)} error(s), {len(warnings)} warning(s)")
+    return 1 if errors else 0
+
+
+def scan() -> dict[str, Any]:
+    """Build the status snapshot used by `aw point`."""
+    projects = projects_by_id()
+    idx = handled()
+    out: dict[str, Any] = {"generated_at": now(), "missions": [], "decisions": [], "unregistered": []}
+    registered_dirs: set[Path] = set()
+    for m in missions():
+        if m["project"] not in projects:
+            continue
+        d = mission_dir(m, projects)
+        registered_dirs.add(d.resolve())
+        new = []
+        if d.is_dir():
+            for f in sorted(d.iterdir()):
+                if not f.is_file() or not ARTIFACT_RE.match(f.name):
+                    continue
+                info = classify(f, m.get("version_under_review", ""))
+                done = [t for t in idx.get((m["id"], f.name), []) if t["sha256"] == info["sha256"]]
+                if not done:
+                    new.append(info)
+        entry = {
+            "id": m["id"], "project": m["project"], "status": m["status"],
+            "owner_current": m.get("owner_current", ""), "version_under_review": m.get("version_under_review", ""),
+            "review_cycles": f"{m.get('review_cycles_used', 0)}/{m.get('review_cycles_max', '?')}",
+            "next_action": m.get("next_action", ""), "new_artifacts": new,
+            "dir": str(d),
+        }
+        out["missions"].append(entry)
+        for dec in m.get("decisions", []):
+            if dec.get("status") == "open":
+                out["decisions"].append({"mission": m["id"], **dec})
+    for pid, p in projects.items():
+        md = Path(p["path"]) / p.get("missions_dir", "")
+        if md.is_dir():
+            for child in sorted(md.iterdir()):
+                if child.is_dir() and (child / "mission.md").exists() and child.resolve() not in registered_dirs:
+                    out["unregistered"].append(f"{pid}:{child.relative_to(p['path'])}")
+    return out
+
+
+def cmd_point(args: argparse.Namespace) -> int:
+    """Print the grouped status: new artifacts, open decisions, active missions."""
+    snap = scan()
+    if args.json:
+        print(json.dumps(snap, ensure_ascii=False, indent=2))
+        return 0
+    active = [m for m in snap["missions"] if m["status"] != "done" or m["new_artifacts"]]
+    print(f"# Point — {snap['generated_at']}")
+    print(f"\n## Decisions for the owner ({len(snap['decisions'])})")
+    for d in snap["decisions"]:
+        print(f"- [{d['mission']}] {d['id']}: {d['question']}")
+        print(f"    recommendation: {d.get('recommendation', '')}")
+        if d.get("alternative"):
+            print(f"    alternative: {d['alternative']}")
+        if d.get("evidence"):
+            print(f"    evidence: {d['evidence']}")
+    print(f"\n## Active missions ({len(active)})")
+    for m in active:
+        print(f"- {m['id']} [{m['status']}] owner={m['owner_current'] or '-'} "
+              f"version={m['version_under_review'] or '-'} reviews={m['review_cycles']}")
+        print(f"    next: {m['next_action']}")
+        for a in m["new_artifacts"]:
+            flag = "final" if a["finalized"] else "draft"
+            ver = "" if not m["version_under_review"] else (" version-ok" if a["mentions_version"] else " VERSION-MISMATCH")
+            print(f"    NEW {a['artifact']} ({a['kind']}, {flag}, verdict={a['verdict'] or '-'}{ver}, {a['mtime']})")
+    done = len(snap["missions"]) - len(active)
+    print(f"\n## Closed missions: {done} (no new artifact)")
+    if snap["unregistered"]:
+        print("\n## Mission folders not in the registry")
+        for u in snap["unregistered"]:
+            print(f"- {u}")
+    return 0
+
+
+def cmd_ack(args: argparse.Namespace) -> int:
+    """Record that an artifact version was handled; refuse a duplicate."""
+    projects = projects_by_id()
+    m = next((x for x in missions() if x["id"] == args.mission), None)
+    if m is None:
+        print(f"unknown mission {args.mission}", file=sys.stderr)
+        return 2
+    f = mission_dir(m, projects) / args.artifact
+    if not f.is_file():
+        print(f"artifact not found: {f}", file=sys.stderr)
+        return 2
+    digest = sha256(f)
+    if any(t["sha256"] == digest for t in handled().get((m["id"], args.artifact), [])):
+        print(f"ALREADY_HANDLED {m['id']} {args.artifact} {digest[:12]}")
+        return 3
+    append_entry(LEDGER, "transitions", {
+        "mission": m["id"], "artifact": args.artifact, "sha256": digest,
+        "handled_at": now(), "by": args.by, "action": args.action,
+    })
+    print(f"RECORDED {m['id']} {args.artifact} {digest[:12]} -> {args.action}")
+    return 0
+
+
+def herdr_json(*argv: str) -> dict[str, Any]:
+    """Run a herdr CLI command and parse its JSON output."""
+    res = subprocess.run(["herdr", *argv], capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        raise RuntimeError((res.stderr or res.stdout).strip())
+    return json.loads(res.stdout)
+
+
+def cmd_agent_check(args: argparse.Namespace) -> int:
+    """Verify a Herdr agent's identity, working directory and availability."""
+    try:
+        agent = herdr_json("agent", "get", args.target)["result"]["agent"]
+    except (RuntimeError, KeyError, json.JSONDecodeError) as exc:
+        print(f"FAIL agent {args.target}: {exc}")
+        return 1
+    problems = []
+    if args.kind and agent.get("agent") != args.kind:
+        problems.append(f"kind={agent.get('agent')} expected {args.kind}")
+    cwd = agent.get("foreground_cwd") or agent.get("cwd") or ""
+    if args.cwd and Path(cwd).resolve() != Path(args.cwd).resolve():
+        problems.append(f"cwd={cwd} expected {args.cwd}")
+    status = agent.get("agent_status")
+    if status not in ("idle", "done"):
+        problems.append(f"status={status} (not available)")
+    summary = f"{args.target} pane={agent.get('pane_id')} kind={agent.get('agent')} status={status} cwd={cwd}"
+    print(("FAIL " + "; ".join(problems) + " — " if problems else "OK ") + summary)
+    return 1 if problems else 0
+
+
+def cmd_attention(args: argparse.Namespace) -> int:
+    """Log or summarize the owner's active minutes."""
+    if args.action == "add":
+        if args.kind not in ATTENTION_KINDS:
+            print(f"kind must be one of {sorted(ATTENTION_KINDS)}", file=sys.stderr)
+            return 2
+        append_entry(ATTENTION, "entries", {
+            "at": now(), "mission": args.mission, "kind": args.kind,
+            "minutes": float(args.minutes), "observed": not args.estimated, "note": args.note or "",
+        })
+        print("RECORDED")
+        return 0
+    entries = load(ATTENTION).get("entries", [])
+    baselines = {b["mission"]: b for b in load(ATTENTION).get("baselines", [])}
+    by_mission: dict[str, dict[str, Any]] = {}
+    for e in entries:
+        s = by_mission.setdefault(e["mission"], {"minutes": 0.0, "interruptions": 0, "estimated": False})
+        s["minutes"] += e["minutes"]
+        s["interruptions"] += 1
+        s["estimated"] |= not e.get("observed", True)
+    for mid, s in by_mission.items():
+        b = baselines.get(mid)
+        ratio = f"{s['minutes'] / b['minutes']:.0%}" if b else "n/a"
+        base = f"{b['minutes']} min ({'estimated' if b.get('estimated') else 'observed'})" if b else "none"
+        print(f"{mid}: {s['minutes']:.1f} min, {s['interruptions']} interruption(s)"
+              f"{' (contains estimates)' if s['estimated'] else ''}; baseline {base}; ratio {ratio}")
+    return 0
+
+
+def find_mission(mid: str) -> dict[str, Any] | None:
+    """Return a registered mission by id."""
+    return next((x for x in missions() if x["id"] == mid), None)
+
+
+def review_files(m: dict[str, Any], cycle: int, sha: str) -> list[dict[str, Any]]:
+    """List finalized review files of a cycle whose Version matches the SHA."""
+    out = []
+    d = mission_dir(m, projects_by_id())
+    for f in sorted(d.glob("review*.md")):
+        rm = REVIEW_FILE_RE.match(f.name)
+        if not rm or int(rm.group(1) or 1) != cycle:
+            continue
+        text = f.read_text(encoding="utf-8", errors="replace")
+        vm, ver = VERDICT_RE.search(text), VERSION_RE.search(text)
+        if vm and ver and (ver.group(1).startswith(sha) or sha.startswith(ver.group(1))):
+            out.append({"artifact": f.name, "verdict": vm.group(1),
+                        "reviewer_kind": "claude" if rm.group(2) else "codex"})
+    return out
+
+
+def cmd_review_status(args: argparse.Namespace) -> int:
+    """Decide before dispatching a review: REUSE, ACTIVE or NONE (exit 10, 11, 0)."""
+    m = find_mission(args.mission)
+    if m is None:
+        print(f"unknown mission {args.mission}", file=sys.stderr)
+        return 2
+    done = review_files(m, args.cycle, args.sha)
+    attempts: dict[str, dict[str, Any]] = {}
+    for e in load(REVIEWS).get("attempts", []):
+        if e["mission"] == m["id"] and int(e["cycle"]) == args.cycle and (
+                e["sha"].startswith(args.sha) or args.sha.startswith(e["sha"])):
+            attempts[e["reviewer"]] = e
+    active = [e for e in attempts.values() if e["status"] == "dispatched"]
+    needs_codex = bool(m.get("review_requires_codex", False))
+    for d in done:
+        print(f"COMPLETE {d['artifact']} verdict={d['verdict']} reviewer_kind={d['reviewer_kind']}")
+    for e in attempts.values():
+        print(f"ATTEMPT {e['reviewer']} ({e['reviewer_kind']}) status={e['status']} reason={e.get('reason', '')} at={e['at']}")
+    usable = [d for d in done if not needs_codex or d["reviewer_kind"] == "codex"]
+    if args.kind:
+        usable = [d for d in usable if d["reviewer_kind"] == args.kind]
+    if usable:
+        print(f"REUSE {usable[0]['artifact']} — a complete review of this cycle and SHA exists; do not dispatch")
+        return 10
+    if active:
+        print(f"ACTIVE {active[0]['reviewer']} — wait for it to finish or for a confirmed stop")
+        return 11
+    if needs_codex and done:
+        print("NONE — only fallback reviews exist; a Codex verdict is still required (use fallback findings for corrections)")
+    else:
+        print("NONE — no complete or active review: dispatch allowed")
+    return 0
+
+
+def cmd_review_log(args: argparse.Namespace) -> int:
+    """Append a review attempt event (dispatched, completed, aborted) to the reviews ledger."""
+    if find_mission(args.mission) is None:
+        print(f"unknown mission {args.mission}", file=sys.stderr)
+        return 2
+    append_entry(REVIEWS, "attempts", {
+        "mission": args.mission, "cycle": args.cycle, "sha": args.sha, "reviewer": args.reviewer,
+        "reviewer_kind": args.kind, "role": args.role, "status": args.status,
+        "reason": args.reason or "", "artifact": args.artifact or "", "at": now(),
+    })
+    print(f"RECORDED review {args.status} {args.mission} cycle={args.cycle} sha={args.sha[:12]} by {args.reviewer}")
+    return 0
+
+
+def codex_rollout(agent: str) -> Path | None:
+    """Find the rollout file of the Codex session running in a Herdr agent."""
+    sess = herdr_json("agent", "get", agent)["result"]["agent"].get("agent_session") or {}
+    sid = sess.get("value") if sess.get("agent") == "codex" else None
+    if not sid:
+        return None
+    files = list(CODEX_SESSIONS.rglob(f"*{sid}.jsonl"))
+    return files[0] if len(files) == 1 else None
+
+
+def cmd_codex_signal(args: argparse.Namespace) -> int:
+    """Classify the latest Codex turn: QUOTA_EXHAUSTED (exit 0) or RUNNING/ENDED/AMBIGUOUS (exit 1)."""
+    try:
+        path = Path(args.rollout) if args.rollout else codex_rollout(args.agent)
+    except (RuntimeError, KeyError, json.JSONDecodeError) as exc:
+        print(f"AMBIGUOUS herdr: {exc}")
+        return 1
+    if path is None or not path.is_file():
+        print("AMBIGUOUS no unique Codex session file for this agent — keep the relay on command")
+        return 1
+    started: dict[str, str] = {}
+    completed: dict[str, dict[str, Any]] = {}
+    used = None
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if ev.get("type") != "event_msg":
+            continue
+        pl = ev.get("payload", {})
+        if args.since and ev.get("timestamp", "") < args.since:
+            continue
+        if pl.get("type") == "task_started":
+            started[pl.get("turn_id", "")] = ev["timestamp"]
+        elif pl.get("type") == "task_complete":
+            completed[pl.get("turn_id", "")] = pl
+        elif pl.get("type") == "token_count":
+            used = ((pl.get("rate_limits") or {}).get("primary") or {}).get("used_percent", used)
+    src = f"file={path.name} primary_used={used}"
+    if not started and not completed:
+        print(f"AMBIGUOUS no turn since {args.since or 'start'} — {src}")
+        return 1
+    last = max(started.items(), key=lambda kv: kv[1])[0] if started else list(completed)[-1]
+    if last not in completed:
+        print(f"RUNNING turn {last} has not ended — wait; do not switch — {src}")
+        return 1
+    err = (completed[last].get("error") or {}).get("codex_error_info")
+    if err == "usage_limit_exceeded":
+        print(f"QUOTA_EXHAUSTED turn {last} ended with usage_limit_exceeded — switch allowed — {src}")
+        return 0
+    print(f"ENDED turn {last} error={err or 'none'} — no quota signal; do not switch automatically — {src}")
+    return 1
+
+
+def main() -> int:
+    """CLI entry point."""
+    ap = argparse.ArgumentParser(prog="aw", description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("check", help="validate registries and paths").set_defaults(func=cmd_check)
+    p = sub.add_parser("point", help="grouped status: new artifacts, decisions, missions")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_point)
+    p = sub.add_parser("ack", help="record a handled artifact version (idempotent)")
+    p.add_argument("mission")
+    p.add_argument("artifact")
+    p.add_argument("--action", required=True)
+    p.add_argument("--by", default="pilot")
+    p.set_defaults(func=cmd_ack)
+    p = sub.add_parser("agent-check", help="verify a Herdr agent before a hand-off")
+    p.add_argument("target")
+    p.add_argument("--kind")
+    p.add_argument("--cwd")
+    p.set_defaults(func=cmd_agent_check)
+    p = sub.add_parser("attention", help="log or summarize human attention")
+    p.add_argument("action", choices=["add", "summary"])
+    p.add_argument("mission", nargs="?")
+    p.add_argument("kind", nargs="?")
+    p.add_argument("minutes", nargs="?")
+    p.add_argument("--note")
+    p.add_argument("--estimated", action="store_true")
+    p.set_defaults(func=cmd_attention)
+    p = sub.add_parser("review-status", help="before a review: REUSE (10), ACTIVE (11) or NONE (0)")
+    p.add_argument("mission")
+    p.add_argument("cycle", type=int)
+    p.add_argument("sha")
+    p.add_argument("--kind", choices=["codex", "claude"])
+    p.set_defaults(func=cmd_review_status)
+    p = sub.add_parser("review-log", help="record a review attempt event")
+    p.add_argument("mission")
+    p.add_argument("cycle", type=int)
+    p.add_argument("sha")
+    p.add_argument("reviewer")
+    p.add_argument("status", choices=["dispatched", "completed", "aborted"])
+    p.add_argument("--kind", required=True, choices=["codex", "claude"])
+    p.add_argument("--role", default="default", choices=["default", "fallback"])
+    p.add_argument("--reason")
+    p.add_argument("--artifact")
+    p.set_defaults(func=cmd_review_log)
+    p = sub.add_parser("codex-signal", help="quota signal of a Codex agent's last turn (exit 0 = QUOTA_EXHAUSTED)")
+    p.add_argument("agent", nargs="?", default="review")
+    p.add_argument("--since", help="ISO UTC timestamp of the review dispatch, e.g. 2026-11-14T16:00:00Z")
+    p.add_argument("--rollout", help="explicit Codex rollout file (tests)")
+    p.set_defaults(func=cmd_codex_signal)
+    args = ap.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

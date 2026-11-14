@@ -1,0 +1,59 @@
+# Mission registry: pointers + the state needed to resume. Reports and reviews stay
+# in the project folders; this file never copies their content.
+# Copy to missions.local.toml (gitignored). Validate after any edit: `bin/aw check`.
+# Handled transitions live in state/transitions.local.toml (append-only, via `bin/aw ack`).
+#
+# Mission status: framing | planned | in_progress | in_review | correcting |
+#                 awaiting_decision | blocked | on_hold | done
+# Step status:    todo | dispatched | delivered | in_review | correcting | accepted | on_hold | blocked
+# owner_current:  pilot | claude:<agent> | codex:<agent> | owner
+
+schema = 1
+
+# ---------------------------------------------------------------------------
+[[missions]]
+id = "example-app/2026-01-01-example-mission"   # <project id>/<dir name>, unique
+project = "example-app"                         # an id from projects.local.toml
+dir = "docs/missions/2026-01-01-example-mission"  # relative to the project path; must exist
+title = "Add a health endpoint"
+family = "application"
+status = "in_review"
+objective = "GET /health returns 200 with the app version; covered by a test."
+assumptions = ["No auth on /health."]
+branch = "feat/health-endpoint"
+base = "0000000"                     # base commit of the diff under review
+worktree = ""                        # empty = main checkout
+version_under_review = ""            # commit SHA named in report.md (Version:)
+review_cycles_used = 1
+review_cycles_max = 3
+owner_current = "codex:review"
+next_action = "Wait for review-1.md, then route findings to the executor."
+fallback_allowed = true
+review_requires_codex = false
+
+[[missions.steps]]
+id = "S1"
+goal = "Implement the endpoint and its test"
+deliverable = "commits on feat/health-endpoint, report.md"
+verification = "uv run pytest passes; curl /health returns 200"
+assignee = "claude"
+depends_on = []
+status = "in_review"
+
+[[missions.steps]]
+id = "S2"
+goal = "Independent review"
+deliverable = "review-1.md"
+verification = "VERDICT line names the reviewed SHA"
+assignee = "codex"
+depends_on = ["S1"]
+status = "todo"
+
+[[missions.decisions]]
+id = "D1"
+question = "Merge feat/health-endpoint into main?"
+recommendation = "Yes once review-1 is PASS."
+alternative = "Hold until the next release branch."
+consequences = "Merging now ships the endpoint with the next deploy."
+evidence = "docs/missions/2026-01-01-example-mission/report.md"
+status = "open"                      # open | approved <date>: <quoted approval> | rejected <date>

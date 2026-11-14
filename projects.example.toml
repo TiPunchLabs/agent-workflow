@@ -1,0 +1,58 @@
+# Projects and Herdr panes known to the pilot.
+# Copy to projects.local.toml (gitignored) and replace every /path/to/... with an
+# absolute path: bin/aw does not expand ~ or environment variables.
+# Pane IDs are only valid while the current Herdr server runs: re-check them with
+# `bin/aw agent-check` before every hand-off. Validate after any edit: `bin/aw check`.
+
+schema = 1
+
+[pilot]
+folder = "/path/to/agent-workflow"   # this folder; must exist
+herdr_workspace = "w1"               # Herdr workspace id of the pilot
+agent_name = "pilotage"
+kind = "claude"
+pane = "w1:p1"
+start_args = ["--permission-mode", "acceptEdits", "--allowedTools", "Bash(bin/aw:*)", "Bash(herdr:*)", "Bash(git -C:*)", "Bash(jq:*)"]
+label = "PILOTAGE — Claude"
+attention_budget_ratio = 0.20        # owner's active time per mission ≤ 20 % of the baseline
+correction_cycles_default = 2        # used when a project has no convention of its own
+
+[reviewer]
+label = "REVUE — Codex"
+agent_name = "review"
+kind = "codex"
+herdr_workspace = "w1"
+cwd = "/path/to/agent-workflow"
+start_args = ["-C", "/path/to/agent-workflow", "--sandbox", "workspace-write", "--ask-for-approval", "on-request", "-c", "sandbox_workspace_write.network_access=false", "-c", "check_for_update_on_startup=false"]
+
+[fallback_reviewer]
+# Claude Code review relay: dedicated pane, fresh context per review, cwd = the mission's project.
+agent_name = "review-claude"
+label = "REVUE SECOURS — Claude"
+kind = "claude"
+herdr_workspace = "w1"
+start_args = ["--permission-mode", "acceptEdits", "--allowedTools", "Bash(git:*)", "Bash(git -C:*)", "Bash(python3:*)", "Bash(ls:*)", "Bash(cat:*)"]
+auto_switch_signal = "bin/aw codex-signal review --since <dispatch UTC> → QUOTA_EXHAUSTED"
+
+# ---------------------------------------------------------------------------
+[[projects]]
+id = "example-app"
+path = "/path/to/example-app"        # main worktree; must exist
+missions_dir = "docs/missions"       # relative to path; must exist
+family = "application"               # website | application | video | course
+default_branch = "main"
+remote = ""                          # e.g. git@<ssh-alias>:<owner>/<repo>.git
+# workflow_doc = "/path/to/workflow.md"   # optional; must exist when set
+artifact_convention = "laptop-bootstrap-v1"
+max_reviews = 3                      # = correction_cycles_default + 1
+executor_default = "claude"
+reviewer_default = "codex"
+executor_args = ["--permission-mode", "acceptEdits"]
+notes = []
+
+[projects.herdr]
+workspace = "w2"
+confirmed_panes = [
+  # { pane = "w2:p1", kind = "claude", role = "executor", agent = "exec-example", label = "EXÉCUTION — example-app", mission = "example-app/2026-01-01-example-mission" },
+]
+ambiguities = []
