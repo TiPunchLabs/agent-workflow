@@ -30,7 +30,8 @@ Prepare everything already authorized before asking the owner anything.
 | `state/reviews.local.toml` | append-only ledger of review attempts (reviewer, cycle, SHA, reason, status) |
 | `bin/aw-watch` | inotify watcher → Herdr notification on `report.md` / `review*.md` writes |
 | `AGENTS.md` | rules for Codex reviewers (also the common rules) |
-| `report.md`, `review.md` | installation report and its Codex review |
+| `report.md`, `review.md` | installation report and its Codex review (local, not versioned) |
+| `*.example.toml` | versioned templates of the registries; the `*.local.toml` files are gitignored |
 
 Edit the registries by hand, then always `bin/aw check`. Never overwrite a valid entry;
 update in place or append. Ledgers are append-only. Project reports and reviews stay
@@ -74,6 +75,16 @@ with their own `workflow_doc` keep its specific rules (isolation, snapshots).
    permissions, cost. Hand off the minimum: `mission.md` + step id + expected
    `report.md`. Missing capability → authorized alternative or escalate with a
    recommendation.
+   **Model economy (general principle, owner decision 2026-11-16):** the executor keeps
+   the model the mission requires for its own session, but decides autonomously to
+   delegate tasks to subagents running a cheaper appropriate model, to avoid
+   over-consuming an expensive model. By default, mechanical and verification work
+   (running and watching test/verification chains, captures, parsing measurements and
+   logs, searches, evidence manifests, assembling reports from results) goes to a cheaper
+   model (e.g. Sonnet or Haiku); design, artistic and product-code decisions stay on the
+   mission's model unless purely mechanical. Every handoff states this, and `report.md`
+   lists each delegation (task, subagent model) and confirms the executor session's own
+   model. A mission that needs a stricter rule must say so explicitly in `mission.md`.
 4. **Production and iteration** — executor delivers `report.md`. You check it is
    finalized and names the expected version, then brief Codex (`review-brief-N.md`:
    mission, AC, evidence, version, diff range, output path). Codex writes `review-N.md`.
