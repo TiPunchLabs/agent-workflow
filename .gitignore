@@ -28,6 +28,6 @@ state/*
 sandbox/
 
 # Installation history (personal paths and names); kept on disk, not versioned
-evidence/
-report.md
-review.md
+/evidence/
+/report.md
+/review.md
