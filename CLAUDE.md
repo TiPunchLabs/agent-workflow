@@ -85,6 +85,17 @@ with their own `workflow_doc` keep its specific rules (isolation, snapshots).
    mission's model unless purely mechanical. Every handoff states this, and `report.md`
    lists each delegation (task, subagent model) and confirms the executor session's own
    model. A mission that needs a stricter rule must say so explicitly in `mission.md`.
+   **Browser and GPU measurement hygiene (general principle, owner decision 2026-11-18):**
+   every handoff involving browser runs of 3D/WebGL/canvas content states it. Headless
+   Playwright Chrome on this laptop falls back to SwiftShader (CPU rendering): FPS taken
+   that way are invalid and it loads the owner's machine for hours. Executors must: measure
+   performance only in a GPU-backed browser (headed Chrome, hardware renderer checked via
+   WebGL `UNMASKED_RENDERER` or `chrome://gpu`, recorded in evidence); label any
+   software-rendered number invalid; bound each run (~20 s after warm-up, no open-ended
+   loops); start browser/measurement processes with `nice -n 19`; keep headless runs for
+   functional checks and screenshots only; stop their own browsers and servers when done.
+   When checking an executor's progress, the pilot also looks for long-running high-CPU
+   browser processes (`ps --sort=-pcpu`).
 4. **Production and iteration** — executor delivers `report.md`. You check it is
    finalized and names the expected version, then brief Codex (`review-brief-N.md`:
    mission, AC, evidence, version, diff range, output path). Codex writes `review-N.md`.
