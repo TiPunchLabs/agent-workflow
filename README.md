@@ -1,6 +1,6 @@
 # agent-workflow — pilot station
 
-**English** | [Français](README.fr.md)
+🇬🇧 **English** | 🇫🇷 [Français](README.fr.md)
 
 A small, file-based control room for running **several AI coding agents on several
 projects at once**, while keeping the human owner's attention for the decisions that
@@ -199,6 +199,7 @@ bin/aw attention summary     # the owner's minutes vs baseline
 |---|---|---|
 | `CLAUDE.md` | yes | pilot rules |
 | `AGENTS.md` | yes | reviewer and common rules |
+| `*.fr.md` | yes | French twins of every doc above (English is authoritative) |
 | `bin/aw` | yes | registry checks, status point, ack ledger, agent checks, attention, review relay |
 | `bin/aw-watch` | yes | inotify watcher → Herdr notifications |
 | `*.example.toml`, `state/attention.example.toml` | yes | registry templates |

@@ -1,5 +1,7 @@
 # AGENTS.md — Codex reviewer (Agent Mission Workflow)
 
+🇬🇧 **English** | 🇫🇷 [Français](AGENTS.fr.md)
+
 Roles were revised on 2026-11-14: **Claude Code `pilotage` pilots** (see `CLAUDE.md`),
 a separate Claude Code session executes, **Codex reviews**. If you are a Codex session
 started in this folder, you are the independent reviewer `review`. You do not pilot,

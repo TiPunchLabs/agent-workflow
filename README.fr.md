@@ -1,6 +1,6 @@
 # agent-workflow — poste de pilotage
 
-[English](README.md) | **Français**
+🇬🇧 [English](README.md) | 🇫🇷 **Français**
 
 Une petite salle de contrôle, entièrement fondée sur des fichiers, pour faire travailler
 **plusieurs agents de code IA sur plusieurs projets en même temps**, tout en réservant
@@ -56,8 +56,8 @@ du temps qu'il passerait sans le workflow (`bin/aw attention summary`).
 | Relecteur | session Codex `review` (secours : une session Claude Code neuve `review-claude`) | `review-N.md` uniquement |
 | Arbitre | le propriétaire | décisions réservées (périmètre, fusion, publication, cycles au-delà du plafond) |
 
-Règles complètes du pilote : [`CLAUDE.md`](CLAUDE.md). Règles du relecteur et règles
-communes : [`AGENTS.md`](AGENTS.md).
+Règles complètes du pilote : [`CLAUDE.fr.md`](CLAUDE.fr.md) (original : [`CLAUDE.md`](CLAUDE.md)).
+Règles du relecteur et règles communes : [`AGENTS.fr.md`](AGENTS.fr.md) (original : [`AGENTS.md`](AGENTS.md)).
 
 ## Fonctionnalités de Herdr utilisées
 
@@ -205,6 +205,7 @@ bin/aw attention summary     # minutes du propriétaire vs référence
 |---|---|---|
 | `CLAUDE.md` | oui | règles du pilote |
 | `AGENTS.md` | oui | règles du relecteur et règles communes |
+| `*.fr.md` | oui | versions françaises de chaque doc ci-dessus (l'anglais fait foi) |
 | `bin/aw` | oui | contrôle des registres, point d'étape, journal des ack, contrôle des agents, attention, relais de revue |
 | `bin/aw-watch` | oui | surveillance inotify → notifications Herdr |
 | `*.example.toml`, `state/attention.example.toml` | oui | modèles de registres |
