@@ -127,36 +127,18 @@ l'aveugle après un délai dépassé, et ne ferme que les panes qu'il a créés.
 
 ## Démarrage rapide
 
-Prérequis : Linux, Python ≥ 3.11 (bibliothèque standard uniquement), [Herdr](https://herdr.dev)
-(Herdr App avec `herdr-app` et `hc` ; la TUI `herdr` en repli),
-[Claude Code](https://code.claude.com/docs/fr/overview), [Codex CLI](https://github.com/openai/codex),
-`jq`, et `inotifywait` (paquet `inotify-tools`) pour les notifications. Développement (tests,
-lint, hooks) : Node, uv et pre-commit, voir [`docs/development.fr.md`](docs/development.fr.md).
+Guide pas à pas, avec les commandes testées et leur sortie attendue :
+[`docs/quickstart.fr.md`](docs/quickstart.fr.md). En bref :
 
 ```bash
-# 1. Cloner et créer les registres locaux à partir des modèles
 git clone https://github.com/TiPunchLabs/agent-workflow.git && cd agent-workflow
-cp projects.example.toml projects.local.toml        # remplacer chaque /path/to/... par un chemin absolu
-cp missions.example.toml missions.local.toml        # ou ne garder que : schema = 1
-cp state/attention.example.toml state/attention.local.toml
-bin/aw check                                         # doit afficher OK
-
-# 2a. Herdr App (par défaut) : installer le layout, ouvrir un terminal dans ce dossier, y démarrer
-#     Claude Code avec les start_args de [pilot], puis l'enregistrer comme pilote
+# écrire projects.local.toml avec des chemins absolus : docs/quickstart.fr.md, section 3
+printf 'schema = 1\n' > missions.local.toml
+bin/aw check                                          # doit afficher OK
 herdr-app/install.sh && herdr-app do layout.switch --name tipunch-mission
-bin/aw herdr pilot
-
-# 2b. Herdr TUI (repli) : créer un workspace pour le poste, démarrer le pilote dans un pane ouvert dans ce dossier
-herdr
-herdr agent start pilotage --kind claude --pane "$HERDR_PANE_ID" -- \
-  --permission-mode acceptEdits --allowedTools "Bash(bin/aw:*)" "Bash(herdr:*)" "Bash(git -C:*)" "Bash(jq:*)"
-herdr pane rename "$HERDR_PANE_ID" "PILOTAGE — Claude"
 ```
 
-3. Dans le pane du pilote, enregistrer un projet dans `projects.local.toml` (ou le
-   demander au pilote), puis dire « Nouvelle mission sur <projet> : … ». Le pilote parle
-   français au propriétaire (réglable dans `CLAUDE.md`) ; les artefacts sont en anglais.
-4. Demander « Fais-moi le point » chaque fois que vous voulez voir les décisions en attente.
+Puis démarrer le pilote (`bin/aw herdr pilot`, puis Claude Code) et dire « Nouvelle mission sur <projet> : … ».
 
 ## Usage quotidien
 
