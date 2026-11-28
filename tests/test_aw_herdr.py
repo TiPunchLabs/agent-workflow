@@ -387,3 +387,20 @@ def test_publish_uses_a_unique_temp_sibling(registry: Path, monkeypatch: pytest.
         aw.publish()
     leftovers = sorted(p.name for p in registry.iterdir() if p.name.startswith(".amw-herdr.json"))
     assert leftovers == [".amw-herdr.json", ".amw-herdr.json.tmp"]
+
+
+def test_pilot_refuses_a_name_the_demoted_pilot_keeps_natively(registry: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                capsys: pytest.CaptureFixture[str]) -> None:
+    """Review 2 F4: demotion clears amw.name but not the core name, so that collision must be refused."""
+    aw = load_aw(registry, monkeypatch)
+    old = term("t2", **{"amw.role": "pilot", "amw.name": "pilotage", "herdr.space": "sp", "herdr.tab": "tbA"})
+    old["name"] = "pilotage"
+    fake = FakeHerdr([old, term("t3", **{"herdr.space": "sp", "herdr.tab": "tbB"})], {"tbA": ["t2"], "tbB": ["t3"]})
+    monkeypatch.setattr(aw, "run_json", fake)
+    args = aw.argparse.Namespace(action="pilot", terminal="t3", root=None, mission=None, no_rename=False)
+    assert aw.cmd_herdr(args) == 1
+    assert "t2 already answers to pilotage" in capsys.readouterr().out
+    assert writes(fake) == []
+    del fake.terms["t2"]["name"]  # only the label-held alias: demotion clears it, so the move is allowed
+    assert aw.cmd_herdr(args) == 0
+    assert aw.find_terminal(list(fake.terms.values()), "pilotage")["address"] == "t3"

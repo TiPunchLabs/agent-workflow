@@ -745,8 +745,10 @@ def herdr_pilot(args: argparse.Namespace) -> int:
         print(f"FAIL {target}: not a live terminal shown in Herdr App")
         return 1
     name = load(PROJECTS).get("pilot", {}).get("agent_name", "pilotage")
-    demoted = {x["address"] for x in pilots(terms)}
-    problems = name_conflicts([x for x in terms if x["address"] not in demoted], name, owner=t["address"])
+    demoted = {x["address"] for x in pilots(terms)} - {t["address"]}
+    after = [{**x, "labels": {k: v for k, v in labels_of(x).items() if k not in ("amw.role", "amw.name")}}
+             if x["address"] in demoted else x for x in terms]
+    problems = name_conflicts(after, name, owner=t["address"])
     if problems:
         print(f"FAIL pilot name {name}: {'; '.join(problems)}")
         return 1
