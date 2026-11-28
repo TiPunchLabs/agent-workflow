@@ -49,6 +49,12 @@ assignee = "codex"
 depends_on = ["S1"]
 status = "todo"
 
+[[missions.criteria]]                 # optional; shown in the Herdr App Validation panel (CLAUDE.md §4c)
+id = "AC1"
+label = "GET /health returns 200 with the version"
+status = "pending"                   # pending | passed | failed
+evidence = "docs/missions/2026-01-01-example-mission/report.md"
+
 [[missions.decisions]]
 id = "D1"
 question = "Merge feat/health-endpoint into main?"
@@ -56,4 +62,4 @@ recommendation = "Yes once review-1 is PASS."
 alternative = "Hold until the next release branch."
 consequences = "Merging now ships the endpoint with the next deploy."
 evidence = "docs/missions/2026-01-01-example-mission/report.md"
-status = "open"                      # open | approved <date>: <quoted approval> | rejected <date>
+status = "open"                      # open | approved <date>: <quoted approval> | rejected <date>; only "open" shows in Herdr App

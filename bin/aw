@@ -13,26 +13,30 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.environ.get("AW_ROOT") or Path(__file__).resolve().parent.parent)
 PROJECTS = ROOT / "projects.local.toml"
 MISSIONS = ROOT / "missions.local.toml"
 LEDGER = ROOT / "state" / "transitions.local.toml"
 ATTENTION = ROOT / "state" / "attention.local.toml"
 REVIEWS = ROOT / "state" / "reviews.local.toml"
 CODEX_SESSIONS = Path.home() / ".codex" / "sessions"
+HERDR_DATA = ROOT / ".amw-herdr.json"
 
 MISSION_STATUSES = {
     "framing", "planned", "in_progress", "in_review", "correcting",
     "awaiting_decision", "blocked", "on_hold", "done",
 }
 STEP_STATUSES = {"todo", "dispatched", "delivered", "in_review", "correcting", "accepted", "on_hold", "blocked"}
+CRITERION_STATUSES = {"pending", "passed", "failed"}
 ATTENTION_KINDS = {
     "framing", "exchange", "copy_paste", "review", "decision",
     "manual_fix", "context_recovery", "install",
@@ -172,12 +176,24 @@ def cmd_check(_: argparse.Namespace) -> int:
                     errors.append(f"mission {mid} step {s['id']}: unknown dependency {dep}")
         if m.get("status") != "done" and not m.get("next_action"):
             warnings.append(f"mission {mid}: active without next_action")
+        crit_ids: set[str] = set()
+        for c in m.get("criteria", []):
+            cid = c.get("id", "?")
+            if cid in crit_ids:
+                errors.append(f"mission {mid} criterion {cid}: duplicate id")
+            crit_ids.add(cid)
+            if not c.get("label"):
+                errors.append(f"mission {mid} criterion {cid}: missing label")
+            if c.get("status", "pending") not in CRITERION_STATUSES:
+                errors.append(f"mission {mid} criterion {cid}: bad status {c.get('status')}")
     for line in errors:
         print(f"FAIL {line}")
     for line in warnings:
         print(f"WARN {line}")
     print(f"{'OK' if not errors else 'FAIL'}: {len(projects)} project(s), {len(seen)} mission(s), "
           f"{len(errors)} error(s), {len(warnings)} warning(s)")
+    if not errors:
+        auto_publish()
     return 1 if errors else 0
 
 
@@ -275,6 +291,7 @@ def cmd_ack(args: argparse.Namespace) -> int:
         "handled_at": now(), "by": args.by, "action": args.action,
     })
     print(f"RECORDED {m['id']} {args.artifact} {digest[:12]} -> {args.action}")
+    auto_publish()
     return 0
 
 
@@ -286,10 +303,27 @@ def herdr_json(*argv: str) -> dict[str, Any]:
     return json.loads(res.stdout)
 
 
+def app_agent(target: str) -> dict[str, Any]:
+    """Describe a Herdr App (herdr-core) terminal with the fields `herdr agent get` uses."""
+    t = hc_json("get", target)
+    status = t.get("status") or {}
+    app = status.get("app") or ""
+    return {
+        "agent": "claude" if app == "claude-code" else app,
+        "foreground_cwd": (t.get("foreground") or {}).get("cwd"),
+        "cwd": t.get("cwd"),
+        "agent_status": status.get("state") if t.get("state") == "live" else t.get("state"),
+        "pane_id": (t.get("labels") or {}).get("herdr.tab"),
+    }
+
+
 def cmd_agent_check(args: argparse.Namespace) -> int:
     """Verify a Herdr agent's identity, working directory and availability."""
     try:
-        agent = herdr_json("agent", "get", args.target)["result"]["agent"]
+        if APP_TERMINAL_RE.match(args.target):
+            agent = app_agent(args.target)
+        else:
+            agent = herdr_json("agent", "get", args.target)["result"]["agent"]
     except (RuntimeError, KeyError, json.JSONDecodeError) as exc:
         print(f"FAIL agent {args.target}: {exc}")
         return 1
@@ -460,6 +494,431 @@ def cmd_codex_signal(args: argparse.Namespace) -> int:
     return 1
 
 
+# --- Herdr App: role labels, launches and the TiPunch panels' data ---------------------
+# Roles live in herdr-core terminal labels (amw.role / amw.name / amw.mission / amw.root);
+# the tp-* mods read only those labels and the generated .amw-herdr.json. See herdr-app/README.md.
+
+APP_TERMINAL_RE = re.compile(r"^t[0-9a-z]+$")
+PILOT_TAB_NAME = "Poste de pilotage"
+ROLES = ("worker", "reviewer")
+TAB_LABELS = {
+    ("worker", "claude"): "EXÉCUTION — {project} · {subject}",
+    ("worker", "codex"): "EXÉCUTION — {project} · {subject}",
+    ("reviewer", "codex"): "REVUE — Codex · {project} {subject}",
+    ("reviewer", "claude"): "REVUE SECOURS — Claude · {project} {subject}",
+}
+
+
+def run_json(argv: list[str]) -> Any:
+    """Run a command and parse its JSON stdout; raise RuntimeError on failure."""
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True, check=False)
+    except OSError as exc:
+        raise RuntimeError(f"{argv[0]}: cannot run ({exc.strerror or exc})") from exc
+    out = res.stdout.strip()
+    data = json.loads(out) if out.startswith(("{", "[")) else {}
+    if res.returncode != 0 or (isinstance(data, dict) and data.get("error")):
+        msg = data.get("error") if isinstance(data, dict) and data.get("error") else (res.stderr or out).strip()
+        raise RuntimeError(f"{' '.join(argv[:3])}: {msg}")
+    return data
+
+
+def hc_json(*argv: str) -> Any:
+    """Run `hc <argv> --json`."""
+    return run_json(["hc", *argv, "--json"])
+
+
+def app_do(command: str, args: dict[str, Any]) -> Any:
+    """Run a Herdr App command in the open window (`herdr-app do`)."""
+    return run_json(["herdr-app", "do", command, json.dumps(args, ensure_ascii=False)])
+
+
+def labels_of(t: dict[str, Any]) -> dict[str, str]:
+    """A terminal's labels, never None."""
+    return t.get("labels") or {}
+
+
+def live_terminals() -> list[dict[str, Any]]:
+    """Every live herdr-core terminal with its labels (`hc ls` omits them, `hc get` has them)."""
+    return [hc_json("get", t["address"]) for t in hc_json("ls").get("terminals", []) if t.get("state") == "live"]
+
+
+def aliases(t: dict[str, Any]) -> set[str]:
+    """Names a terminal answers to besides its address: core name and amw.name label."""
+    return {a for a in (t.get("name"), labels_of(t).get("amw.name")) if a}
+
+
+def find_terminal(terms: list[dict[str, Any]], target: str) -> dict[str, Any] | None:
+    """Find a terminal: exact address first, else the single terminal with that alias.
+
+    Raises RuntimeError when several terminals share the alias, so no command acts on a guess.
+    """
+    for t in terms:
+        if t.get("address") == target:
+            return t
+    hits = [t for t in terms if target in aliases(t)]
+    if len(hits) > 1:
+        raise RuntimeError(f"{target}: ambiguous name, matches {', '.join(t['address'] for t in hits)}; "
+                           "use the terminal address")
+    return hits[0] if hits else None
+
+
+def name_conflicts(terms: list[dict[str, Any]], name: str, owner: str | None = None) -> list[str]:
+    """Why `name` cannot be an amw.name: it looks like an address, or another terminal answers to it."""
+    if ADDRESS_RE.match(name):
+        return [f"{name} looks like a terminal address"]
+    return [f"{t['address']} already answers to {name}" for t in terms
+            if t.get("address") != owner and (name == t.get("address") or name in aliases(t))]
+
+
+ADDRESS_RE = re.compile(r"^(?:[^/\s]+/)?t\d+$")
+
+
+def pilots(terms: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Live terminals labelled as pilot."""
+    return [t for t in terms if labels_of(t).get("amw.role") == "pilot"]
+
+
+def pilot_label_plan(terms: list[dict[str, Any]], target: str, root: str, name: str,
+                     mission: str | None) -> list[tuple[str, list[str]]]:
+    """Label writes that make `target` the only pilot: clear role and name elsewhere, then bind it.
+
+    Clearing the old pilot's amw.name keeps the pilot name a unique alias.
+    """
+    ops = [(t["address"], ["amw.role=", "amw.name="]) for t in pilots(terms) if t["address"] != target]
+    kv = ["amw.role=pilot", f"amw.name={name}", f"amw.root={root}"]
+    if mission is not None:
+        kv.append(f"amw.mission={mission}")
+    ops.append((target, kv))
+    return ops
+
+
+def tab_label(role: str, kind: str, project: str, subject: str) -> str:
+    """Tab/pane label per CLAUDE.md §4a."""
+    return TAB_LABELS[(role, kind)].format(project=project, subject=subject).strip()
+
+
+def launch_plan(m: dict[str, Any], projects: dict[str, dict[str, Any]], registry: dict[str, Any],
+                role: str, kind: str | None, cwd: str | None, extra: list[str]) -> dict[str, Any]:
+    """Resolve kind, folder and argv of a worker or reviewer from the registries."""
+    project = projects[m["project"]]
+    if role == "worker":
+        kind = kind or project.get("executor_default", "claude")
+        args = list(project.get("executor_args", [])) if kind == "claude" else []
+    else:
+        kind = kind or registry.get("reviewer", {}).get("kind", "codex")
+        section = "reviewer" if kind == registry.get("reviewer", {}).get("kind", "codex") else "fallback_reviewer"
+        args = list(registry.get(section, {}).get("start_args", []))
+    folder = cwd or m.get("worktree") or project["path"]
+    home = registry.get("reviewer", {}).get("cwd", "")
+    if role == "reviewer" and kind == "codex" and home and not Path(folder).resolve().is_relative_to(Path(home).resolve()):
+        args += ["--add-dir", str(folder)]
+    return {"kind": kind, "folder": str(folder), "argv": [kind, *args, *extra]}
+
+
+def herdr_payload(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """The panels' data: every open mission's title, open decisions, criteria and journal path."""
+    out: dict[str, Any] = {"schema": 2, "generator": "bin/aw herdr publish", "missions": {}}
+    for m in ms:
+        if m.get("status") == "done" or m.get("project") not in projects:
+            continue
+        out["missions"][m["id"]] = {
+            "id": m["id"],
+            "project": m["project"],
+            "title": m.get("title", m["id"]),
+            "status": m.get("status", ""),
+            "objective": m.get("objective", ""),
+            "next_action": m.get("next_action", ""),
+            "owner_current": m.get("owner_current", ""),
+            "version_under_review": m.get("version_under_review", ""),
+            "decisions": [
+                {k: d.get(k, "") for k in ("id", "question", "recommendation", "alternative", "evidence")}
+                for d in m.get("decisions", []) if d.get("status") == "open"
+            ],
+            "criteria": [
+                {"id": c.get("id", ""), "label": c.get("label", ""), "status": c.get("status", "pending"),
+                 "evidence": c.get("evidence", "")}
+                for c in m.get("criteria", [])
+            ],
+            "audit": str(mission_dir(m, projects) / "AUDIT.md"),
+        }
+    return out
+
+
+def publish(path: Path | None = None) -> str:
+    """Write the panels' data if it changed (atomic). Returns WRITTEN or UNCHANGED."""
+    path = path or HERDR_DATA
+    text = json.dumps(herdr_payload(missions(), projects_by_id()), ensure_ascii=False, indent=1) + "\n"
+    if path.is_file() and path.read_text(encoding="utf-8") == text:
+        return "UNCHANGED"
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return "WRITTEN"
+
+
+def auto_publish() -> None:
+    """Refresh the panels' data after a registry change; never fails the calling command."""
+    try:
+        if publish() == "WRITTEN":
+            print(f"PUBLISHED {HERDR_DATA}")
+    except (OSError, KeyError, TypeError, tomllib.TOMLDecodeError) as exc:
+        print(f"WARN herdr publish: {exc}")
+
+
+def tab_name(tab_id: str) -> str | None:
+    """Current name of a Herdr App tab, from `herdr-app ls`."""
+    for space in run_json(["herdr-app", "ls"]).get("spaces", []):
+        for tab in space.get("tabs", []):
+            if tab.get("id") == tab_id:
+                return tab.get("name")
+    return None
+
+
+def terminal_pane(address: str) -> str:
+    """The Herdr App pane showing a terminal, from `herdr-app ls` ('' if none)."""
+    for space in run_json(["herdr-app", "ls"]).get("spaces", []):
+        for tab in space.get("tabs", []):
+            for t in tab.get("terminals", []):
+                if t.get("terminal") == address:
+                    return t.get("pane") or ""
+    return ""
+
+
+def tab_terminals(tab_id: str) -> list[str] | None:
+    """Terminal addresses shown in a Herdr App tab; None when the window has no such tab."""
+    for space in run_json(["herdr-app", "ls"]).get("spaces", []):
+        for tab in space.get("tabs", []):
+            if tab.get("id") == tab_id:
+                return [t.get("terminal") or "" for t in tab.get("terminals", [])]
+    return None
+
+
+def cmd_herdr(args: argparse.Namespace) -> int:
+    """Dispatch `aw herdr <action>`."""
+    try:
+        return HERDR_ACTIONS[args.action](args)
+    except (RuntimeError, OSError) as exc:
+        print(f"FAIL {exc}")
+        return 1
+
+
+def herdr_status(args: argparse.Namespace) -> int:
+    """List live terminals that carry workflow labels, and the pilot binding."""
+    terms = live_terminals()
+    rows = []
+    for t in terms:
+        lab = labels_of(t)
+        rows.append({"terminal": t["address"], "role": lab.get("amw.role", ""), "name": lab.get("amw.name", ""),
+                     "mission": lab.get("amw.mission", ""), "root": lab.get("amw.root", ""),
+                     "status": (t.get("status") or {}).get("state", ""), "where": lab.get("where", ""),
+                     "space": lab.get("herdr.space", ""), "tab": lab.get("herdr.tab", "")})
+    p = pilots(terms)
+    if args.json:
+        print(json.dumps({"terminals": rows, "pilots": [t["address"] for t in p]}, ensure_ascii=False, indent=1))
+        return 0
+    for r in rows:
+        print(f"{r['terminal']:5} {r['role'] or '-':9} {r['name'] or '-':16} {r['status'] or '-':8} "
+              f"{r['mission'] or '-'}  [{r['where']}]")
+    print(f"pilot: {', '.join(t['address'] for t in p) or 'NONE'}" + (" (MULTIPLE)" if len(p) > 1 else ""))
+    return 0 if len(p) == 1 else 1
+
+
+def herdr_pilot(args: argparse.Namespace) -> int:
+    """Register a terminal (default: this one) as the only pilot and name its tab."""
+    target = args.terminal or os.environ.get("HC_TERMINAL_ID", "")
+    if not target:
+        print("FAIL no terminal given and HC_TERMINAL_ID is unset (not inside Herdr App?)")
+        return 2
+    if args.mission and find_mission(args.mission) is None:
+        print(f"FAIL unknown mission {args.mission}")
+        return 2
+    terms = live_terminals()
+    t = find_terminal(terms, target)
+    if t is None or not labels_of(t).get("herdr.space"):
+        print(f"FAIL {target}: not a live terminal shown in Herdr App")
+        return 1
+    name = load(PROJECTS).get("pilot", {}).get("agent_name", "pilotage")
+    demoted = {x["address"] for x in pilots(terms)} - {t["address"]}
+    after = [{**x, "labels": {k: v for k, v in labels_of(x).items() if k not in ("amw.role", "amw.name")}}
+             if x["address"] in demoted else x for x in terms]
+    problems = name_conflicts(after, name, owner=t["address"])
+    if problems:
+        print(f"FAIL pilot name {name}: {'; '.join(problems)}")
+        return 1
+    for address, kv in pilot_label_plan(terms, t["address"], str(Path(args.root or ROOT).resolve()), name, args.mission):
+        hc_json("label", address, *kv)
+        print(f"LABEL {address} {' '.join(kv)}")
+    tab = labels_of(t).get("herdr.tab", "")
+    if tab and not args.no_rename and tab_name(tab) != PILOT_TAB_NAME:
+        app_do("tab.rename", {"id": tab, "name": PILOT_TAB_NAME})
+        print(f"RENAMED tab {tab} -> {PILOT_TAB_NAME}")
+    auto_publish()
+    print(f"PILOT {t['address']}")
+    return 0
+
+
+def herdr_focus(args: argparse.Namespace) -> int:
+    """Set (or clear with --none) the mission the panels show, on the pilot's labels."""
+    if not args.none and (not args.mission or find_mission(args.mission) is None):
+        print(f"FAIL unknown mission {args.mission}")
+        return 2
+    p = pilots(live_terminals())
+    if len(p) != 1:
+        print(f"FAIL expected one live pilot, found {len(p)}: run `bin/aw herdr pilot` first")
+        return 1
+    value = "" if args.none else args.mission
+    hc_json("label", p[0]["address"], f"amw.mission={value}")
+    auto_publish()
+    print(f"FOCUS {p[0]['address']} {value or '(none)'}")
+    return 0
+
+
+def herdr_label(args: argparse.Namespace) -> int:
+    """Give an existing terminal a worker/reviewer role (or remove it with `none`)."""
+    terms = live_terminals()
+    t = find_terminal(terms, args.terminal)
+    if t is None:
+        print(f"FAIL {args.terminal}: no live terminal")
+        return 1
+    if labels_of(t).get("amw.role") == "pilot":
+        print(f"FAIL {t['address']} is the pilot: register another pilot with `bin/aw herdr pilot` instead")
+        return 1
+    if args.mission and find_mission(args.mission) is None:
+        print(f"FAIL unknown mission {args.mission}")
+        return 2
+    if args.name:
+        problems = name_conflicts(terms, args.name, owner=t["address"])
+        if problems:
+            print(f"FAIL name {args.name}: {'; '.join(problems)}")
+            return 1
+    kv = [f"amw.role={'' if args.role == 'none' else args.role}"]
+    if args.name is not None:
+        kv.append(f"amw.name={args.name}")
+    if args.mission is not None:
+        kv.append(f"amw.mission={args.mission}")
+    hc_json("label", t["address"], *kv)
+    print(f"LABEL {t['address']} {' '.join(kv)}")
+    return 0
+
+
+def herdr_launch(args: argparse.Namespace) -> int:
+    """Start a worker or reviewer in a new, unfocused Herdr App tab and label it."""
+    m = find_mission(args.mission)
+    if m is None:
+        print(f"FAIL unknown mission {args.mission}")
+        return 2
+    projects = projects_by_id()
+    plan = launch_plan(m, projects, load(PROJECTS), args.role, args.kind, args.cwd, args.extra)
+    label = args.tab_label or tab_label(args.role, plan["kind"], m["project"], args.subject)
+    terms = [] if args.dry_run else live_terminals()
+    problems = name_conflicts(terms, args.name)
+    if problems:
+        print(f"FAIL name {args.name}: {'; '.join(problems)}")
+        return 1
+    space = args.space
+    if not space and not args.dry_run:
+        p = pilots(terms)
+        if len(p) != 1:
+            print("FAIL no single live pilot to take the space from: pass --space")
+            return 1
+        space = labels_of(p[0]).get("herdr.space", "")
+    request = {"space": space, "name": label, "folder": plan["folder"], "argv": plan["argv"], "focus": False}
+    labels = [f"amw.role={args.role}", f"amw.name={args.name}", f"amw.mission={m['id']}"]
+    if args.dry_run:
+        print(json.dumps({"tab.new": request, "labels": labels}, ensure_ascii=False, indent=1))
+        return 0
+    created = app_do("tab.new", request)
+    term = created.get("terminal")
+    if not term:
+        print(f"FAIL tab.new returned no terminal: {created}")
+        return 1
+    hc_json("label", term, *labels)
+    pane = terminal_pane(term)
+    if pane:
+        app_do("pane.rename", {"pane": pane, "name": label})
+    print(f"LAUNCHED {args.name} terminal={term} pane={pane} tab={created.get('tab', '')} label={label!r}")
+    return 0
+
+
+def herdr_close(args: argparse.Namespace) -> int:
+    """Close a worker's or reviewer's tab (never the pilot's, never a shared tab)."""
+    t = find_terminal(live_terminals(), args.target)
+    if t is None:
+        print(f"FAIL {args.target}: no live terminal")
+        return 1
+    lab = labels_of(t)
+    if lab.get("amw.role") not in ROLES:
+        print(f"FAIL {t['address']} role={lab.get('amw.role') or 'none'}: only workers and reviewers are closed here")
+        return 1
+    tab = lab.get("herdr.tab", "")
+    shown = tab_terminals(tab) if tab else None
+    if shown != [t["address"]]:
+        why = ("no herdr.tab label" if not tab else f"tab {tab} not found in the window" if shown is None
+               else f"tab {tab} shows [{', '.join(x or '?' for x in shown)}], not only {t['address']}")
+        print(f"FAIL {t['address']}: {why}; close by hand")
+        return 1
+    app_do("tab.close", {"id": tab, "confirmed": True})
+    print(f"CLOSED {lab.get('amw.name') or t['address']} terminal={t['address']} tab={tab}")
+    return 0
+
+
+def herdr_publish(args: argparse.Namespace) -> int:
+    """Write .amw-herdr.json for the TiPunch panels."""
+    path = Path(args.out) if args.out else HERDR_DATA
+    print(f"{publish(path)} {path}")
+    return 0
+
+
+HERDR_ACTIONS = {
+    "status": herdr_status, "pilot": herdr_pilot, "focus": herdr_focus, "label": herdr_label,
+    "launch": herdr_launch, "close": herdr_close, "publish": herdr_publish,
+}
+
+
+def add_herdr_parser(sub: Any) -> None:
+    """Register `aw herdr …`."""
+    hp = sub.add_parser("herdr", help="Herdr App: pilot binding, launches, panel data")
+    hs = hp.add_subparsers(dest="action", required=True)
+    p = hs.add_parser("status", help="live terminals with workflow labels; exit 1 unless exactly one pilot")
+    p.add_argument("--json", action="store_true")
+    p = hs.add_parser("pilot", help="make a terminal (default $HC_TERMINAL_ID) the only pilot")
+    p.add_argument("terminal", nargs="?")
+    p.add_argument("--root", help="folder holding .amw-herdr.json (default: this repo / AW_ROOT)")
+    p.add_argument("--mission", help="also set the active mission")
+    p.add_argument("--no-rename", action="store_true", help=f"keep the tab name (default: {PILOT_TAB_NAME!r})")
+    p = hs.add_parser("focus", help="choose the mission the panels show")
+    p.add_argument("mission", nargs="?")
+    p.add_argument("--none", action="store_true", help="no active mission (empty state)")
+    p = hs.add_parser("label", help="set the role of an existing terminal")
+    p.add_argument("terminal")
+    p.add_argument("role", choices=[*ROLES, "none"])
+    p.add_argument("--name")
+    p.add_argument("--mission")
+    p = hs.add_parser("launch", help="start a worker/reviewer in a new unfocused tab, labelled")
+    p.add_argument("name", help="agent name, e.g. exec-foo or review")
+    p.add_argument("--role", required=True, choices=ROLES)
+    p.add_argument("--mission", required=True)
+    p.add_argument("--subject", default="", help="2-4 words for the tab label (CLAUDE.md §4a)")
+    p.add_argument("--tab-label", help="full label instead of the computed one")
+    p.add_argument("--kind", choices=["claude", "codex"])
+    p.add_argument("--cwd", help="default: the mission worktree, else the project path")
+    p.add_argument("--space", help="default: the pilot's space")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("extra", nargs="*", help="extra agent arguments, after --")
+    p = hs.add_parser("close", help="close a worker's/reviewer's own tab")
+    p.add_argument("target", help="terminal address or amw.name")
+    p = hs.add_parser("publish", help="write .amw-herdr.json (also done by check and ack)")
+    p.add_argument("--out")
+    hp.set_defaults(func=cmd_herdr)
+
+
 def main() -> int:
     """CLI entry point."""
     ap = argparse.ArgumentParser(prog="aw", description=__doc__)
@@ -509,6 +968,7 @@ def main() -> int:
     p.add_argument("--since", help="ISO UTC timestamp of the review dispatch, e.g. 2026-11-14T16:00:00Z")
     p.add_argument("--rollout", help="explicit Codex rollout file (tests)")
     p.set_defaults(func=cmd_codex_signal)
+    add_herdr_parser(sub)
     args = ap.parse_args()
     return args.func(args)
 

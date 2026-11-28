@@ -38,7 +38,9 @@ compte. Prépare tout ce qui est déjà autorisé avant de poser la moindre ques
 | `missions.local.toml` | missions : objectif, hypothèses, étapes + dépendances, responsable, version en revue, prochaine action, décisions |
 | `state/transitions.local.toml` | registre en ajout seul des versions d'artefacts traitées (`bin/aw ack` uniquement) |
 | `state/attention.local.toml` | les minutes du propriétaire (`bin/aw attention add`) + références |
-| `bin/aw` | `check`, `point [--json]` (lecture seule), `ack`, `agent-check`, `attention add/summary`, `review-status`, `review-log`, `codex-signal` |
+| `bin/aw` | `check`, `point [--json]` (lecture seule), `ack`, `agent-check`, `attention add/summary`, `review-status`, `review-log`, `codex-signal`, `herdr …` (Herdr App, §4c) |
+| `herdr-app/` | layout TiPunch Mission et ses mods `tp-*` pour Herdr App, avec `install.sh` (§4c) |
+| `.amw-herdr.json` | données des panneaux générées par `bin/aw` (`check`, `ack`, `herdr publish`) ; ignoré par git, jamais édité à la main |
 | `state/reviews.local.toml` | registre en ajout seul des tentatives de revue (relecteur, cycle, SHA, raison, statut) |
 | `bin/aw-watch` | surveillant inotify → notification Herdr à l'écriture de `report.md` / `review*.md` |
 | `AGENTS.md` | règles pour les relecteurs Codex (aussi les règles communes) |
@@ -183,6 +185,9 @@ bin/aw agent-check <name-or-pane> --kind <claude|codex> --cwd <expected path>
   `start_args` dans un nouvel onglet (mêmes commandes). Les revues d'un projet hors de ce
   dossier nécessitent `--add-dir <project path>` ou un relecteur démarré dans ce projet
   (voir son `workflow_doc`).
+- Quand le pilote tourne dans **Herdr App** (par défaut depuis le 2026-11-28), démarre
+  exécutants et relecteurs avec `bin/aw herdr launch` (§4c) : il ouvre l'onglet et étiquette
+  l'agent.
 
 ## 4a. Labels des onglets et panes, et fermeture
 
@@ -279,6 +284,44 @@ l'exécutant, démarrée à neuf pour chaque revue. Sa seule mission est la revu
   jamais le cycle ; garde le verdict Codex en attente, utilise les constats de secours pour
   faire avancer les corrections.
 - Le merge ou la publication restent au propriétaire, quel que soit le relecteur.
+
+## 4c. Herdr App (layout TiPunch Mission)
+
+Herdr App affiche le workflow dans le layout `tipunch-mission` (`herdr-app/`, installé avec
+`herdr-app/install.sh`, à relancer après toute modification de `herdr-app/`). Les panneaux ne
+devinent jamais un rôle : ils lisent les **labels des terminaux** herdr-core écrits par
+`bin/aw herdr` et le fichier généré `.amw-herdr.json`.
+
+| Label | Sur | Sens |
+|---|---|---|
+| `amw.role` | chaque agent du workflow | `pilot` (exactement un), `worker`, `reviewer` |
+| `amw.name` | chaque agent | `pilotage`, le nom de l'exécutant, `review` |
+| `amw.mission` | exécutants, relecteurs ; le pilote | leur mission ; sur le pilote : la mission affichée par les panneaux |
+| `amw.root` | le pilote | dossier contenant `.amw-herdr.json` (ce dépôt) |
+
+```bash
+bin/aw herdr pilot                       # in the pilot's terminal: only pilot, tab "Poste de pilotage"
+bin/aw herdr focus <mission>             # mission shown by the panels (--none: empty state)
+bin/aw herdr launch <name> --role worker --mission <id> --subject "<2-4 words>"
+bin/aw herdr launch review --role reviewer --mission <id> --subject "<2-4 words>"
+bin/aw herdr status                      # who is who (exit 1 unless exactly one live pilot)
+bin/aw herdr label <t> worker|reviewer|none   # role for a terminal started by hand
+bin/aw herdr close <name>                # close a worker's or reviewer's own tab (never the pilot)
+```
+
+- `launch` prend l'argv dans les registres (`executor_args`, `[reviewer].start_args`, ajoute
+  `--add-dir` pour un relecteur Codex hors de ce dossier), démarre dans le worktree de la
+  mission, dans l'espace du pilote, sans prendre le focus, et étiquette onglet et pane selon §4a.
+- Avant une transmission : `bin/aw agent-check <t> --kind <claude|codex> --cwd <path>`
+  (accepte les adresses Herdr App `t<N>`), lis l'écran avec `hc read <t>`, envoie avec
+  `hc send <t> "<text>"`. Consigne le terminal et l'onglet dans `confirmed_panes`.
+- Les critères du panneau Validation viennent de `[[missions.criteria]]`
+  (`id`, `label`, `status` = `pending|passed|failed`, `evidence`) ; les décisions ouvertes de
+  `[[missions.decisions]]` avec `status = "open"` ; le journal est l'`AUDIT.md` de la mission.
+  `bin/aw check` et `bin/aw ack` republient ; rien d'autre à faire.
+- Un pilote relancé dans un nouveau terminal relance `bin/aw herdr pilot` ; d'ici là le
+  panneau affiche « Pilote · 0 » et une consigne, jamais un autre agent.
+- Herdr TUI (`w2D`, §4) reste disponible en repli ; les sessions qui y tournent déjà y restent.
 
 ## 5. Familles de livrables
 

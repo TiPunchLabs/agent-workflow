@@ -1,0 +1,42 @@
+import {View, div} from "gpui-kit";
+import {v_flex} from "gpui-base";
+import {agents, spaces, terminals, theme, run, setAgentOrder} from "herdr";
+import {ROLE_GROUPS, STATUS_TEXT, roster, pilotHint, cardTitle} from "./amw.js";
+
+function shortMission(id) {
+  return id ? id.slice(id.lastIndexOf("/") + 1) : "";
+}
+
+export default class Team extends View {
+  render() {
+    const t = theme();
+    const root = v_flex().size_full().p(12).gap(9).bg(t.chrome).overflow_y_scrollbar();
+    root.child(div().font_semibold().text_size(12).child("01 — ÉQUIPE"));
+    const space = spaces().find(s => s.active);
+    if (!space) return root.child("Sélectionner un espace.");
+    const r = roster(terminals(), agents(), space.id);
+    const order = [];
+    for (const [role, title] of ROLE_GROUPS) {
+      const group = r.members.filter(m => m.role === role);
+      if (role === "unassigned" && !group.length) continue;
+      root.child(div().text_color(t.muted).child(title + " · " + group.length));
+      if (role === "pilot" && r.problem) root.child(div().text_size(12).text_color(t.blocked).child(pilotHint(r)));
+      for (const m of group) {
+        order.push(m.address);
+        const card = v_flex().id("focus-" + m.address).p(8).gap(5).bg(t.surface)
+          .hover(s => s.bg(t.hover))
+          .on_click(() => run("agent.focus", {terminal: m.address}));
+        card.child(div().font_semibold().text_size(15).child(cardTitle(m)));
+        card.child(div().text_size(12).text_color(t[m.status] || t.muted)
+          .child(m.program + " · " + (STATUS_TEXT[m.status] || m.status)));
+        const detail = [m.address, role === "pilot" ? shortMission(r.mission) : shortMission(m.mission)].filter(Boolean).join(" · ");
+        card.child(div().text_size(11).text_color(t.dim).child(detail));
+        if (role === "unassigned") card.child(div().text_size(11).text_color(t.dim)
+          .child("bin/aw herdr label " + m.address + " worker|reviewer"));
+        root.child(card);
+      }
+    }
+    setAgentOrder(order);
+    return root;
+  }
+}
