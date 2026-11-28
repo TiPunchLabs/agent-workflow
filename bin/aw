@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -510,7 +511,10 @@ TAB_LABELS = {
 
 def run_json(argv: list[str]) -> Any:
     """Run a command and parse its JSON stdout; raise RuntimeError on failure."""
-    res = subprocess.run(argv, capture_output=True, text=True, check=False)
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True, check=False)
+    except OSError as exc:
+        raise RuntimeError(f"{argv[0]}: cannot run ({exc.strerror or exc})") from exc
     out = res.stdout.strip()
     data = json.loads(out) if out.startswith(("{", "[")) else {}
     if res.returncode != 0 or (isinstance(data, dict) and data.get("error")):
@@ -539,12 +543,35 @@ def live_terminals() -> list[dict[str, Any]]:
     return [hc_json("get", t["address"]) for t in hc_json("ls").get("terminals", []) if t.get("state") == "live"]
 
 
+def aliases(t: dict[str, Any]) -> set[str]:
+    """Names a terminal answers to besides its address: core name and amw.name label."""
+    return {a for a in (t.get("name"), labels_of(t).get("amw.name")) if a}
+
+
 def find_terminal(terms: list[dict[str, Any]], target: str) -> dict[str, Any] | None:
-    """Find a terminal by address, amw.name label or core name."""
+    """Find a terminal: exact address first, else the single terminal with that alias.
+
+    Raises RuntimeError when several terminals share the alias, so no command acts on a guess.
+    """
     for t in terms:
-        if target in (t.get("address"), t.get("name"), labels_of(t).get("amw.name")):
+        if t.get("address") == target:
             return t
-    return None
+    hits = [t for t in terms if target in aliases(t)]
+    if len(hits) > 1:
+        raise RuntimeError(f"{target}: ambiguous name, matches {', '.join(t['address'] for t in hits)}; "
+                           "use the terminal address")
+    return hits[0] if hits else None
+
+
+def name_conflicts(terms: list[dict[str, Any]], name: str, owner: str | None = None) -> list[str]:
+    """Why `name` cannot be an amw.name: it looks like an address, or another terminal answers to it."""
+    if ADDRESS_RE.match(name):
+        return [f"{name} looks like a terminal address"]
+    return [f"{t['address']} already answers to {name}" for t in terms
+            if t.get("address") != owner and (name == t.get("address") or name in aliases(t))]
+
+
+ADDRESS_RE = re.compile(r"^(?:[^/\s]+/)?t\d+$")
 
 
 def pilots(terms: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -554,8 +581,11 @@ def pilots(terms: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def pilot_label_plan(terms: list[dict[str, Any]], target: str, root: str, name: str,
                      mission: str | None) -> list[tuple[str, list[str]]]:
-    """Label writes that make `target` the only pilot: clear the role elsewhere, then bind it."""
-    ops = [(t["address"], ["amw.role="]) for t in pilots(terms) if t["address"] != target]
+    """Label writes that make `target` the only pilot: clear role and name elsewhere, then bind it.
+
+    Clearing the old pilot's amw.name keeps the pilot name a unique alias.
+    """
+    ops = [(t["address"], ["amw.role=", "amw.name="]) for t in pilots(terms) if t["address"] != target]
     kv = ["amw.role=pilot", f"amw.name={name}", f"amw.root={root}"]
     if mission is not None:
         kv.append(f"amw.mission={mission}")
@@ -621,9 +651,15 @@ def publish(path: Path | None = None) -> str:
     text = json.dumps(herdr_payload(missions(), projects_by_id()), ensure_ascii=False, indent=1) + "\n"
     if path.is_file() and path.read_text(encoding="utf-8") == text:
         return "UNCHANGED"
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     return "WRITTEN"
 
 
@@ -655,20 +691,20 @@ def terminal_pane(address: str) -> str:
     return ""
 
 
-def tab_terminals(tab_id: str) -> list[str]:
-    """Terminal addresses shown in a Herdr App tab."""
+def tab_terminals(tab_id: str) -> list[str] | None:
+    """Terminal addresses shown in a Herdr App tab; None when the window has no such tab."""
     for space in run_json(["herdr-app", "ls"]).get("spaces", []):
         for tab in space.get("tabs", []):
             if tab.get("id") == tab_id:
-                return [t["terminal"] for t in tab.get("terminals", []) if t.get("terminal")]
-    return []
+                return [t.get("terminal") or "" for t in tab.get("terminals", [])]
+    return None
 
 
 def cmd_herdr(args: argparse.Namespace) -> int:
     """Dispatch `aw herdr <action>`."""
     try:
         return HERDR_ACTIONS[args.action](args)
-    except RuntimeError as exc:
+    except (RuntimeError, OSError) as exc:
         print(f"FAIL {exc}")
         return 1
 
@@ -709,6 +745,11 @@ def herdr_pilot(args: argparse.Namespace) -> int:
         print(f"FAIL {target}: not a live terminal shown in Herdr App")
         return 1
     name = load(PROJECTS).get("pilot", {}).get("agent_name", "pilotage")
+    demoted = {x["address"] for x in pilots(terms)}
+    problems = name_conflicts([x for x in terms if x["address"] not in demoted], name, owner=t["address"])
+    if problems:
+        print(f"FAIL pilot name {name}: {'; '.join(problems)}")
+        return 1
     for address, kv in pilot_label_plan(terms, t["address"], str(Path(args.root or ROOT).resolve()), name, args.mission):
         hc_json("label", address, *kv)
         print(f"LABEL {address} {' '.join(kv)}")
@@ -750,6 +791,11 @@ def herdr_label(args: argparse.Namespace) -> int:
     if args.mission and find_mission(args.mission) is None:
         print(f"FAIL unknown mission {args.mission}")
         return 2
+    if args.name:
+        problems = name_conflicts(terms, args.name, owner=t["address"])
+        if problems:
+            print(f"FAIL name {args.name}: {'; '.join(problems)}")
+            return 1
     kv = [f"amw.role={'' if args.role == 'none' else args.role}"]
     if args.name is not None:
         kv.append(f"amw.name={args.name}")
@@ -770,8 +816,9 @@ def herdr_launch(args: argparse.Namespace) -> int:
     plan = launch_plan(m, projects, load(PROJECTS), args.role, args.kind, args.cwd, args.extra)
     label = args.tab_label or tab_label(args.role, plan["kind"], m["project"], args.subject)
     terms = [] if args.dry_run else live_terminals()
-    if find_terminal(terms, args.name):
-        print(f"FAIL a live terminal is already named {args.name}")
+    problems = name_conflicts(terms, args.name)
+    if problems:
+        print(f"FAIL name {args.name}: {'; '.join(problems)}")
         return 1
     space = args.space
     if not space and not args.dry_run:
@@ -809,9 +856,11 @@ def herdr_close(args: argparse.Namespace) -> int:
         print(f"FAIL {t['address']} role={lab.get('amw.role') or 'none'}: only workers and reviewers are closed here")
         return 1
     tab = lab.get("herdr.tab", "")
-    others = [x for x in tab_terminals(tab) if x != t["address"]]
-    if not tab or others:
-        print(f"FAIL tab {tab or '?'} also holds {', '.join(others) or 'nothing known'}: close by hand")
+    shown = tab_terminals(tab) if tab else None
+    if shown != [t["address"]]:
+        why = ("no herdr.tab label" if not tab else f"tab {tab} not found in the window" if shown is None
+               else f"tab {tab} shows [{', '.join(x or '?' for x in shown)}], not only {t['address']}")
+        print(f"FAIL {t['address']}: {why}; close by hand")
         return 1
     app_do("tab.close", {"id": tab, "confirmed": True})
     print(f"CLOSED {lab.get('amw.name') or t['address']} terminal={t['address']} tab={tab}")

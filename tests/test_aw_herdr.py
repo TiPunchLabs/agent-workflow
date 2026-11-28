@@ -158,7 +158,7 @@ def test_pilot_plan_keeps_a_single_pilot(registry: Path, monkeypatch: pytest.Mon
     aw = load_aw(registry, monkeypatch)
     terms = [term("t2"), term("t5", **{"amw.role": "pilot"}), term("t6", **{"amw.role": "worker"})]
     plan = aw.pilot_label_plan(terms, "t2", "/root", "pilotage", None)
-    assert plan == [("t5", ["amw.role="]), ("t2", ["amw.role=pilot", "amw.name=pilotage", "amw.root=/root"])]
+    assert plan == [("t5", ["amw.role=", "amw.name="]), ("t2", ["amw.role=pilot", "amw.name=pilotage", "amw.root=/root"])]
     again = aw.pilot_label_plan([term("t2", **{"amw.role": "pilot"})], "t2", "/root", "pilotage", "app/m1")
     assert again == [("t2", ["amw.role=pilot", "amw.name=pilotage", "amw.root=/root", "amw.mission=app/m1"])]
 
@@ -262,3 +262,128 @@ def test_launch_labels_the_new_terminal_in_the_pilot_space(registry: Path, monke
     assert fake.terms["t9"]["labels"]["amw.mission"] == "app/m1"
     renames = [json.loads(c[3]) for c in fake.calls if c[:3] == ["herdr-app", "do", "pane.rename"]]
     assert renames == [{"pane": "pt9", "name": "EXÉCUTION — app · health"}]
+
+
+# --- Review 1 regressions (F1 targeting, F2 close topology, F3 missing CLIs, unique temp file) ---
+
+def writes(fake: FakeHerdr) -> list[list[str]]:
+    """Mutating calls recorded by the fake: label writes and window commands."""
+    return [c for c in fake.calls if c[:2] in (["hc", "label"], ["herdr-app", "do"])]
+
+
+def test_exact_address_wins_over_an_alias(registry: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    aw = load_aw(registry, monkeypatch)
+    terms = [term("t1", **{"amw.role": "worker", "amw.name": "t2", "herdr.tab": "tb1"}),
+             term("t2", **{"amw.role": "pilot", "herdr.tab": "tbA"})]
+    assert aw.find_terminal(terms, "t2")["address"] == "t2"
+    fake = FakeHerdr(terms, {"tb1": ["t1"], "tbA": ["t2"]})
+    monkeypatch.setattr(aw, "run_json", fake)
+    assert aw.cmd_herdr(aw.argparse.Namespace(action="close", target="t2")) == 1
+    assert writes(fake) == []
+
+
+def test_duplicate_alias_is_refused_without_writes(registry: Path, monkeypatch: pytest.MonkeyPatch,
+                                                   capsys: pytest.CaptureFixture[str]) -> None:
+    aw = load_aw(registry, monkeypatch)
+    fake = FakeHerdr([term("t3", **{"amw.role": "worker", "amw.name": "dup", "herdr.tab": "tb3", "herdr.space": "sp"}),
+                      term("t4", **{"amw.role": "worker", "amw.name": "dup", "herdr.tab": "tb4", "herdr.space": "sp"})],
+                     {"tb3": ["t3"], "tb4": ["t4"]})
+    monkeypatch.setattr(aw, "run_json", fake)
+    ns = aw.argparse.Namespace
+    assert aw.cmd_herdr(ns(action="close", target="dup")) == 1
+    assert aw.cmd_herdr(ns(action="label", terminal="dup", role="reviewer", name=None, mission=None)) == 1
+    assert aw.cmd_herdr(ns(action="pilot", terminal="dup", root=None, mission=None, no_rename=False)) == 1
+    assert "ambiguous name, matches t3, t4" in capsys.readouterr().out
+    assert writes(fake) == []
+
+
+def test_pilot_registration_targets_the_address_not_an_alias(registry: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    aw = load_aw(registry, monkeypatch)
+    fake = FakeHerdr([term("t1", **{"amw.role": "worker", "amw.name": "t2", "herdr.space": "sp", "herdr.tab": "tb1"}),
+                      term("t2", **{"herdr.space": "sp", "herdr.tab": "tbA"})],
+                     {"tb1": ["t1"], "tbA": ["t2"]})
+    monkeypatch.setattr(aw, "run_json", fake)
+    args = aw.argparse.Namespace(action="pilot", terminal="t2", root=None, mission=None, no_rename=False)
+    assert aw.cmd_herdr(args) == 0
+    assert fake.terms["t2"]["labels"]["amw.role"] == "pilot"
+    assert fake.terms["t1"]["labels"]["amw.role"] == "worker"
+    renames = [json.loads(c[3]) for c in fake.calls if c[:3] == ["herdr-app", "do", "tab.rename"]]
+    assert renames == [{"id": "tbA", "name": "Poste de pilotage"}]
+
+
+def test_pilot_refuses_a_name_held_by_another_agent(registry: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    aw = load_aw(registry, monkeypatch)
+    fake = FakeHerdr([term("t2", **{"herdr.space": "sp", "herdr.tab": "tbA"}),
+                      term("t6", **{"amw.role": "worker", "amw.name": "pilotage", "herdr.tab": "tb6"})],
+                     {"tbA": ["t2"], "tb6": ["t6"]})
+    monkeypatch.setattr(aw, "run_json", fake)
+    args = aw.argparse.Namespace(action="pilot", terminal="t2", root=None, mission=None, no_rename=False)
+    assert aw.cmd_herdr(args) == 1
+    assert writes(fake) == []
+
+
+def test_label_and_launch_refuse_colliding_names(registry: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    aw = load_aw(registry, monkeypatch)
+    fake = FakeHerdr([term("t2", **{"amw.role": "pilot", "herdr.space": "sp", "herdr.tab": "tbA"}),
+                      term("t5", **{"amw.role": "worker", "amw.name": "exec-x", "herdr.tab": "tb5"}),
+                      term("t6", **{"herdr.tab": "tb6"})],
+                     {"tbA": ["t2"], "tb5": ["t5"], "tb6": ["t6"]})
+    monkeypatch.setattr(aw, "run_json", fake)
+    ns = aw.argparse.Namespace
+    for name in ("t5", "exec-x", "t42", "laptop/t7"):
+        assert aw.cmd_herdr(ns(action="label", terminal="t6", role="worker", name=name, mission=None)) == 1, name
+        assert aw.cmd_herdr(ns(action="launch", name=name, role="worker", mission="app/m1", subject="x",
+                               tab_label=None, kind=None, cwd=None, space=None, dry_run=False, extra=[])) == 1, name
+    assert writes(fake) == []
+    assert aw.cmd_herdr(ns(action="label", terminal="t5", role="reviewer", name="exec-x", mission=None)) == 0
+
+
+@pytest.mark.parametrize("tabs", [{}, {"tb3": []}, {"tb3": ["t9"]}, {"tb3": ["t3", "t9"]}, {"tb3": ["t3", ""]}],
+                         ids=["unknown-tab", "empty", "mismatch", "shared", "extra-pane"])
+def test_close_requires_the_tab_to_show_exactly_the_target(registry: Path, monkeypatch: pytest.MonkeyPatch,
+                                                           tabs: dict[str, list[str]]) -> None:
+    aw = load_aw(registry, monkeypatch)
+    fake = FakeHerdr([term("t3", **{"amw.role": "worker", "amw.name": "exec-w", "herdr.tab": "tb3"})], tabs)
+    monkeypatch.setattr(aw, "run_json", fake)
+    assert aw.cmd_herdr(aw.argparse.Namespace(action="close", target="exec-w")) == 1
+    assert writes(fake) == []
+
+
+@pytest.mark.parametrize("missing", ["hc", "herdr-app"])
+def test_missing_cli_is_a_concise_fail(registry: Path, monkeypatch: pytest.MonkeyPatch,
+                                       capsys: pytest.CaptureFixture[str], missing: str) -> None:
+    aw = load_aw(registry, monkeypatch)
+    fake = FakeHerdr([term("t2", **{"amw.role": "pilot", "herdr.space": "sp", "herdr.tab": "tbA"})], {"tbA": ["t2"]})
+
+    def run(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        if argv[0] == missing:
+            raise FileNotFoundError(2, "No such file or directory", argv[0])
+        return subprocess.CompletedProcess(argv, 0, json.dumps(fake(argv)), "")
+
+    monkeypatch.setattr(aw.subprocess, "run", run)
+    ns = aw.argparse.Namespace(action="launch", name="exec-z", role="worker", mission="app/m1", subject="health",
+                               tab_label=None, kind=None, cwd=None, space=None, dry_run=False, extra=[])
+    assert aw.cmd_herdr(ns) == 1
+    out = capsys.readouterr().out
+    assert out.startswith(f"FAIL {missing}: cannot run") and "LAUNCHED" not in out
+    if missing == "hc":
+        assert aw.cmd_herdr(aw.argparse.Namespace(action="status", json=False)) == 1
+        assert capsys.readouterr().out.startswith("FAIL hc: cannot run")
+
+
+def test_publish_uses_a_unique_temp_sibling(registry: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    aw = load_aw(registry, monkeypatch)
+    out = registry / ".amw-herdr.json"
+    (registry / ".amw-herdr.json.tmp").mkdir()  # the old fixed name, held by someone else
+    assert aw.publish() == "WRITTEN"
+    assert json.loads(out.read_text())["missions"]["app/m1"]["title"] == "Mission one"
+    write_missions(registry, ac1="passed", d1="open")
+
+    def boom(*_: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(aw.os, "replace", boom)
+    with pytest.raises(OSError):
+        aw.publish()
+    leftovers = sorted(p.name for p in registry.iterdir() if p.name.startswith(".amw-herdr.json"))
+    assert leftovers == [".amw-herdr.json", ".amw-herdr.json.tmp"]
