@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Send a Codex reviewer's scratch folders to the trash: only paths inside /tmp/codex-review.
+
+Usage: aw-review-trash PATH...
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+SCRATCH = Path("/tmp/codex-review").resolve()
+
+
+def main() -> None:
+    """Refuse any path outside the review scratch area, then call trash."""
+    paths = [Path(p).resolve() for p in sys.argv[1:]]
+    if not paths:
+        sys.exit("aw-review-trash: no path")
+    for p in paths:
+        if SCRATCH not in p.parents:
+            sys.exit(f"aw-review-trash: refused: {p} is not inside {SCRATCH}")
+    sys.exit(subprocess.call(["trash", *map(str, paths)]))
+
+
+if __name__ == "__main__":
+    main()

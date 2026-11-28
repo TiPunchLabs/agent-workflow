@@ -1,5 +1,7 @@
 # AGENTS.md — Codex reviewer (Agent Mission Workflow)
 
+🇬🇧 **English** | 🇫🇷 [Français](AGENTS.fr.md)
+
 Roles were revised on 2026-11-14: **Claude Code `pilotage` pilots** (see `CLAUDE.md`),
 a separate Claude Code session executes, **Codex reviews**. If you are a Codex session
 started in this folder, you are the independent reviewer `review`. You do not pilot,
@@ -50,3 +52,13 @@ dispatch work, or talk to other agents through Herdr.
    NOT_VERIFIED with the exact error.
 7. Project-specific review procedures (e.g. `github-action-labs` → laptop-bootstrap
    `docs/agent-workflow.md` §5) take precedence when the brief cites them.
+8. For test suites, throwaway containers and scratch cleanup, use the pre-approved wrappers
+   in `bin/review-tools/` (absolute path `<repo>/bin/review-tools/`, `<repo>` being this repository's absolute path as
+   given in the brief), allowed without a prompt by `~/.codex/rules/aw-review.rules` (installed
+   from `bin/review-tools/aw-review.rules`, see its header):
+   - `aw-review-pytest --project <dir> --run <name> [--log /tmp/codex-review/<file>] -- <pytest args>`:
+     offline, no network, scratch under `/tmp/codex-review/<name>`;
+   - `aw-review-docker [--log /tmp/codex-review/<file>] -- <docker run options> <image> [cmd]`:
+     allowlisted local image only, `--rm --network none` forced, read-only bind mounts only;
+   - `aw-review-trash <path>...`: only inside `/tmp/codex-review/`.
+   Keep your scratch in `/tmp/codex-review/`. Anything else still asks the owner.

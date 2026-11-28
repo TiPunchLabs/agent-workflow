@@ -1,0 +1,144 @@
+{
+  "id": "root",
+  "type": "column",
+  "theme": "ink",
+  "font": "JetBrains Mono",
+  "font_size": 14,
+  "font_weight": 400,
+  "terminal_line_height": 1.05,
+  "terminal_padding": [
+    12,
+    8
+  ],
+  "ui_font": "Space Grotesk",
+  "background": "canvas",
+  "colors": {
+    "background": "#000000",
+    "canvas": "#000000",
+    "chrome": "#000000",
+    "surface": "#000000",
+    "foreground": "#ffffff",
+    "accent": "#a8cf3e",
+    "border": "#323232",
+    "muted": "#bebebe",
+    "dim": "#a2a2a2",
+    "blocked": "#a8cf3e",
+    "done": "#ffffff",
+    "working": "#ffffff",
+    "idle": "#adadad",
+    "raised": "#101010",
+    "hover": "#191919"
+  },
+  "children": [
+    {
+      "type": "block",
+      "id": "brand",
+      "size": {
+        "px": 42
+      },
+      "window_drag": true,
+      "content": {
+        "mod": "tp-brand"
+      }
+    },
+    {
+      "id": "workspace",
+      "type": "row",
+      "background": "canvas",
+      "divider": {
+        "width": 1,
+        "color": "border"
+      },
+      "children": [
+        {
+          "type": "column",
+          "id": "sidebar",
+          "children": [
+            {
+              "id": "spaces",
+              "type": "block",
+              "content": {
+                "mod": "spaces"
+              },
+              "size": {
+                "px": 85
+              }
+            },
+            {
+              "id": "agents",
+              "type": "block",
+              "content": {
+                "mod": "tp-team"
+              }
+            }
+          ],
+          "size": {
+            "px": 232
+          }
+        },
+        {
+          "type": "column",
+          "id": "work",
+          "children": [
+            {
+              "id": "decision",
+              "type": "block",
+              "content": {
+                "mod": "tp-decision"
+              },
+              "size": {
+                "px": 168
+              }
+            },
+            {
+              "id": "tabs",
+              "type": "block",
+              "content": {
+                "mod": "tabs"
+              },
+              "size": {
+                "px": 42
+              }
+            },
+            {
+              "id": "main",
+              "type": "block",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "header": {
+                    "content": {
+                      "mod": "pane"
+                    },
+                    "height": 30,
+                    "reveal": "always"
+                  }
+                }
+              }
+            },
+            {
+              "id": "status",
+              "type": "block",
+              "content": {
+                "mod": "workspace-status"
+              },
+              "size": {
+                "px": 26
+              }
+            }
+          ]
+        },
+        {
+          "id": "validation",
+          "type": "block",
+          "content": {
+            "mod": "tp-evidence"
+          },
+          "size": {
+            "px": 320
+          }
+        }
+      ]
+    }
+  ]
+}

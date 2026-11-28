@@ -1,0 +1,3 @@
+# bin/aw is a stdlib-only script (no pyproject: it must run inside the Codex sandbox).
+line-length = 100
+target-version = "py311"

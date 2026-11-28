@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Run a throwaway container for a Codex reviewer: allowlisted local image, no network, read-only mounts.
+
+Usage: aw-review-docker [--log FILE] -- DOCKER_RUN_ARGS... IMAGE [CMD...]
+The wrapper adds --rm and --network none itself and refuses anything that widens the container.
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+IMAGES = {"nousresearch/hermes-agent:v0.22.5"}
+SCRATCH = Path("/tmp/codex-review")
+ALLOWED_WITH_VALUE = {
+    "-u",
+    "--user",
+    "-w",
+    "--workdir",
+    "-e",
+    "--env",
+    "--entrypoint",
+    "-v",
+    "--volume",
+    "--name",
+}
+ALLOWED_FLAGS = {"--rm", "-i", "--read-only"}
+
+
+def fail(msg: str) -> None:
+    """Print a refusal and exit."""
+    print(f"aw-review-docker: refused: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def check_volume(spec: str) -> None:
+    """Accept only host-path bind mounts ending in :ro."""
+    parts = spec.split(":")
+    if len(parts) != 3 or parts[2] != "ro" or not parts[0].startswith("/"):
+        fail(f"volume must be /host:/container:ro, got {spec!r}")
+    host = Path(parts[0]).resolve()
+    if host in (Path("/"), Path("/var/run"), Path("/run")) or "docker.sock" in str(host):
+        fail(f"volume source not allowed: {host}")
+
+
+def main() -> None:
+    """Validate docker run arguments, then run docker with --rm --network none."""
+    argv = sys.argv[1:]
+    log = None
+    if argv[:1] == ["--log"]:
+        log = Path(argv[1]).resolve()
+        if SCRATCH.resolve() not in log.parents:
+            fail(f"log must be under {SCRATCH}")
+        argv = argv[2:]
+    if argv[:1] == ["--"]:
+        argv = argv[1:]
+    opts, i = [], 0
+    while i < len(argv) and argv[i].startswith("-"):
+        flag = argv[i]
+        if flag in ALLOWED_FLAGS:
+            opts.append(flag)
+            i += 1
+        elif flag in ALLOWED_WITH_VALUE and i + 1 < len(argv):
+            if flag in ("-v", "--volume"):
+                check_volume(argv[i + 1])
+            opts += [flag, argv[i + 1]]
+            i += 2
+        else:
+            fail(
+                f"option not allowed: {flag} (no --network, --privileged, -p, --mount, --cap-add, --device, ...)"
+            )
+    if i >= len(argv) or argv[i] not in IMAGES:
+        fail(f"image must be one of {sorted(IMAGES)}")
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--pull",
+        "never",
+        *[o for o in opts if o != "--rm"],
+        *argv[i:],
+    ]
+    if log:
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+    out = open(log, "w") if log else None
+    sys.exit(subprocess.call(cmd, stdout=out, stderr=subprocess.STDOUT if out else None))
+
+
+if __name__ == "__main__":
+    main()
