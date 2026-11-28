@@ -59,6 +59,30 @@ du temps qu'il passerait sans le workflow (`bin/aw attention summary`).
 Règles complètes du pilote : [`CLAUDE.fr.md`](CLAUDE.fr.md) (original : [`CLAUDE.md`](CLAUDE.md)).
 Règles du relecteur et règles communes : [`AGENTS.fr.md`](AGENTS.fr.md) (original : [`AGENTS.md`](AGENTS.md)).
 
+## Fenêtre Herdr App (par défaut)
+
+Depuis le 2026-11-28, le pilote tourne dans **Herdr App** avec le layout `tipunch-mission`
+([`herdr-app/`](herdr-app/README.fr.md)) : une seule fenêtre montre qui pilote, quels workers et
+relecteurs travaillent sur quelle mission, la décision en attente, les critères d'acceptation et
+le journal de mission. Les panneaux ne lisent que ce que le workflow écrit : les labels de
+terminal herdr-core posés par `bin/aw herdr …` et `.amw-herdr.json`, généré par
+`bin/aw check` / `bin/aw ack`.
+
+```bash
+herdr-app/install.sh                          # installer ou mettre à jour le layout et ses mods
+bin/aw herdr pilot                            # dans le terminal du pilote : enregistre l'unique pilote
+bin/aw herdr focus <id mission>               # mission affichée par les panneaux
+bin/aw herdr launch <nom> --role worker --mission <id> --subject "<2-4 mots>"
+bin/aw herdr launch review --role reviewer --mission <id> --subject "<2-4 mots>"
+bin/aw herdr close <nom>                      # ferme l'onglet propre d'un worker ou relecteur
+bin/aw herdr status                           # qui est qui
+```
+
+Dans Herdr App, on lit un agent avec `hc read <t>` et on lui écrit avec `hc send <t> "<texte>"`.
+`hc send` encapsule le texte dans `<hc from=…>` : une commande slash (p. ex. `/new` avant chaque
+brief Codex) se tape avec `hc keys <t> / n e w` puis `enter`. Herdr TUI (section suivante) reste
+disponible en repli. Règles complètes : [`CLAUDE.fr.md`](CLAUDE.fr.md) §4c.
+
 ## Fonctionnalités de Herdr utilisées
 
 [Herdr](https://herdr.dev) ([sources](https://github.com/herdrdev/herdr),
@@ -103,9 +127,11 @@ l'aveugle après un délai dépassé, et ne ferme que les panes qu'il a créés.
 
 ## Démarrage rapide
 
-Prérequis : Linux, Python ≥ 3.11 (bibliothèque standard uniquement), [Herdr](https://herdr.dev),
+Prérequis : Linux, Python ≥ 3.11 (bibliothèque standard uniquement), [Herdr](https://herdr.dev)
+(Herdr App avec `herdr-app` et `hc` ; la TUI `herdr` en repli),
 [Claude Code](https://code.claude.com/docs/fr/overview), [Codex CLI](https://github.com/openai/codex),
-`jq`, et `inotifywait` (paquet `inotify-tools`) pour les notifications.
+`jq`, et `inotifywait` (paquet `inotify-tools`) pour les notifications. Développement (tests,
+lint, hooks) : Node, uv et pre-commit, voir [`docs/development.fr.md`](docs/development.fr.md).
 
 ```bash
 # 1. Cloner et créer les registres locaux à partir des modèles
@@ -115,7 +141,12 @@ cp missions.example.toml missions.local.toml        # ou ne garder que : schema 
 cp state/attention.example.toml state/attention.local.toml
 bin/aw check                                         # doit afficher OK
 
-# 2. Ouvrir Herdr, créer un workspace pour le poste, et démarrer le pilote dans un pane ouvert dans ce dossier
+# 2a. Herdr App (par défaut) : installer le layout, ouvrir un terminal dans ce dossier, y démarrer
+#     Claude Code avec les start_args de [pilot], puis l'enregistrer comme pilote
+herdr-app/install.sh && herdr-app do layout.switch --name tipunch-mission
+bin/aw herdr pilot
+
+# 2b. Herdr TUI (repli) : créer un workspace pour le poste, démarrer le pilote dans un pane ouvert dans ce dossier
 herdr
 herdr agent start pilotage --kind claude --pane "$HERDR_PANE_ID" -- \
   --permission-mode acceptEdits --allowedTools "Bash(bin/aw:*)" "Bash(herdr:*)" "Bash(git -C:*)" "Bash(jq:*)"
@@ -161,7 +192,12 @@ en local et ne sont pas versionnées.
 
 ## (Re)démarrage
 
-Depuis un pane shell ouvert dans ce dossier, dans le workspace `agent-workflow` :
+Herdr App : démarrer Claude Code dans un terminal ouvert dans ce dossier, y lancer
+`bin/aw herdr pilot`, puis `bin/aw herdr launch review --role reviewer --mission <id> --subject "<2-4 mots>"`
+quand une revue est due (argv issus de `projects.local.toml`). Tant que `bin/aw herdr pilot`
+n'a pas tourné, les panneaux affichent « Pilote · 0 ».
+
+Herdr TUI (repli), depuis un pane shell ouvert dans ce dossier, dans le workspace `agent-workflow` :
 
 ```bash
 # Pilote (start_args issus de projects.local.toml [pilot])
@@ -197,7 +233,11 @@ herdr pane run "$P" bin/aw-watch   # notification Herdr à chaque nouveau report
 bin/aw check                 # registres + chemins
 bin/aw point                 # ce que le pilote rapporterait
 bin/aw attention summary     # minutes du propriétaire vs référence
+bin/aw herdr status          # rôles Herdr App (exit 1 sauf un unique pilote vivant)
+herdr-app/install.sh --check # layout installé vs herdr-app/
 ```
+
+Tests, lint, pre-commit et gitleaks : [`docs/development.fr.md`](docs/development.fr.md).
 
 ## Organisation du dépôt
 
@@ -206,11 +246,18 @@ bin/aw attention summary     # minutes du propriétaire vs référence
 | `CLAUDE.md` | oui | règles du pilote |
 | `AGENTS.md` | oui | règles du relecteur et règles communes |
 | `*.fr.md` | oui | versions françaises de chaque doc ci-dessus (l'anglais fait foi) |
-| `bin/aw` | oui | contrôle des registres, point d'étape, journal des ack, contrôle des agents, attention, relais de revue |
+| `bin/aw` | oui | contrôle des registres, point d'étape, journal des ack, contrôle des agents, attention, relais de revue, câblage Herdr App (`herdr`) |
+| `bin/review-tools/` | oui | enveloppes pré-autorisées du relecteur Codex (pytest, docker, trash) et modèle de ses règles Codex |
+| `herdr-app/` | oui | layout Herdr App `tipunch-mission`, mods `tp-*`, `install.sh` |
+| `docs/` | oui | notes d'architecture et de développement |
+| `tests/` | oui | tests de `bin/aw herdr` (pytest) et de `herdr-app/shared/amw.js` (node) |
+| `.pre-commit-config.yaml`, `ruff.toml` | oui | hooks (lint, format, gitleaks) et réglages ruff |
+| `.env.example` | oui | surcharges d'environnement optionnelles (`AW_ROOT`, `HERDR_APP_HOME`) |
 | `bin/aw-watch` | oui | surveillance inotify → notifications Herdr |
 | `*.example.toml`, `state/attention.example.toml` | oui | modèles de registres |
 | `*.local.toml`, `state/*.local.toml` | non | registres et journaux propres à la machine |
 | `report.md`, `review.md`, `evidence/` | non | preuves d'installation locales |
+| `.amw-herdr.json` | non | données des panneaux Herdr App générées par `bin/aw` |
 
 ## Licence
 

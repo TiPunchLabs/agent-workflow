@@ -42,6 +42,9 @@ Prepare everything already authorized before asking the owner anything.
 | `state/reviews.local.toml` | append-only ledger of review attempts (reviewer, cycle, SHA, reason, status) |
 | `bin/aw-watch` | inotify watcher → Herdr notification on `report.md` / `review*.md` writes |
 | `AGENTS.md` | rules for Codex reviewers (also the common rules) |
+| `bin/review-tools/` | pre-approved reviewer wrappers + Codex rules template (`AGENTS.md` rule 8) |
+| `docs/`, `tests/` | architecture and development notes; `bin/aw herdr` and `amw.js` tests |
+| `.pre-commit-config.yaml` | hooks (lint, format, gitleaks), installed with `pre-commit install` |
 | `report.md`, `review.md` | installation report and its Codex review (local, not versioned) |
 | `*.example.toml` | versioned templates of the registries; the `*.local.toml` files are gitignored |
 
@@ -291,6 +294,9 @@ bin/aw herdr close <name>                # close a worker's or reviewer's own ta
 - Before a hand-off: `bin/aw agent-check <t> --kind <claude|codex> --cwd <path>` (accepts
   Herdr App addresses `t<N>`), read the screen with `hc read <t>`, send with
   `hc send <t> "<text>"`. Record the terminal and tab in `confirmed_panes`.
+  `hc send` wraps the text in `<hc from=…>`, so a slash command is not run: type it with
+  `hc keys <t> / n e w` then `enter` (e.g. `/new` before each Codex brief; Codex then asks to
+  confirm the worktree, answer with a second `enter`).
 - Criteria shown in the Validation panel come from `[[missions.criteria]]`
   (`id`, `label`, `status` = `pending|passed|failed`, `evidence`); open decisions from
   `[[missions.decisions]]` with `status = "open"`; the journal is the mission's `AUDIT.md`.
@@ -309,9 +315,11 @@ bin/aw herdr close <name>                # close a worker's or reviewer's own ta
 | Video | storyboard or previewable cut, subtitles, audio checks, asset rights | decisive creative choice; release |
 | Course / social content | objectives, sequence, verified sources, preview in target format | decisive editorial/teaching call; publication |
 
-Checked 2026-11-14 (re-check before relying on one). Available: Claude Code, Codex CLI
-0.167.2, Herdr 0.9.1, Docker 29.9.3 + Compose, act 0.2.97 (copy in a scratchpad), gh
-(host), Playwright via `uv run --with playwright` + Chrome, Python 3.14, uv, pnpm.
+Checked 2026-11-28 (re-check before relying on one). Available: Claude Code 2.1.332, Codex
+CLI 0.172.0, Herdr 0.9.1 (TUI), Herdr App 0.1.18 (`herdr-app`, `hc`), Docker 29.10.1 +
+Compose, act 0.2.97 (copy in a scratchpad), gh 2.46.0 (host), Playwright via
+`uv run --with playwright` + Chrome, Python 3.14, uv 0.13.5, pnpm 12.21.0, pre-commit,
+gitleaks (pre-commit hook).
 Not available / not verified: ffmpeg, subtitle tooling, social preview tooling → for
 video and social content prepare drafts, scripts and checkable elements, and state the
 missing capability and its impact.

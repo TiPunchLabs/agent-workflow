@@ -44,6 +44,9 @@ compte. Prépare tout ce qui est déjà autorisé avant de poser la moindre ques
 | `state/reviews.local.toml` | registre en ajout seul des tentatives de revue (relecteur, cycle, SHA, raison, statut) |
 | `bin/aw-watch` | surveillant inotify → notification Herdr à l'écriture de `report.md` / `review*.md` |
 | `AGENTS.md` | règles pour les relecteurs Codex (aussi les règles communes) |
+| `bin/review-tools/` | enveloppes pré-autorisées du relecteur + modèle de règles Codex (règle 8 de `AGENTS.md`) |
+| `docs/`, `tests/` | notes d'architecture et de développement ; tests de `bin/aw herdr` et `amw.js` |
+| `.pre-commit-config.yaml` | hooks (lint, format, gitleaks), installés avec `pre-commit install` |
 | `report.md`, `review.md` | rapport d'installation et sa revue Codex (locaux, non versionnés) |
 | `*.example.toml` | modèles versionnés des registres ; les fichiers `*.local.toml` sont ignorés par git |
 
@@ -315,6 +318,9 @@ bin/aw herdr close <name>                # close a worker's or reviewer's own ta
 - Avant une transmission : `bin/aw agent-check <t> --kind <claude|codex> --cwd <path>`
   (accepte les adresses Herdr App `t<N>`), lis l'écran avec `hc read <t>`, envoie avec
   `hc send <t> "<text>"`. Consigne le terminal et l'onglet dans `confirmed_panes`.
+  `hc send` encapsule le texte dans `<hc from=…>` : une commande slash n'est donc pas exécutée,
+  tape-la avec `hc keys <t> / n e w` puis `enter` (p. ex. `/new` avant chaque brief Codex ;
+  Codex demande ensuite de confirmer le worktree, réponds avec un second `enter`).
 - Les critères du panneau Validation viennent de `[[missions.criteria]]`
   (`id`, `label`, `status` = `pending|passed|failed`, `evidence`) ; les décisions ouvertes de
   `[[missions.decisions]]` avec `status = "open"` ; le journal est l'`AUDIT.md` de la mission.
@@ -332,9 +338,11 @@ bin/aw herdr close <name>                # close a worker's or reviewer's own ta
 | Vidéo | storyboard ou montage prévisualisable, sous-titres, contrôles audio, droits des assets | choix créatif décisif ; diffusion |
 | Cours / contenu social | objectifs, séquence, sources vérifiées, aperçu au format cible | arbitrage éditorial/pédagogique décisif ; publication |
 
-Vérifié le 2026-11-14 (à revérifier avant de s'y fier). Disponibles : Claude Code, Codex
-CLI 0.167.2, Herdr 0.9.1, Docker 29.9.3 + Compose, act 0.2.97 (copie dans un scratchpad),
-gh (hôte), Playwright via `uv run --with playwright` + Chrome, Python 3.14, uv, pnpm.
+Vérifié le 2026-11-28 (à revérifier avant de s'y fier). Disponibles : Claude Code 2.1.332,
+Codex CLI 0.172.0, Herdr 0.9.1 (TUI), Herdr App 0.1.18 (`herdr-app`, `hc`), Docker 29.10.1 +
+Compose, act 0.2.97 (copie dans un scratchpad), gh 2.46.0 (hôte), Playwright via
+`uv run --with playwright` + Chrome, Python 3.14, uv 0.13.5, pnpm 12.21.0, pre-commit,
+gitleaks (hook pre-commit).
 Indisponibles / non vérifiés : ffmpeg, outillage de sous-titrage, outillage d'aperçu
 social → pour la vidéo et le contenu social, prépare des brouillons, des scripts et des
 éléments vérifiables, et indique la capacité manquante et son impact.

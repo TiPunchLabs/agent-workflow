@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""aw — Agent Mission Workflow helper for the Codex pilot pane.
+"""aw — Agent Mission Workflow helper for the Claude Code pilot.
 
 Reads the registries (projects.local.toml, missions.local.toml), scans mission
 artifacts, records handled transitions in an append-only ledger, checks a Herdr
-agent before any hand-off, and logs human attention. Stdlib only, so it runs
-inside the Codex sandbox without a package cache.
+agent before any hand-off, logs human attention and wires Herdr App (`herdr`).
+Stdlib only, so it runs inside the Codex sandbox without a package cache.
 """
 
 from __future__ import annotations
