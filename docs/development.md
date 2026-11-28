@@ -29,8 +29,7 @@ shellcheck herdr-app/install.sh bin/aw-watch
 
 ```bash
 pre-commit install                # enable on commit (staged files only)
-pre-commit run --all-files        # first run reformats bin/aw, tests/test_aw_herdr.py and
-                                  # herdr-app/install.sh: do it in its own commit
+pre-commit run --all-files        # whole repo; the code is already formatted
 ```
 
 Secrets: the `gitleaks` hook blocks a commit whose staged diff holds a secret. For a full

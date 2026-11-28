@@ -1,6 +1,5 @@
 # Hooks for agent-workflow. Install with: pre-commit install
-# Hooks only check staged files; a full run (--all-files) reformats bin/aw,
-# tests/test_aw_herdr.py and herdr-app/install.sh (see docs/development.md).
+# Hooks check staged files only; see docs/development.md.
 ---
 exclude: '^(evidence|sandbox|state)/|^herdr-app/mods/tp-brand/fonts/'
 

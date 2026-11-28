@@ -29,8 +29,7 @@ shellcheck herdr-app/install.sh bin/aw-watch
 
 ```bash
 pre-commit install                # active les hooks au commit (fichiers indexés seulement)
-pre-commit run --all-files        # le premier passage reformate bin/aw, tests/test_aw_herdr.py et
-                                  # herdr-app/install.sh : le faire dans un commit à part
+pre-commit run --all-files        # tout le dépôt ; le code est déjà formaté
 ```
 
 Secrets : le hook `gitleaks` bloque un commit dont le diff indexé contient un secret. Pour un
