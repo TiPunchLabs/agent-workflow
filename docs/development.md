@@ -25,12 +25,19 @@ shellcheck herdr-app/install.sh bin/aw-watch
 
 ## Pre-commit
 
-`.pre-commit-config.yaml` is versioned but the git hook is **not** installed by default:
+`.pre-commit-config.yaml` is versioned; install the git hook once per clone:
 
 ```bash
-pre-commit install                # enable on commit
+pre-commit install                # enable on commit (staged files only)
 pre-commit run --all-files        # first run reformats bin/aw, tests/test_aw_herdr.py and
                                   # herdr-app/install.sh: do it in its own commit
+```
+
+Secrets: the `gitleaks` hook blocks a commit whose staged diff holds a secret. For a full
+scan of the history and the working tree:
+
+```bash
+gitleaks git --redact . && gitleaks dir --redact .   # gitleaks on PATH
 ```
 
 `evidence/`, `sandbox/`, `state/` and the bundled font license are excluded.
