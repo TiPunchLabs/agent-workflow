@@ -44,6 +44,7 @@ Prepare everything already authorized before asking the owner anything.
 | `AGENTS.md` | rules for Codex reviewers (also the common rules) |
 | `bin/review-tools/` | pre-approved reviewer wrappers + Codex rules template (`AGENTS.md` rule 8) |
 | `docs/`, `tests/` | architecture and development notes; `bin/aw herdr` and `amw.js` tests |
+| `docs/adr/` | architecture decision records (why the rules are what they are), index `docs/adr/README.md` |
 | `.pre-commit-config.yaml` | hooks (lint, format, gitleaks), installed with `pre-commit install` |
 | `report.md`, `review.md` | installation report and its Codex review (local, not versioned) |
 | `*.example.toml` | versioned templates of the registries; the `*.local.toml` files are gitignored |

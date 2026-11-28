@@ -46,6 +46,7 @@ compte. Prépare tout ce qui est déjà autorisé avant de poser la moindre ques
 | `AGENTS.md` | règles pour les relecteurs Codex (aussi les règles communes) |
 | `bin/review-tools/` | enveloppes pré-autorisées du relecteur + modèle de règles Codex (règle 8 de `AGENTS.md`) |
 | `docs/`, `tests/` | notes d'architecture et de développement ; tests de `bin/aw herdr` et `amw.js` |
+| `docs/adr/` | décisions d'architecture (pourquoi les règles sont ce qu'elles sont), index `docs/adr/README.fr.md` |
 | `.pre-commit-config.yaml` | hooks (lint, format, gitleaks), installés avec `pre-commit install` |
 | `report.md`, `review.md` | rapport d'installation et sa revue Codex (locaux, non versionnés) |
 | `*.example.toml` | modèles versionnés des registres ; les fichiers `*.local.toml` sont ignorés par git |

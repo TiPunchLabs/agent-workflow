@@ -250,6 +250,7 @@ Tests, lint, pre-commit et gitleaks : [`docs/development.fr.md`](docs/developmen
 | `bin/review-tools/` | oui | enveloppes pré-autorisées du relecteur Codex (pytest, docker, trash) et modèle de ses règles Codex |
 | `herdr-app/` | oui | layout Herdr App `tipunch-mission`, mods `tp-*`, `install.sh` |
 | `docs/` | oui | notes d'architecture et de développement |
+| `docs/adr/` | oui | décisions d'architecture : pourquoi la station est construite ainsi ([index](docs/adr/README.fr.md)) |
 | `tests/` | oui | tests de `bin/aw herdr` (pytest) et de `herdr-app/shared/amw.js` (node) |
 | `.pre-commit-config.yaml`, `ruff.toml` | oui | hooks (lint, format, gitleaks) et réglages ruff |
 | `.env.example` | oui | surcharges d'environnement optionnelles (`AW_ROOT`, `HERDR_APP_HOME`) |
