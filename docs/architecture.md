@@ -1,0 +1,50 @@
+# Architecture
+
+🇬🇧 **English** | 🇫🇷 [Français](architecture.fr.md)
+
+## Components
+
+```
+ owner ──► pilot (Claude Code, this folder) ──► bin/aw ──► registries (*.local.toml, state/)
+                │                                 │
+                │ hand-off                        ├──► .amw-herdr.json (generated, gitignored)
+                ▼                                 │
+   executor / reviewer sessions                   └──► herdr-core labels (amw.role, amw.name,
+   (Herdr TUI panes or Herdr App terminals)            amw.mission, amw.root)
+                │                                          │
+                ▼                                          ▼
+   <project>/<missions_dir>/<date>-<slug>/      Herdr App layout tipunch-mission
+   mission.md, report.md, review-N.md, AUDIT.md (mods tp-team, tp-decision, tp-evidence)
+```
+
+| Component | Path | Role |
+|---|---|---|
+| Pilot rules | `CLAUDE.md` | lifecycle, hand-offs, reserved decisions |
+| Reviewer rules | `AGENTS.md` | review format and limits |
+| `bin/aw` | `bin/aw` | stdlib-only CLI: registry checks, status point, ack ledger, agent checks, attention, review relay, `herdr` subcommands |
+| Watcher | `bin/aw-watch` | inotify → Herdr notification on new artifacts |
+| Herdr App layout | `herdr-app/` | canonical source of the layout, mods and installer |
+| Registry templates | `*.example.toml` | copied to `*.local.toml` on each machine |
+
+## Where state lives
+
+| State | Location | Writer |
+|---|---|---|
+| Projects, panes, pilot | `projects.local.toml` | pilot (by hand), `project-init onboard` |
+| Missions, steps, criteria, decisions | `missions.local.toml` | pilot (by hand), then `bin/aw check` |
+| Handled artifact versions | `state/transitions.local.toml` (append-only) | `bin/aw ack` |
+| Review attempts | `state/reviews.local.toml` (append-only) | `bin/aw review-log` |
+| Owner attention | `state/attention.local.toml` | `bin/aw attention add` |
+| Mission artifacts | project folder, `missions_dir` | executor, reviewer, pilot |
+| Window data | `.amw-herdr.json` | `bin/aw` only (after a clean `check` and after `ack`, when content changes) |
+| Agent roles in Herdr App | herdr-core terminal labels | `bin/aw herdr pilot / launch / label` |
+
+## Design choices
+
+| Choice | Reason |
+|---|---|
+| `bin/aw` uses the standard library only | it must run inside the Codex sandbox, without a package cache |
+| Registries are local and gitignored | they hold absolute paths, pane and session ids |
+| Ledgers are append-only | an artifact version is handled once (`ALREADY_HANDLED`) |
+| Roles come from terminal labels, not names or folders | a lone Claude may be a worker; the space folder may not be the project |
+| `.amw-herdr.json` is generated, never edited | the window always shows the registry's state |
