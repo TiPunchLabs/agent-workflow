@@ -6,7 +6,8 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-mapfile -t dirs < <(python3 - "$root/projects.local.toml" <<'PY'
+mapfile -t dirs < <(
+	python3 - "$root/projects.local.toml" <<'PY'
 import sys, tomllib, pathlib
 data = tomllib.load(open(sys.argv[1], "rb"))
 for p in data.get("projects", []):
@@ -15,20 +16,24 @@ for p in data.get("projects", []):
         print(d)
 PY
 )
-[ "${#dirs[@]}" -gt 0 ] || { echo "no mission directory to watch" >&2; exit 1; }
+[ "${#dirs[@]}" -gt 0 ] || {
+	echo "no mission directory to watch" >&2
+	exit 1
+}
 echo "aw-watch: watching ${#dirs[@]} director(y/ies): ${dirs[*]}"
 
 inotifywait -m -r -q -e close_write -e moved_to --format '%w%f' "${dirs[@]}" |
-  while IFS= read -r path; do
-    name=${path##*/}
-    case "$name" in
-      report.md|review.md|review-[0-9]*.md|mission.md|prompt.md) ;;
-      *) continue ;;
-    esac
-    mission=${path%/*}; mission=${mission##*/}
-    if herdr notification show "aw: $name" --body "$mission — run: aw point" --sound done >/dev/null 2>&1; then
-      echo "$(date -Iseconds) notified $mission/$name"
-    else
-      echo "$(date -Iseconds) NOTIFY-FAILED $mission/$name"
-    fi
-  done
+	while IFS= read -r path; do
+		name=${path##*/}
+		case "$name" in
+		report.md | review.md | review-[0-9]*.md | mission.md | prompt.md) ;;
+		*) continue ;;
+		esac
+		mission=${path%/*}
+		mission=${mission##*/}
+		if herdr notification show "aw: $name" --body "$mission — run: aw point" --sound "done" >/dev/null 2>&1; then
+			echo "$(date -Iseconds) notified $mission/$name"
+		else
+			echo "$(date -Iseconds) NOTIFY-FAILED $mission/$name"
+		fi
+	done
