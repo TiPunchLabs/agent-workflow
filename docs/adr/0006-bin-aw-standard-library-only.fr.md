@@ -18,7 +18,9 @@ registres). Les outils de développement (pytest, ruff) passent par `uv`, hors d
 
 ## Conséquences
 
-- Aucune installation pour `bin/aw` ; Python ≥ 3.11 est le seul prérequis d'exécution.
+- Aucun paquet Python tiers à installer pour `bin/aw` : Python ≥ 3.11 est son seul prérequis
+  Python. Les sous-commandes qui pilotent Herdr exigent toujours la CLI correspondante installée
+  (`herdr`, `hc`, `herdr-app`).
 - Une nouvelle fonction de `bin/aw` ne peut pas tirer de paquet tiers ; tests et lint restent hors
   du script.
 

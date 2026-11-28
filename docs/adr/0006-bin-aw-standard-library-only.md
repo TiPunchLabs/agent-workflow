@@ -17,7 +17,9 @@ Development tools (pytest, ruff) run through `uv` outside the script itself.
 
 ## Consequences
 
-- No install step for `bin/aw`; Python ≥ 3.11 is the only runtime prerequisite.
+- No third-party Python package to install for `bin/aw`: Python ≥ 3.11 is its only Python
+  prerequisite. Subcommands that drive Herdr still need the corresponding CLI installed
+  (`herdr`, `hc`, `herdr-app`).
 - New `bin/aw` features cannot pull a third-party package; tests and lint stay outside the script.
 
 ## Sources
