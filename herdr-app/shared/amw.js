@@ -146,11 +146,38 @@ export function loadGuard(now = () => Date.now(), limitMs = LOAD_LIMIT_MS) {
       return true;
     },
     outstanding: () => outstanding,
+    /** True when a load is overdue and no retry can start (two reads outstanding). */
+    stalled: () => pending && outstanding >= 2 && now() - since >= limitMs,
   };
 }
 
 export function staleState(key) {
   return {key, data: null, mission: null, audit: null, error: "Lecture sans réponse depuis " + LOAD_LIMIT_MS / 1000 + " s, nouvel essai…"};
+}
+
+export const STALLED_ERROR = "Lecture sans réponse, nouvel essai impossible : 2 lectures en attente.";
+
+export function stalledState(key) {
+  return {key, data: null, mission: null, audit: null, error: STALLED_ERROR};
+}
+
+/**
+ * One panel refresh for the current focus `key`. Starts a load when the guard allows it;
+ * when the guard is stalled, the CURRENT focus gets an explicit stalled state (the guard is
+ * never reset on a focus change, so the two-read bound holds). `load()` must not reject;
+ * `apply(state, cx)` gets cx = null when called synchronously; `spawn(fn)` runs fn(cx) async.
+ */
+export function guardedRefresh(guard, current, key, load, apply, spawn) {
+  const ticket = guard.start();
+  if (!ticket) {
+    if (guard.stalled() && !(current?.key === key && current.error === STALLED_ERROR)) apply(stalledState(key), null);
+    return;
+  }
+  if (ticket.stale) apply(staleState(key), null);
+  spawn(async cx => {
+    const next = await load();
+    if (guard.finish(ticket)) apply(next, cx);
+  });
 }
 
 const DIALOG_LABEL = "Dialogue bloqué";

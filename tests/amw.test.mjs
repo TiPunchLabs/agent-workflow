@@ -1,7 +1,7 @@
 // Role binding of the TiPunch mods (herdr-app/shared/amw.js). Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import {roster, cardTitle, dataRoot, activeMission, journalTail, loadMission, loadGuard, staleState, attentionView, attentionLine, liveWaiting} from "../herdr-app/shared/amw.js";
+import {roster, cardTitle, dataRoot, activeMission, journalTail, loadMission, loadGuard, staleState, attentionView, attentionLine, liveWaiting, guardedRefresh, STALLED_ERROR} from "../herdr-app/shared/amw.js";
 
 const t = (address, labels, state = "live") => ({address, state, labels: {"herdr.space": "sp", ...labels}});
 const a = (address, status = "idle") => ({address, space: "sp", status, tab: "tb" + address, tab_name: "1", pane_name: null, title: "SCOUT-MAIL-01 old title", app: "claude-code", program: {name: "Claude Code"}});
@@ -175,5 +175,39 @@ test("load guard: a settled hung read frees room for one more retry", () => {
   assert.ok(third && third.stale);
   assert.equal(guard.finish(second), false);
   assert.equal(guard.finish(third), true);
+  assert.equal(guard.outstanding(), 0);
+});
+
+test("F4: two hung reads, focus change → explicit stalled state for the new focus, bound kept", async () => {
+  let clock = 0, reads = 0;
+  const guard = loadGuard(() => clock, 10000);
+  const pending = [];
+  const panel = {state: null};
+  const loader = mission => () => { reads++; return new Promise(res => pending.push({mission, res})); };
+  const refresh = mission => guardedRefresh(guard, panel.state, JSON.stringify(["/aw", mission]), loader(mission),
+    state => { panel.state = state; }, fn => fn(null));
+  const tick = () => new Promise(r => setImmediate(r));
+  for (clock = 0; clock <= 30000; clock += 3000) refresh("app/m1");
+  assert.equal(reads, 2, "hung read for A + one hung retry");
+  for (clock = 33000; clock <= 240000; clock += 3000) {
+    refresh("site/m2");
+    assert.ok(guard.outstanding() <= 2);
+  }
+  assert.equal(reads, 2, "no further read while both are outstanding");
+  assert.equal(panel.state.key, JSON.stringify(["/aw", "site/m2"]));
+  assert.equal(panel.state.error, STALLED_ERROR);
+  const answer = m => ({key: JSON.stringify(["/aw", m]), data: {}, mission: {id: m}, audit: null, error: ""});
+  pending[0].res(answer("app/m1"));
+  await tick();
+  assert.equal(panel.state.error, STALLED_ERROR, "late answer for A rejected");
+  refresh("site/m2");
+  assert.equal(reads, 3, "a settled read lets B start");
+  pending[1].res(answer("app/m1"));
+  await tick();
+  assert.equal(panel.state.key, JSON.stringify(["/aw", "site/m2"]), "second late answer for A rejected");
+  assert.match(panel.state.error, /nouvel essai…$/, "B shows its explicit retry state");
+  pending[2].res(answer("site/m2"));
+  await tick();
+  assert.equal(panel.state.mission.id, "site/m2", "B loads");
   assert.equal(guard.outstanding(), 0);
 });
