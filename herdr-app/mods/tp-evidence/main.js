@@ -2,7 +2,7 @@ import {View, div} from "gpui-kit";
 import {v_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, theme} from "herdr";
 import * as host from "herdr";
-import {roster, dataRoot, loadMission, journalTail} from "./amw.js";
+import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, journalTail} from "./amw.js";
 
 const JOURNAL_LINES = 60;
 
@@ -25,7 +25,7 @@ function current() {
 export default class EvidencePanel extends View {
   init(_props, cx) {
     this.state = null;
-    this.pending = false;
+    this.guard = loadGuard();
     this.showAudit = true;
     if (host.checking?.()) return;
     this.refresh(cx);
@@ -36,16 +36,14 @@ export default class EvidencePanel extends View {
 
   refresh(cx) {
     const {root, mission} = current();
-    if (this.pending) return;
-    this.pending = true;
-    cx.spawn(async cx => {
-      const state = await loadMission(readTextFile, root, mission, true);
-      this.pending = false;
-      if (JSON.stringify(state) !== JSON.stringify(this.state)) {
+    guardedRefresh(this.guard, this.state, JSON.stringify([root, mission]),
+      () => loadMission(readTextFile, root, mission, true),
+      (state, c) => {
+        if (JSON.stringify(state) === JSON.stringify(this.state)) return;
         this.state = state;
-        cx.notify();
-      }
-    });
+        (c || cx).notify();
+      },
+      fn => cx.spawn(fn));
   }
 
   render() {

@@ -1,7 +1,7 @@
 // Role binding of the TiPunch mods (herdr-app/shared/amw.js). Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import {roster, cardTitle, dataRoot, activeMission, journalTail} from "../herdr-app/shared/amw.js";
+import {roster, cardTitle, dataRoot, activeMission, journalTail, loadMission, loadGuard, staleState, attentionView, attentionLine, liveWaiting, guardedRefresh, STALLED_ERROR} from "../herdr-app/shared/amw.js";
 
 const t = (address, labels, state = "live") => ({address, state, labels: {"herdr.space": "sp", ...labels}});
 const a = (address, status = "idle") => ({address, space: "sp", status, tab: "tb" + address, tab_name: "1", pane_name: null, title: "SCOUT-MAIL-01 old title", app: "claude-code", program: {name: "Claude Code"}});
@@ -55,4 +55,159 @@ test("data root, mission lookup and journal tail", () => {
   assert.equal(activeMission(data, ""), null);
   assert.equal(activeMission({title: "legacy"}, "").title, "legacy");
   assert.equal(journalTail("a\nb\nc\n", 2), "…\nb\nc");
+});
+
+const published = {
+  missions: {"app/m1": {project: "app"}, "site/m2": {project: "site"}, "site/m3": {project: "site"}},
+  attention_labels: {dialog: "Dialogue bloqué"},
+  attention: [
+    {kind: "message", label: "Message du pilote", mission: "", project: "", text: "Pause", at: "2026-11-28T15:04+01:00"},
+    {kind: "decision", label: "Décision", mission: "app/m1", project: "app", id: "D1", text: "Merge?", recommendation: "Yes"},
+    {kind: "decision", label: "Décision", mission: "site/m2", project: "site", id: "P1", text: "Publish?"},
+    {kind: "blocked", label: "Mission bloquée", mission: "site/m2", project: "site", text: "trust dialog"},
+    {kind: "owner", label: "À toi", mission: "site/m3", project: "site", text: "check preview"},
+  ],
+};
+
+test("attention: every item across missions, focused mission first, summary counts projects", () => {
+  const v = attentionView(published, "site/m2", []);
+  assert.deepEqual(v.items.map(i => [i.kind, i.mission]), [
+    ["decision", "site/m2"], ["blocked", "site/m2"], ["message", ""], ["decision", "app/m1"], ["owner", "site/m3"],
+  ]);
+  assert.equal(v.summary, "5 éléments en attente · 2 projets — 2 décisions, 1 message, 2 missions");
+  assert.equal(attentionLine(v.items[3]), "app · m1 · D1 — Merge? (reco : Yes)");
+  assert.equal(attentionLine(v.items[2]), "Pause");
+});
+
+test("attention: live blocked agents become dialog items attached to their mission", () => {
+  const members = [
+    {address: "t7", status: "blocked", role: "reviewer", name: "review", mission: "app/m1"},
+    {address: "t3", status: "working", role: "worker", name: "exec", mission: "app/m1"},
+  ];
+  const v = attentionView(published, "app/m1", members);
+  assert.deepEqual(v.items.slice(0, 2).map(i => [i.kind, i.address || ""]), [["dialog", "t7"], ["decision", ""]]);
+  assert.equal(v.items[0].label, "Dialogue bloqué");
+  assert.equal(v.items[0].project, "app");
+  assert.match(v.summary, /^6 éléments en attente · 2 projets — 2 décisions, 1 dialogue, 1 message, 2 missions$/);
+  assert.equal(v.items.length, published.attention.length + 1);
+});
+
+test("attention: empty and missing data", () => {
+  assert.deepEqual(attentionView(null, "", []), {items: [], outdated: false, summary: "Rien en attente"});
+  assert.equal(attentionView({missions: {}, attention: []}, "", [{address: "t1", status: "blocked", name: "x"}]).summary,
+    "1 élément en attente · 0 projet — 1 dialogue");
+});
+
+test("load guard: a never-resolving load does not freeze the panel", async () => {
+  let clock = 0;
+  const guard = loadGuard(() => clock, 10000);
+  let resolved = 0;
+  const never = new Promise(() => {});
+  const first = guard.start();
+  assert.ok(first && !first.stale);
+  loadMission(() => never, "/aw", "m", false).then(() => resolved++);
+  clock = 3000;
+  assert.equal(guard.start(), null, "a load in flight within the limit blocks a second one");
+  clock = 10001;
+  const second = guard.start();
+  assert.ok(second && second.stale, "past the limit a new load starts and is flagged stale");
+  assert.match(staleState("k").error, /sans réponse/);
+  assert.equal(guard.finish(first), false, "the late answer of the frozen load is dropped");
+  assert.equal(guard.finish(second), true);
+  assert.ok(guard.start(), "after a finished load the next one starts");
+  await new Promise(r => setImmediate(r));
+  assert.equal(resolved, 0);
+});
+
+test("loadMission exposes the whole data for the cross-mission view", async () => {
+  const s = await loadMission(async () => JSON.stringify(published), "/aw", "app/m1", false);
+  assert.equal(s.mission.project, "app");
+  assert.equal(s.data.attention.length, 5);
+  assert.equal(s.error, "");
+});
+
+test("liveWaiting: the one rule for live agents — blocked only", () => {
+  const missions = {"app/m1": {project: "app"}};
+  const item = liveWaiting({address: "t7", status: "blocked", name: "review", mission: "app/m1"}, missions, {dialog: "Dialogue bloqué"});
+  assert.deepEqual(item, {kind: "dialog", label: "Dialogue bloqué", mission: "app/m1", project: "app",
+    text: "Réponse attendue · review", address: "t7"});
+  for (const status of ["idle", "working", "done", "offline"])
+    assert.equal(liveWaiting({address: "t1", status, mission: "app/m1"}, missions, {}), null, status);
+  assert.equal(liveWaiting({address: "t1", status: "mystery"}, missions, {}), null, "unknown state is explicitly not waiting");
+  assert.equal(liveWaiting(null, missions, {}), null);
+  assert.equal(liveWaiting({address: "t1", status: "blocked"}, {}, {}).label, "Dialogue bloqué");
+});
+
+test("schema-2 payload without attention asks for a republish", () => {
+  const v = attentionView({schema: 2, missions: {"app/m1": {project: "app"}}}, "app/m1", []);
+  assert.equal(v.outdated, true);
+  assert.equal(v.summary, "Données à republier : bin/aw herdr publish");
+});
+
+test("load guard: repeated refreshes with a never-resolving reader keep <= 2 reads outstanding", () => {
+  let clock = 0, reads = 0, maxOut = 0;
+  const guard = loadGuard(() => clock, 10000);
+  const refresh = () => {
+    const ticket = guard.start();
+    if (!ticket) return;
+    reads++;
+    loadMission(() => new Promise(() => {}), "/aw", "m", false).then(() => guard.finish(ticket));
+  };
+  for (clock = 0; clock <= 120000; clock += 3000) {
+    refresh();
+    maxOut = Math.max(maxOut, guard.outstanding());
+  }
+  assert.equal(reads, 2);
+  assert.equal(maxOut, 2);
+});
+
+test("load guard: a settled hung read frees room for one more retry", () => {
+  let clock = 0;
+  const guard = loadGuard(() => clock, 10000);
+  const first = guard.start();
+  clock = 11000;
+  const second = guard.start();
+  clock = 22000;
+  assert.equal(guard.start(), null, "no third read while two are outstanding");
+  assert.equal(guard.finish(first), false);
+  assert.equal(guard.outstanding(), 1);
+  const third = guard.start();
+  assert.ok(third && third.stale);
+  assert.equal(guard.finish(second), false);
+  assert.equal(guard.finish(third), true);
+  assert.equal(guard.outstanding(), 0);
+});
+
+test("F4: two hung reads, focus change → explicit stalled state for the new focus, bound kept", async () => {
+  let clock = 0, reads = 0;
+  const guard = loadGuard(() => clock, 10000);
+  const pending = [];
+  const panel = {state: null};
+  const loader = mission => () => { reads++; return new Promise(res => pending.push({mission, res})); };
+  const refresh = mission => guardedRefresh(guard, panel.state, JSON.stringify(["/aw", mission]), loader(mission),
+    state => { panel.state = state; }, fn => fn(null));
+  const tick = () => new Promise(r => setImmediate(r));
+  for (clock = 0; clock <= 30000; clock += 3000) refresh("app/m1");
+  assert.equal(reads, 2, "hung read for A + one hung retry");
+  for (clock = 33000; clock <= 240000; clock += 3000) {
+    refresh("site/m2");
+    assert.ok(guard.outstanding() <= 2);
+  }
+  assert.equal(reads, 2, "no further read while both are outstanding");
+  assert.equal(panel.state.key, JSON.stringify(["/aw", "site/m2"]));
+  assert.equal(panel.state.error, STALLED_ERROR);
+  const answer = m => ({key: JSON.stringify(["/aw", m]), data: {}, mission: {id: m}, audit: null, error: ""});
+  pending[0].res(answer("app/m1"));
+  await tick();
+  assert.equal(panel.state.error, STALLED_ERROR, "late answer for A rejected");
+  refresh("site/m2");
+  assert.equal(reads, 3, "a settled read lets B start");
+  pending[1].res(answer("app/m1"));
+  await tick();
+  assert.equal(panel.state.key, JSON.stringify(["/aw", "site/m2"]), "second late answer for A rejected");
+  assert.match(panel.state.error, /nouvel essai…$/, "B shows its explicit retry state");
+  pending[2].res(answer("site/m2"));
+  await tick();
+  assert.equal(panel.state.mission.id, "site/m2", "B loads");
+  assert.equal(guard.outstanding(), 0);
 });

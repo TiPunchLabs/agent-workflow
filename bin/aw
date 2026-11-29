@@ -30,6 +30,8 @@ ATTENTION = ROOT / "state" / "attention.local.toml"
 REVIEWS = ROOT / "state" / "reviews.local.toml"
 CODEX_SESSIONS = Path.home() / ".codex" / "sessions"
 HERDR_DATA = ROOT / ".amw-herdr.json"
+MESSAGES = ROOT / "state" / "messages.local.json"
+MESSAGES_SHOWN = 5
 
 MISSION_STATUSES = {
     "framing",
@@ -756,9 +758,89 @@ def launch_plan(
     return {"kind": kind, "folder": str(folder), "argv": [kind, *args, *extra]}
 
 
-def herdr_payload(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """The panels' data: every open mission's title, open decisions, criteria and journal path."""
-    out: dict[str, Any] = {"schema": 2, "generator": "bin/aw herdr publish", "missions": {}}
+# What counts as "waiting for the owner" (CLAUDE.md §4c). The panels show these labels as is.
+ATTENTION_LABELS = {
+    "dialog": "Dialogue bloqué",
+    "message": "Message du pilote",
+    "decision": "Décision",
+    "blocked": "Mission bloquée",
+    "awaiting_decision": "Décision attendue",
+    "owner": "À toi",
+}
+
+
+def load_messages() -> list[dict[str, str]]:
+    """The pilot's messages to the owner, oldest first; RuntimeError if the file is corrupt."""
+    if not MESSAGES.is_file():
+        return []
+    try:
+        data = json.loads(MESSAGES.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise RuntimeError(f"{MESSAGES}: invalid JSON ({exc}); fix or move it") from exc
+    if not isinstance(data, list):
+        raise RuntimeError(f"{MESSAGES}: expected a JSON list")
+    return [m for m in data if isinstance(m, dict) and isinstance(m.get("text"), str)]
+
+
+def save_messages(msgs: list[dict[str, str]]) -> None:
+    """Rewrite the messages file atomically."""
+    MESSAGES.parent.mkdir(parents=True, exist_ok=True)
+    tmp = MESSAGES.with_name(MESSAGES.name + ".tmp")
+    tmp.write_text(json.dumps(msgs, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, MESSAGES)
+
+
+def attention_items(
+    published: dict[str, dict[str, Any]], msgs: list[dict[str, str]]
+) -> list[dict[str, str]]:
+    """Everything waiting for the owner in the registry, one item each, registry order.
+
+    Messages (newest first), then per mission its open decisions, then one mission-level item
+    when the mission is blocked, or awaits the owner without any open decision recorded.
+    Live agent states (a dialog in a terminal) change between publications: they are classified
+    only by liveWaiting() in herdr-app/shared/amw.js, labelled with ATTENTION_LABELS["dialog"].
+    """
+    items: list[dict[str, str]] = []
+    for msg in reversed(msgs[-MESSAGES_SHOWN:]):
+        mid = msg.get("mission", "")
+        items.append(
+            {
+                "kind": "message",
+                "mission": mid,
+                "project": published.get(mid, {}).get("project", ""),
+                "text": msg["text"],
+                "at": msg.get("at", ""),
+            }
+        )
+    for mid, m in published.items():
+        base = {"mission": mid, "project": m["project"]}
+        for d in m["decisions"]:
+            items.append(
+                {
+                    **base,
+                    "kind": "decision",
+                    "id": d["id"],
+                    "text": d["question"],
+                    "recommendation": d["recommendation"],
+                }
+            )
+        status = m["status"] if m["status"] in ("blocked", "awaiting_decision") else ""
+        if not status and m["owner_current"] == "owner":
+            status = "owner"
+        if status == "blocked" or (status and not m["decisions"]):
+            items.append({**base, "kind": status, "text": m["next_action"] or m["title"]})
+    for it in items:
+        it["label"] = ATTENTION_LABELS[it["kind"]]
+    return items
+
+
+def herdr_payload(
+    ms: list[dict[str, Any]],
+    projects: dict[str, dict[str, Any]],
+    msgs: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """The panels' data: open missions (title, decisions, criteria, journal) and the attention list."""
+    out: dict[str, Any] = {"schema": 3, "generator": "bin/aw herdr publish", "missions": {}}
     for m in ms:
         if m.get("status") == "done" or m.get("project") not in projects:
             continue
@@ -790,6 +872,8 @@ def herdr_payload(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]])
             ],
             "audit": str(mission_dir(m, projects) / "AUDIT.md"),
         }
+    out["attention_labels"] = ATTENTION_LABELS
+    out["attention"] = attention_items(out["missions"], msgs or [])
     return out
 
 
@@ -797,7 +881,12 @@ def publish(path: Path | None = None) -> str:
     """Write the panels' data if it changed (atomic). Returns WRITTEN or UNCHANGED."""
     path = path or HERDR_DATA
     text = (
-        json.dumps(herdr_payload(missions(), projects_by_id()), ensure_ascii=False, indent=1) + "\n"
+        json.dumps(
+            herdr_payload(missions(), projects_by_id(), load_messages()),
+            ensure_ascii=False,
+            indent=1,
+        )
+        + "\n"
     )
     if path.is_file() and path.read_text(encoding="utf-8") == text:
         return "UNCHANGED"
@@ -818,7 +907,7 @@ def auto_publish() -> None:
     try:
         if publish() == "WRITTEN":
             print(f"PUBLISHED {HERDR_DATA}")
-    except (OSError, KeyError, TypeError, tomllib.TOMLDecodeError) as exc:
+    except (OSError, KeyError, TypeError, RuntimeError, tomllib.TOMLDecodeError) as exc:
         print(f"WARN herdr publish: {exc}")
 
 
@@ -1072,6 +1161,31 @@ def herdr_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def herdr_say(args: argparse.Namespace) -> int:
+    """Post a short message from the pilot to the owner, or clear messages; then publish."""
+    if args.mission and find_mission(args.mission) is None:
+        print(f"FAIL unknown mission {args.mission}")
+        return 2
+    msgs = load_messages()
+    if args.clear:
+        if args.text:
+            print("FAIL --clear takes no text")
+            return 2
+        keep = [m for m in msgs if args.mission and m.get("mission", "") != args.mission]
+        save_messages(keep)
+        print(f"CLEARED {len(msgs) - len(keep)} message(s)")
+    else:
+        text = " ".join(args.text.split()) if args.text else ""
+        if not text:
+            print("FAIL empty message")
+            return 2
+        msgs.append({"at": now(), "mission": args.mission or "", "text": text})
+        save_messages(msgs)
+        print(f"SAID {msgs[-1]['at']} {args.mission or '(all)'}")
+    auto_publish()
+    return 0
+
+
 HERDR_ACTIONS = {
     "status": herdr_status,
     "pilot": herdr_pilot,
@@ -1080,6 +1194,7 @@ HERDR_ACTIONS = {
     "launch": herdr_launch,
     "close": herdr_close,
     "publish": herdr_publish,
+    "say": herdr_say,
 }
 
 
@@ -1121,6 +1236,12 @@ def add_herdr_parser(sub: Any) -> None:
     p.add_argument("target", help="terminal address or amw.name")
     p = hs.add_parser("publish", help="write .amw-herdr.json (also done by check and ack)")
     p.add_argument("--out")
+    p = hs.add_parser("say", help="post a short message to the owner in the panel (or --clear)")
+    p.add_argument("text", nargs="?")
+    p.add_argument("--mission", help="mission the message is about (default: none)")
+    p.add_argument(
+        "--clear", action="store_true", help="remove all messages, or the --mission ones"
+    )
     hp.set_defaults(func=cmd_herdr)
 
 
