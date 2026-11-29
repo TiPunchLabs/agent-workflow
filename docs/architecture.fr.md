@@ -48,3 +48,5 @@
 | Registres d'événements en ajout seul | une version d'artefact n'est traitée qu'une fois (`ALREADY_HANDLED`) |
 | Les rôles viennent des labels de terminal, pas des noms ni des dossiers | un Claude seul peut être un worker ; le dossier du space peut ne pas être le projet |
 | `.amw-herdr.json` est généré, jamais édité | la fenêtre montre toujours l'état du registre |
+
+Justification et historique de ces choix : [décisions d'architecture](adr/README.fr.md).

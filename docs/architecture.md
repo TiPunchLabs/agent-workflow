@@ -48,3 +48,5 @@
 | Ledgers are append-only | an artifact version is handled once (`ALREADY_HANDLED`) |
 | Roles come from terminal labels, not names or folders | a lone Claude may be a worker; the space folder may not be the project |
 | `.amw-herdr.json` is generated, never edited | the window always shows the registry's state |
+
+Rationale and history of these choices: [architecture decision records](adr/README.md).
