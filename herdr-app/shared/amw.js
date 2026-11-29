@@ -122,24 +122,30 @@ export const LOAD_LIMIT_MS = 10000;
 
 /**
  * One load at a time per panel, without freezing: start() returns null while a load runs,
- * unless it has run longer than `limitMs`; then the new ticket is marked `stale` (the panel
- * says so) and the late answer of the old load is dropped by finish(). No timer needed.
+ * unless it has run longer than `limitMs`; then one retry starts, its ticket marked `stale`
+ * (the panel says so), and the late answer of the old load is dropped by finish().
+ * The herdr bridge cannot cancel a read, so an unresolved one stays in flight: at most two
+ * reads are outstanding (the hung one and one retry); no further retry until one settles.
+ * No timer needed. Call finish() for every settled load, current or not.
  */
 export function loadGuard(now = () => Date.now(), limitMs = LOAD_LIMIT_MS) {
-  let gen = 0, since = 0, pending = false;
+  let gen = 0, since = 0, pending = false, outstanding = 0;
   return {
     start() {
-      if (pending && now() - since < limitMs) return null;
+      if (pending && (now() - since < limitMs || outstanding >= 2)) return null;
       const stale = pending;
       pending = true;
       since = now();
+      outstanding++;
       return {id: ++gen, stale};
     },
     finish(ticket) {
+      outstanding--;
       if (ticket.id !== gen) return false;
       pending = false;
       return true;
     },
+    outstanding: () => outstanding,
   };
 }
 
@@ -154,27 +160,44 @@ function plural(n, word) {
 }
 
 /**
- * What waits for the owner, for the decision zone: the published attention list
- * (bin/aw decides what counts) plus live dialogs (agents in state `blocked`).
- * Items of the focused mission come first, then items with no mission, then the others;
- * nothing is dropped. Returns {items, summary}.
+ * R2, live half: the only place deciding that a live agent waits for the owner.
+ * Published items (decisions, mission states, pilot messages) are classified only by bin/aw
+ * attention_items(); agent states change between publications, so they are classified here.
+ * `blocked` (a trust, permission or question dialog) → one "dialog" item. Every other state —
+ * working, idle, done, offline, or a state this code does not know — is not waiting: the Team
+ * panel shows it. Returns an item or null.
+ */
+export function liveWaiting(member, missions, labels) {
+  if (!member || member.status !== "blocked") return null;
+  return {
+    kind: "dialog", label: labels?.dialog || DIALOG_LABEL, mission: member.mission || "",
+    project: missions?.[member.mission]?.project || "", text: "Réponse attendue · " + cardTitle(member),
+    address: member.address,
+  };
+}
+
+/**
+ * What waits for the owner, for the decision zone: the published attention list (bin/aw)
+ * plus live dialogs (liveWaiting). Items of the focused mission come first, then items with
+ * no mission, then the others; nothing is dropped. A payload without `attention` (written
+ * before schema 3) asks for a republish instead of claiming nothing waits.
+ * Returns {items, summary, outdated}.
  */
 export function attentionView(data, focusId, members) {
   const missions = data && typeof data.missions === "object" && data.missions || {};
   const labels = data && typeof data.attention_labels === "object" && data.attention_labels || {};
-  const published = Array.isArray(data?.attention) ? data.attention.filter(i => i && typeof i.text === "string") : [];
-  const dialogs = (members || []).filter(a => a.status === "blocked").map(a => ({
-    kind: "dialog", label: labels.dialog || DIALOG_LABEL, mission: a.mission || "",
-    project: missions[a.mission]?.project || "", text: "Réponse attendue · " + cardTitle(a), address: a.address,
-  }));
+  const outdated = !!data && typeof data === "object" && !Array.isArray(data.attention);
+  const published = outdated ? [] : data ? data.attention.filter(i => i && typeof i.text === "string") : [];
+  const dialogs = (members || []).map(a => liveWaiting(a, missions, labels)).filter(Boolean);
   const rank = i => i.mission && i.mission === focusId ? 0 : i.mission ? 2 : 1;
   const items = [...dialogs, ...published].map((i, n) => [rank(i), n, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
-  if (!items.length) return {items, summary: "Rien en attente"};
+  if (outdated) return {items, outdated, summary: "Données à republier : bin/aw herdr publish"};
+  if (!items.length) return {items, outdated, summary: "Rien en attente"};
   const projects = new Set(items.map(i => i.project).filter(Boolean));
   const count = k => items.filter(i => i.kind === k).length;
   const parts = [[count("decision"), "décision"], [count("dialog"), "dialogue"], [count("message"), "message"],
     [items.length - count("decision") - count("dialog") - count("message"), "mission"]].filter(([n]) => n).map(([n, w]) => plural(n, w));
-  return {items, summary: plural(items.length, "élément") + " en attente · " + plural(projects.size, "projet") + " — " + parts.join(", ")};
+  return {items, outdated, summary: plural(items.length, "élément") + " en attente · " + plural(projects.size, "projet") + " — " + parts.join(", ")};
 }
 
 /** One line for an item: project · mission slug · text (decision id and recommendation kept). */

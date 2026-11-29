@@ -797,8 +797,8 @@ def attention_items(
 
     Messages (newest first), then per mission its open decisions, then one mission-level item
     when the mission is blocked, or awaits the owner without any open decision recorded.
-    Live dialogs (agents in state `blocked`) are only known to the panels, which add them
-    with ATTENTION_LABELS["dialog"].
+    Live agent states (a dialog in a terminal) change between publications: they are classified
+    only by liveWaiting() in herdr-app/shared/amw.js, labelled with ATTENTION_LABELS["dialog"].
     """
     items: list[dict[str, str]] = []
     for msg in reversed(msgs[-MESSAGES_SHOWN:]):

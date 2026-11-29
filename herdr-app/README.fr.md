@@ -60,8 +60,10 @@ pilote `amw.root` (le dossier qui contient `.amw-herdr.json`). Règles complète
 ## Ce que montre la zone Attention
 
 Une ligne par élément : la mission suivie d'abord, puis les éléments sans mission, puis les
-autres missions ; rien n'est écarté, le bloc défile. `bin/aw` décide de ce qui compte (un seul
-endroit, `attention` dans `.amw-herdr.json`) :
+autres missions ; les textes longs passent à la ligne, rien n'est écarté, le bloc défile. Ce qui
+compte est décidé à deux endroits seulement : les éléments publiés par `bin/aw`
+`attention_items()` (`attention` dans `.amw-herdr.json`), les états vivants des agents par
+`liveWaiting()` dans `shared/amw.js` (ils changent entre deux publications) :
 
 | Libellé | Source |
 |---|---|
@@ -70,10 +72,12 @@ endroit, `attention` dans `.amw-herdr.json`) :
 | Décision attendue | `status = "awaiting_decision"` sans décision ouverte enregistrée |
 | À toi | `owner_current = "owner"` sans décision ouverte enregistrée |
 | Message du pilote | `bin/aw herdr say` (les 5 derniers, avec l'heure ; `state/messages.local.json`, ignoré par git) |
-| Dialogue bloqué | agent vivant à l'état `blocked` (dialogue de confiance, de permission), ajouté par le panneau |
+| Dialogue bloqué | agent vivant à l'état `blocked` (dialogue de confiance, de permission) : `liveWaiting()` ; les autres états n'attendent rien |
 
 Une lecture sans réponse au bout de 10 s ne fige plus un panneau : il affiche « Lecture sans
-réponse … » et réessaie.
+réponse … » et réessaie une fois (le pont ne sait pas annuler une lecture : au plus deux lectures
+en vol). Un `.amw-herdr.json` écrit avant la liste d'attention affiche « Données à republier :
+bin/aw herdr publish ».
 
 ## Ce que les panneaux ne font pas
 

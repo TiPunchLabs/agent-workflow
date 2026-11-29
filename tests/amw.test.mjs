@@ -1,7 +1,7 @@
 // Role binding of the TiPunch mods (herdr-app/shared/amw.js). Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import {roster, cardTitle, dataRoot, activeMission, journalTail, loadMission, loadGuard, staleState, attentionView, attentionLine} from "../herdr-app/shared/amw.js";
+import {roster, cardTitle, dataRoot, activeMission, journalTail, loadMission, loadGuard, staleState, attentionView, attentionLine, liveWaiting} from "../herdr-app/shared/amw.js";
 
 const t = (address, labels, state = "live") => ({address, state, labels: {"herdr.space": "sp", ...labels}});
 const a = (address, status = "idle") => ({address, space: "sp", status, tab: "tb" + address, tab_name: "1", pane_name: null, title: "SCOUT-MAIL-01 old title", app: "claude-code", program: {name: "Claude Code"}});
@@ -93,8 +93,8 @@ test("attention: live blocked agents become dialog items attached to their missi
 });
 
 test("attention: empty and missing data", () => {
-  assert.deepEqual(attentionView(null, "", []), {items: [], summary: "Rien en attente"});
-  assert.equal(attentionView({missions: {}}, "", [{address: "t1", status: "blocked", name: "x"}]).summary,
+  assert.deepEqual(attentionView(null, "", []), {items: [], outdated: false, summary: "Rien en attente"});
+  assert.equal(attentionView({missions: {}, attention: []}, "", [{address: "t1", status: "blocked", name: "x"}]).summary,
     "1 élément en attente · 0 projet — 1 dialogue");
 });
 
@@ -124,4 +124,56 @@ test("loadMission exposes the whole data for the cross-mission view", async () =
   assert.equal(s.mission.project, "app");
   assert.equal(s.data.attention.length, 5);
   assert.equal(s.error, "");
+});
+
+test("liveWaiting: the one rule for live agents — blocked only", () => {
+  const missions = {"app/m1": {project: "app"}};
+  const item = liveWaiting({address: "t7", status: "blocked", name: "review", mission: "app/m1"}, missions, {dialog: "Dialogue bloqué"});
+  assert.deepEqual(item, {kind: "dialog", label: "Dialogue bloqué", mission: "app/m1", project: "app",
+    text: "Réponse attendue · review", address: "t7"});
+  for (const status of ["idle", "working", "done", "offline"])
+    assert.equal(liveWaiting({address: "t1", status, mission: "app/m1"}, missions, {}), null, status);
+  assert.equal(liveWaiting({address: "t1", status: "mystery"}, missions, {}), null, "unknown state is explicitly not waiting");
+  assert.equal(liveWaiting(null, missions, {}), null);
+  assert.equal(liveWaiting({address: "t1", status: "blocked"}, {}, {}).label, "Dialogue bloqué");
+});
+
+test("schema-2 payload without attention asks for a republish", () => {
+  const v = attentionView({schema: 2, missions: {"app/m1": {project: "app"}}}, "app/m1", []);
+  assert.equal(v.outdated, true);
+  assert.equal(v.summary, "Données à republier : bin/aw herdr publish");
+});
+
+test("load guard: repeated refreshes with a never-resolving reader keep <= 2 reads outstanding", () => {
+  let clock = 0, reads = 0, maxOut = 0;
+  const guard = loadGuard(() => clock, 10000);
+  const refresh = () => {
+    const ticket = guard.start();
+    if (!ticket) return;
+    reads++;
+    loadMission(() => new Promise(() => {}), "/aw", "m", false).then(() => guard.finish(ticket));
+  };
+  for (clock = 0; clock <= 120000; clock += 3000) {
+    refresh();
+    maxOut = Math.max(maxOut, guard.outstanding());
+  }
+  assert.equal(reads, 2);
+  assert.equal(maxOut, 2);
+});
+
+test("load guard: a settled hung read frees room for one more retry", () => {
+  let clock = 0;
+  const guard = loadGuard(() => clock, 10000);
+  const first = guard.start();
+  clock = 11000;
+  const second = guard.start();
+  clock = 22000;
+  assert.equal(guard.start(), null, "no third read while two are outstanding");
+  assert.equal(guard.finish(first), false);
+  assert.equal(guard.outstanding(), 1);
+  const third = guard.start();
+  assert.ok(third && third.stale);
+  assert.equal(guard.finish(second), false);
+  assert.equal(guard.finish(third), true);
+  assert.equal(guard.outstanding(), 0);
 });

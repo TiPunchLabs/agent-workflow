@@ -61,10 +61,11 @@ export default class AttentionPanel extends View {
   }
 
   /*
-   * The block is 200 px high (layouts/tipunch-mission.json) and scrolls: a summary line, the
-   * focused mission on one line, then one line per waiting item across every published
-   * mission (focused first). About five items are visible; the others are one scroll away,
-   * never dropped.
+   * The block is 200 px high (layouts/tipunch-mission.json) and scrolls: a one-line summary,
+   * the focused mission on one line, then one row per waiting item across every published
+   * mission (focused first). Item text wraps so a long question stays readable in full;
+   * the rows below are one scroll away, never dropped. Waiting = bin/aw attention_items()
+   * for published items + amw.js liveWaiting() for live agents (R2), nothing decided here.
    */
   render() {
     const t = theme();
@@ -76,7 +77,7 @@ export default class AttentionPanel extends View {
     const view = attentionView(state?.data, missionId, r ? r.members : []);
     const header = h_flex().gap(10).items_center()
       .child(line("02 — ATTENTION", 12, t.muted).flex_none())
-      .child(oneLine(state ? view.summary : "Lecture…", 13, view.items.length ? t.blocked : t.muted).flex_1());
+      .child(oneLine(state ? view.summary : "Lecture…", 13, view.items.length || view.outdated ? t.blocked : t.muted).flex_1());
     if (r?.pilot) header.child(button("OUVRIR LE PILOTE ↗", "open-pilot", () => run("agent.focus", {terminal: r.pilot.address})).flex_none());
     ui.child(header);
     if (state?.error) ui.child(oneLine(state.error, 12, t.blocked));
@@ -87,9 +88,9 @@ export default class AttentionPanel extends View {
     else if (state && !state.error) ui.child(oneLine("Mission suivie " + missionId + " absente de " + root + "/.amw-herdr.json (close ou non publiée).", 12, t.muted));
     view.items.forEach((i, n) => {
       const strong = i.kind === "decision" || i.kind === "dialog";
-      const row = h_flex().id("att-" + n).gap(8).items_center().px(6).py(2).border(1).border_color(strong ? t.blocked : t.border)
-        .child(oneLine(i.label + (clock(i.at) ? " " + clock(i.at) : ""), 12, strong ? t.blocked : t.muted).flex_none())
-        .child(oneLine(attentionLine(i), 13, t.foreground).flex_1());
+      const row = h_flex().id("att-" + n).gap(8).items_start().px(6).py(2).border(1).border_color(strong ? t.blocked : t.border)
+        .child(line(i.label + (clock(i.at) ? " " + clock(i.at) : ""), 12, strong ? t.blocked : t.muted).flex_none())
+        .child(line(attentionLine(i), 13, t.foreground).flex_1().min_w_0());
       const target = i.kind === "dialog" ? i.address : r?.pilot?.address;
       if (target) row.hover(s => s.bg(t.hover)).on_click(() => run("agent.focus", {terminal: target}));
       ui.child(row);

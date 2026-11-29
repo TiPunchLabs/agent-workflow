@@ -60,9 +60,11 @@ pilot `amw.root` (the folder holding `.amw-herdr.json`). Full rules: `CLAUDE.md`
 
 ## What the Attention zone shows
 
-One line per item, the focused mission first, then items without a mission, then the other
-missions; nothing is dropped, the block scrolls. `bin/aw` decides what counts (one place,
-`attention` in `.amw-herdr.json`):
+One row per item, the focused mission first, then items without a mission, then the other
+missions; long text wraps, nothing is dropped, the block scrolls. What counts is decided in two
+places only: published items by `bin/aw` `attention_items()` (`attention` in
+`.amw-herdr.json`), live agent states by `liveWaiting()` in `shared/amw.js` (they change between
+publications):
 
 | Label | Source |
 |---|---|
@@ -71,10 +73,12 @@ missions; nothing is dropped, the block scrolls. `bin/aw` decides what counts (o
 | Décision attendue | `status = "awaiting_decision"` with no open decision recorded |
 | À toi | `owner_current = "owner"` with no open decision recorded |
 | Message du pilote | `bin/aw herdr say` (latest 5, with time; `state/messages.local.json`, gitignored) |
-| Dialogue bloqué | live agent in state `blocked` (trust, permission dialog), added by the panel |
+| Dialogue bloqué | live agent in state `blocked` (trust, permission dialog): `liveWaiting()`; other states are not waiting |
 
 A load that gets no answer within 10 s no longer freezes a panel: it shows « Lecture sans
-réponse … » and retries.
+réponse … » and retries once (the bridge cannot cancel a read: at most two reads in flight).
+A `.amw-herdr.json` written before the attention list shows « Données à republier : bin/aw
+herdr publish ».
 
 ## What the panels do not do
 
