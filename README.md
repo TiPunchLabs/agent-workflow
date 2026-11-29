@@ -121,36 +121,18 @@ panes it created.
 
 ## Quick start
 
-Prerequisites: Linux, Python ≥ 3.11 (stdlib only), [Herdr](https://herdr.dev) (Herdr App with
-`herdr-app` and `hc`; the TUI `herdr` as fallback),
-[Claude Code](https://code.claude.com/docs/en/overview), [Codex CLI](https://github.com/openai/codex),
-`jq`, and `inotifywait` (package `inotify-tools`) for notifications. Development (tests, lint,
-hooks): Node, uv and pre-commit, see [`docs/development.md`](docs/development.md).
+Step-by-step guide, with tested commands and their expected output:
+[`docs/quickstart.md`](docs/quickstart.md). In short:
 
 ```bash
-# 1. Clone and create the machine-local registries from the templates
 git clone https://github.com/TiPunchLabs/agent-workflow.git && cd agent-workflow
-cp projects.example.toml projects.local.toml        # replace every /path/to/... with absolute paths
-cp missions.example.toml missions.local.toml        # or keep only: schema = 1
-cp state/attention.example.toml state/attention.local.toml
-bin/aw check                                         # must print OK
-
-# 2a. Herdr App (default): install the layout, open a terminal at this folder, start Claude Code
-#     there with the [pilot] start_args, then register it as the pilot
+# write projects.local.toml with absolute paths: docs/quickstart.md, section 3
+printf 'schema = 1\n' > missions.local.toml
+bin/aw check                                          # must print OK
 herdr-app/install.sh && herdr-app do layout.switch --name tipunch-mission
-bin/aw herdr pilot
-
-# 2b. Herdr TUI (fallback): create a workspace for the station, start the pilot in a pane at this folder
-herdr
-herdr agent start pilotage --kind claude --pane "$HERDR_PANE_ID" -- \
-  --permission-mode acceptEdits --allowedTools "Bash(bin/aw:*)" "Bash(herdr:*)" "Bash(git -C:*)" "Bash(jq:*)"
-herdr pane rename "$HERDR_PANE_ID" "PILOTAGE — Claude"
 ```
 
-3. In the pilot pane, register a project in `projects.local.toml` (or ask the pilot),
-   then say « Nouvelle mission sur <projet> : … ». The pilot talks to the owner in French
-   (configurable in `CLAUDE.md`); artifacts are in English.
-4. Ask « Fais-moi le point » whenever you want the decisions waiting for you.
+Then start the pilot (`bin/aw herdr pilot`, then Claude Code) and say « Nouvelle mission sur <projet> : … ».
 
 ## Daily use
 
