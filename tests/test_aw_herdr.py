@@ -590,3 +590,150 @@ def test_pilot_refuses_a_name_the_demoted_pilot_keeps_natively(
     ]  # only the label-held alias: demotion clears it, so the move is allowed
     assert aw.cmd_herdr(args) == 0
     assert aw.find_terminal(list(fake.terms.values()), "pilotage")["address"] == "t3"
+
+
+ATTENTION_MISSIONS = """
+schema = 1
+[[missions]]
+id = "app/m1"
+project = "app"
+dir = "missions/m1"
+title = "Mission one"
+status = "awaiting_decision"
+next_action = "owner decides D1"
+[[missions.decisions]]
+id = "D1"
+question = "Merge?"
+recommendation = "Yes"
+status = "open"
+[[missions.decisions]]
+id = "D0"
+question = "Old question"
+status = "approved 2026-11-27"
+
+[[missions]]
+id = "site/m2"
+project = "site"
+dir = "missions/m2"
+title = "Mission two"
+status = "blocked"
+next_action = "trust dialog in the Codex tab"
+[[missions.decisions]]
+id = "P1"
+question = "Publish?"
+status = "open"
+
+[[missions]]
+id = "site/m3"
+project = "site"
+dir = "missions/m3"
+title = "Mission three"
+status = "in_progress"
+owner_current = "owner"
+next_action = "check the preview"
+
+[[missions]]
+id = "site/m4"
+project = "site"
+dir = "missions/m4"
+title = "Quiet"
+status = "in_review"
+owner_current = "pilot"
+"""
+
+
+@pytest.fixture
+def two_projects(registry: Path) -> Path:
+    """Registry with missions in two projects: decisions, blocked, owner-owned, quiet."""
+    for m in ("m2", "m3", "m4"):
+        (registry / "site" / "missions" / m).mkdir(parents=True)
+    text = (registry / "projects.local.toml").read_text()
+    text += f'[[projects]]\nid = "site"\npath = "{registry}/site"\nmissions_dir = "missions"\n'
+    (registry / "projects.local.toml").write_text(text)
+    (registry / "missions.local.toml").write_text(ATTENTION_MISSIONS)
+    return registry
+
+
+def test_attention_lists_every_waiting_item_across_missions(
+    two_projects: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aw = load_aw(two_projects, monkeypatch)
+    data = aw.herdr_payload(aw.missions(), aw.projects_by_id())
+    got = [(i["kind"], i["mission"], i["project"], i["text"]) for i in data["attention"]]
+    assert got == [
+        ("decision", "app/m1", "app", "Merge?"),
+        ("decision", "site/m2", "site", "Publish?"),
+        ("blocked", "site/m2", "site", "trust dialog in the Codex tab"),
+        ("owner", "site/m3", "site", "check the preview"),
+    ]
+    assert data["attention"][0]["recommendation"] == "Yes"
+    assert all(i["label"] == aw.ATTENTION_LABELS[i["kind"]] for i in data["attention"])
+    assert data["attention_labels"]["dialog"] == "Dialogue bloqué"
+
+
+def test_awaiting_decision_without_recorded_decision_is_still_listed(
+    two_projects: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = (two_projects / "missions.local.toml").read_text()
+    (two_projects / "missions.local.toml").write_text(
+        text.replace('status = "open"', 'status = "x"')
+    )
+    aw = load_aw(two_projects, monkeypatch)
+    kinds = [
+        (i["kind"], i["mission"])
+        for i in aw.herdr_payload(aw.missions(), aw.projects_by_id())["attention"]
+    ]
+    assert kinds == [
+        ("awaiting_decision", "app/m1"),
+        ("blocked", "site/m2"),
+        ("owner", "site/m3"),
+    ]
+
+
+def test_say_posts_publishes_and_clears(two_projects: Path) -> None:
+    out = two_projects / ".amw-herdr.json"
+    res = run_aw(two_projects, "herdr", "say", "Réponds  à la question\nD1", "--mission", "app/m1")
+    assert res.returncode == 0, res.stdout
+    assert res.stdout.startswith("SAID ")
+    assert "PUBLISHED" in res.stdout
+    assert run_aw(two_projects, "herdr", "say", "Pause café").returncode == 0
+    att = json.loads(out.read_text())["attention"]
+    msgs = [(i["mission"], i["project"], i["text"]) for i in att if i["kind"] == "message"]
+    assert msgs == [("", "", "Pause café"), ("app/m1", "app", "Réponds à la question D1")]
+    assert all(i["at"] for i in att if i["kind"] == "message")
+    stored = json.loads((two_projects / "state" / "messages.local.json").read_text())
+    assert len(stored) == 2
+    res = run_aw(two_projects, "herdr", "say", "--clear", "--mission", "app/m1")
+    assert res.stdout.startswith("CLEARED 1")
+    att = json.loads(out.read_text())["attention"]
+    assert [i["text"] for i in att if i["kind"] == "message"] == ["Pause café"]
+    assert run_aw(two_projects, "herdr", "say", "--clear").stdout.startswith("CLEARED 1")
+    assert not [i for i in json.loads(out.read_text())["attention"] if i["kind"] == "message"]
+
+
+def test_say_refuses_empty_unknown_mission_and_corrupt_file(two_projects: Path) -> None:
+    assert run_aw(two_projects, "herdr", "say", "  ").returncode == 2
+    assert run_aw(two_projects, "herdr", "say", "x", "--mission", "nope/x").returncode == 2
+    assert run_aw(two_projects, "herdr", "say", "x", "--clear").returncode == 2
+    (two_projects / "state").mkdir(exist_ok=True)
+    (two_projects / "state" / "messages.local.json").write_text("{oops")
+    res = run_aw(two_projects, "herdr", "say", "hello")
+    assert res.returncode == 1 and res.stdout.startswith("FAIL ")
+    assert (two_projects / "state" / "messages.local.json").read_text() == "{oops"
+
+
+def test_only_the_latest_messages_are_published(
+    two_projects: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aw = load_aw(two_projects, monkeypatch)
+    msgs = [{"at": f"t{i}", "mission": "", "text": f"m{i}"} for i in range(8)]
+    att = aw.herdr_payload(aw.missions(), aw.projects_by_id(), msgs)["attention"]
+    assert [i["text"] for i in att if i["kind"] == "message"] == ["m7", "m6", "m5", "m4", "m3"]
+
+
+def test_messages_file_is_gitignored() -> None:
+    repo = AW.parent.parent
+    res = subprocess.run(
+        ["git", "-C", str(repo), "check-ignore", "-q", "state/messages.local.json"], check=False
+    )
+    assert res.returncode == 0

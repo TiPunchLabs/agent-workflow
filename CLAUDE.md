@@ -287,6 +287,8 @@ bin/aw herdr launch review --role reviewer --mission <id> --subject "<2-4 words>
 bin/aw herdr status                      # who is who (exit 1 unless exactly one live pilot)
 bin/aw herdr label <t> worker|reviewer|none   # role for a terminal started by hand
 bin/aw herdr close <name>                # close a worker's or reviewer's own tab (never the pilot)
+bin/aw herdr say "<text>" [--mission <id>]   # short message to the owner in the Attention zone
+bin/aw herdr say --clear [--mission <id>]    # remove it once handled
 ```
 
 - `launch` takes argv from the registries (`executor_args`, `[reviewer].start_args`, adds
@@ -302,6 +304,9 @@ bin/aw herdr close <name>                # close a worker's or reviewer's own ta
   (`id`, `label`, `status` = `pending|passed|failed`, `evidence`); open decisions from
   `[[missions.decisions]]` with `status = "open"`; the journal is the mission's `AUDIT.md`.
   `bin/aw check` and `bin/aw ack` republish; nothing else to do.
+- The Attention zone lists what waits for the owner across all active missions. It is only
+  as true as the registry: record every question you ask the owner as an open decision (or a
+  `herdr say` message) and close it when answered; keep `version_under_review` current.
 - A pilot restarted in a new terminal runs `bin/aw herdr pilot` again; until then the panel
   shows « Pilote · 0 » and a hint, never another agent.
 - Herdr TUI (`w2D`, §4) stays available as fallback; sessions already running there stay

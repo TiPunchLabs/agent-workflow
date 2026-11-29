@@ -96,14 +96,14 @@ export function dataRoot(r, space) {
 
 /**
  * Read <root>/.amw-herdr.json and, when asked, the active mission's journal.
- * `read` is herdr's readTextFile. Resolves {key, mission, audit, error}; never rejects.
+ * `read` is herdr's readTextFile. Resolves {key, data, mission, audit, error}; never rejects.
  */
 export async function loadMission(read, root, missionId, withAudit) {
   const key = JSON.stringify([root, missionId]);
-  if (!root) return {key, mission: null, audit: null, error: ""};
+  if (!root) return {key, data: null, mission: null, audit: null, error: ""};
   try {
     const raw = await read(root + "/.amw-herdr.json");
-    if (raw == null) return {key, mission: null, audit: null, error: ""};
+    if (raw == null) return {key, data: null, mission: null, audit: null, error: ""};
     const data = JSON.parse(raw);
     const mission = activeMission(data, missionId);
     let audit = null;
@@ -112,10 +112,76 @@ export async function loadMission(read, root, missionId, withAudit) {
       const full = path.startsWith("/") ? path : root + "/" + path;
       if (/\.md$/.test(full) && !full.split("/").includes("..")) audit = await read(full);
     }
-    return {key, mission, audit, error: ""};
+    return {key, data, mission, audit, error: ""};
   } catch {
-    return {key, mission: null, audit: null, error: "Lecture impossible de " + root + "/.amw-herdr.json."};
+    return {key, data: null, mission: null, audit: null, error: "Lecture impossible de " + root + "/.amw-herdr.json."};
   }
+}
+
+export const LOAD_LIMIT_MS = 10000;
+
+/**
+ * One load at a time per panel, without freezing: start() returns null while a load runs,
+ * unless it has run longer than `limitMs`; then the new ticket is marked `stale` (the panel
+ * says so) and the late answer of the old load is dropped by finish(). No timer needed.
+ */
+export function loadGuard(now = () => Date.now(), limitMs = LOAD_LIMIT_MS) {
+  let gen = 0, since = 0, pending = false;
+  return {
+    start() {
+      if (pending && now() - since < limitMs) return null;
+      const stale = pending;
+      pending = true;
+      since = now();
+      return {id: ++gen, stale};
+    },
+    finish(ticket) {
+      if (ticket.id !== gen) return false;
+      pending = false;
+      return true;
+    },
+  };
+}
+
+export function staleState(key) {
+  return {key, data: null, mission: null, audit: null, error: "Lecture sans réponse depuis " + LOAD_LIMIT_MS / 1000 + " s, nouvel essai…"};
+}
+
+const DIALOG_LABEL = "Dialogue bloqué";
+
+function plural(n, word) {
+  return n + " " + word + (n > 1 ? "s" : "");
+}
+
+/**
+ * What waits for the owner, for the decision zone: the published attention list
+ * (bin/aw decides what counts) plus live dialogs (agents in state `blocked`).
+ * Items of the focused mission come first, then items with no mission, then the others;
+ * nothing is dropped. Returns {items, summary}.
+ */
+export function attentionView(data, focusId, members) {
+  const missions = data && typeof data.missions === "object" && data.missions || {};
+  const labels = data && typeof data.attention_labels === "object" && data.attention_labels || {};
+  const published = Array.isArray(data?.attention) ? data.attention.filter(i => i && typeof i.text === "string") : [];
+  const dialogs = (members || []).filter(a => a.status === "blocked").map(a => ({
+    kind: "dialog", label: labels.dialog || DIALOG_LABEL, mission: a.mission || "",
+    project: missions[a.mission]?.project || "", text: "Réponse attendue · " + cardTitle(a), address: a.address,
+  }));
+  const rank = i => i.mission && i.mission === focusId ? 0 : i.mission ? 2 : 1;
+  const items = [...dialogs, ...published].map((i, n) => [rank(i), n, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  if (!items.length) return {items, summary: "Rien en attente"};
+  const projects = new Set(items.map(i => i.project).filter(Boolean));
+  const count = k => items.filter(i => i.kind === k).length;
+  const parts = [[count("decision"), "décision"], [count("dialog"), "dialogue"], [count("message"), "message"],
+    [items.length - count("decision") - count("dialog") - count("message"), "mission"]].filter(([n]) => n).map(([n, w]) => plural(n, w));
+  return {items, summary: plural(items.length, "élément") + " en attente · " + plural(projects.size, "projet") + " — " + parts.join(", ")};
+}
+
+/** One line for an item: project · mission slug · text (decision id and recommendation kept). */
+export function attentionLine(i) {
+  const slug = i.mission ? i.mission.slice(i.mission.indexOf("/") + 1) : "";
+  const text = (i.id ? i.id + " — " : "") + i.text + (i.recommendation ? " (reco : " + i.recommendation + ")" : "");
+  return [i.project, slug, text].filter(Boolean).join(" · ");
 }
 
 /** The last `n` lines of a journal, oldest first, with a marker when cut. */

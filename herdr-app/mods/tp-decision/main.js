@@ -2,7 +2,7 @@ import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, run, theme} from "herdr";
 import * as host from "herdr";
-import {roster, dataRoot, loadMission, cardTitle} from "./amw.js";
+import {roster, dataRoot, loadMission, loadGuard, staleState, attentionView, attentionLine} from "./amw.js";
 
 function line(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
@@ -25,10 +25,16 @@ function current() {
   return {space, r, root: r ? dataRoot(r, space) : "", mission: r?.mission || ""};
 }
 
-export default class MissionPanel extends View {
+/** "HH:MM" of an ISO time, else "". */
+function clock(at) {
+  const m = /T(\d\d:\d\d)/.exec(String(at || ""));
+  return m ? m[1] : "";
+}
+
+export default class AttentionPanel extends View {
   init(_props, cx) {
     this.state = null;
-    this.pending = false;
+    this.guard = loadGuard();
     if (host.checking?.()) return;
     this.refresh(cx);
     cx.timer.every(3000, cx => {
@@ -38,11 +44,15 @@ export default class MissionPanel extends View {
 
   refresh(cx) {
     const {root, mission} = current();
-    if (this.pending) return;
-    this.pending = true;
+    const ticket = this.guard.start();
+    if (!ticket) return;
+    if (ticket.stale) {
+      this.state = staleState(JSON.stringify([root, mission]));
+      cx.notify();
+    }
     cx.spawn(async cx => {
       const state = await loadMission(readTextFile, root, mission, false);
-      this.pending = false;
+      if (!this.guard.finish(ticket)) return;
       if (JSON.stringify(state) !== JSON.stringify(this.state)) {
         this.state = state;
         cx.notify();
@@ -51,55 +61,39 @@ export default class MissionPanel extends View {
   }
 
   /*
-   * The block is 168 px high (layouts/tipunch-mission.json). Everything here is single-line
-   * and the buttons sit beside the decision, so title + meta + one decision with its
-   * recommendation and two buttons fit (~145 px) without clipping. Further decisions are
-   * counted in the box header rather than stacked below it.
+   * The block is 200 px high (layouts/tipunch-mission.json) and scrolls: a summary line, the
+   * focused mission on one line, then one line per waiting item across every published
+   * mission (focused first). About five items are visible; the others are one scroll away,
+   * never dropped.
    */
   render() {
     const t = theme();
     const {space, r, root, mission: missionId} = current();
     const state = this.state?.key === JSON.stringify([root, missionId]) ? this.state : null;
     const m = state?.mission;
-    const ui = v_flex().size_full().bg(t.chrome).px(16).py(12).gap(6).overflow_y_scrollbar();
-    const header = h_flex().gap(10).items_center().child(line("02 — MISSION", 12, t.muted).flex_none());
-    if (m) {
-      const meta = [m.id || missionId, m.status, m.version_under_review ? "version " + m.version_under_review.slice(0, 7) : ""].filter(Boolean);
-      header.child(oneLine(meta.join(" · "), 12, t.muted));
-    }
+    const ui = v_flex().size_full().bg(t.chrome).px(16).py(10).gap(4).overflow_y_scrollbar();
+    if (!space) return ui.child(line("02 — ATTENTION", 12, t.muted)).child(line("Ouvrir un espace.", 13, t.muted));
+    const view = attentionView(state?.data, missionId, r ? r.members : []);
+    const header = h_flex().gap(10).items_center()
+      .child(line("02 — ATTENTION", 12, t.muted).flex_none())
+      .child(oneLine(state ? view.summary : "Lecture…", 13, view.items.length ? t.blocked : t.muted).flex_1());
+    if (r?.pilot) header.child(button("OUVRIR LE PILOTE ↗", "open-pilot", () => run("agent.focus", {terminal: r.pilot.address})).flex_none());
     ui.child(header);
-    if (!space) return ui.child(line("Ouvrir un espace.", 13, t.muted));
-    if (state?.error) ui.child(oneLine(state.error, 13, t.blocked));
+    if (state?.error) ui.child(oneLine(state.error, 12, t.blocked));
     if (m) {
-      ui.child(oneLine(typeof m.title === "string" ? m.title : missionId, 20, t.foreground));
-    } else if (!missionId) {
-      ui.child(oneLine("Aucune mission active", 20, t.foreground));
-      ui.child(oneLine("Le pilote la choisit avec « bin/aw herdr focus <mission> ».", 12, t.muted));
-    } else if (state) {
-      ui.child(oneLine(missionId, 18, t.foreground));
-      ui.child(oneLine("Mission absente de " + root + "/.amw-herdr.json (close ou non publiée : bin/aw herdr publish).", 12, t.muted));
-    } else ui.child(line("Lecture de la mission…", 13, t.muted));
-    const decisions = Array.isArray(m?.decisions) ? m.decisions.filter(d => typeof d?.question === "string" && d.question.trim()) : [];
-    if (typeof m?.question === "string" && m.question.trim()) decisions.push({id: "", question: m.question});
-    const members = r ? r.members : [];
-    const waiting = members.filter(a => a.status === "blocked");
-    const buttons = v_flex().flex_none().gap(4);
-    if (r?.pilot && !waiting.some(a => a.address === r.pilot.address))
-      buttons.child(button("OUVRIR LE PILOTE ↗", "open-pilot", () => run("agent.focus", {terminal: r.pilot.address})));
-    for (const a of waiting)
-      buttons.child(button("Répondre · " + cardTitle(a), "reply-" + a.address, () => run("agent.focus", {terminal: a.address})));
-    const row = h_flex().gap(10).items_center();
-    const d = decisions[0];
-    if (d) {
-      const more = decisions.length > 1 ? " · +" + (decisions.length - 1) + " autre" + (decisions.length > 2 ? "s" : "") : "";
-      const box = v_flex().flex_1().min_w_0().px(9).py(5).gap(2).border(1).border_color(t.blocked)
-        .child(oneLine("DÉCISION ATTENDUE" + (d.id ? " · " + d.id : "") + more, 12, t.blocked))
-        .child(oneLine(d.question, 14, t.foreground));
-      if (typeof d.recommendation === "string" && d.recommendation) box.child(oneLine("Recommandation : " + d.recommendation, 12, t.muted));
-      row.child(box);
-    } else if (waiting.length) row.child(oneLine("Une réponse est attendue dans le terminal.", 13, t.muted).flex_1());
-    else row.child(div().flex_1());
-    ui.child(row.child(buttons));
+      const meta = [m.status, m.version_under_review ? "version " + m.version_under_review.slice(0, 7) : ""].filter(Boolean);
+      ui.child(oneLine("Mission suivie : " + (typeof m.title === "string" ? m.title : missionId) + (meta.length ? " · " + meta.join(" · ") : ""), 12, t.muted));
+    } else if (!missionId) ui.child(oneLine("Aucune mission suivie : « bin/aw herdr focus <mission> ».", 12, t.muted));
+    else if (state && !state.error) ui.child(oneLine("Mission suivie " + missionId + " absente de " + root + "/.amw-herdr.json (close ou non publiée).", 12, t.muted));
+    view.items.forEach((i, n) => {
+      const strong = i.kind === "decision" || i.kind === "dialog";
+      const row = h_flex().id("att-" + n).gap(8).items_center().px(6).py(2).border(1).border_color(strong ? t.blocked : t.border)
+        .child(oneLine(i.label + (clock(i.at) ? " " + clock(i.at) : ""), 12, strong ? t.blocked : t.muted).flex_none())
+        .child(oneLine(attentionLine(i), 13, t.foreground).flex_1());
+      const target = i.kind === "dialog" ? i.address : r?.pilot?.address;
+      if (target) row.hover(s => s.bg(t.hover)).on_click(() => run("agent.focus", {terminal: target}));
+      ui.child(row);
+    });
     return ui;
   }
 }

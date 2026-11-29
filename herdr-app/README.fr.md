@@ -3,15 +3,15 @@
 🇬🇧 [English](README.md) | 🇫🇷 **Français**
 
 La fenêtre Herdr App de l'Agent Mission Workflow : qui pilote, quels exécutants et relecteurs
-travaillent sur quelle mission, la décision en attente, les critères d'acceptation et leurs
+travaillent sur quelle mission, ce qui attend le propriétaire sur toutes les missions actives, les critères d'acceptation et leurs
 preuves, et le journal de mission. Tout vient des registres du workflow : les labels des
 terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` généré par `bin/aw`.
 
 ```
 ┌ TiPunch Labs / Herdr ───────────────────────────────────────────────────────────┐
-│ Spaces       │ 02 — MISSION  titre · id · statut          │ 03 — VALIDATION     │
-│ 01 — ÉQUIPE  │ DÉCISION ATTENDUE · D1 (décisions ouvertes)│ ✓ / ○ / × critères  │
-│ Pilote · 1   │ OUVRIR LE PILOTE ↗                         │ preuves             │
+│ Spaces       │ 02 — ATTENTION  n en attente · p projets   │ 03 — VALIDATION     │
+│ 01 — ÉQUIPE  │ Décision  projet · mission · question      │ ✓ / ○ / × critères  │
+│ Pilote · 1   │ … une ligne par élément, défile (200 px)   │ preuves             │
 │ Workers · n  ├────────────────────────────────────────────┤ journal (AUDIT.md,  │
 │ Revue · n    │ onglets + terminal actif (JetBrains Mono 14)│ 60 dernières lignes)│
 │ À affecter   │                                            │                     │
@@ -25,7 +25,7 @@ terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` génér
 | `layouts/tipunch-mission.json` | le layout (couleurs, interface Space Grotesk, terminaux JetBrains Mono 14) |
 | `mods/tp-brand` | barre du haut : logo, Space Grotesk (OFL) |
 | `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal |
-| `mods/tp-decision` | 02 — Mission : mission active, décisions ouvertes, boutons pilote et « Répondre » |
+| `mods/tp-decision` | 02 — Attention : tout ce qui attend le propriétaire, toutes missions actives (mission suivie d'abord) ; un clic sur une ligne ouvre le pilote ou l'agent bloqué |
 | `mods/tp-evidence` | 03 — Validation : critères et journal de la mission active |
 | `shared/amw.js` | liaison des rôles et lecture des données, copié dans chaque mod par l'installeur |
 | `install.sh` | installeur idempotent |
@@ -51,10 +51,29 @@ bin/aw herdr pilot                 # in the pilot's own terminal ($HC_TERMINAL_I
 bin/aw herdr focus <mission id>    # what the panels show; --none for the empty state
 bin/aw herdr launch exec-foo --role worker --mission <id> --subject "two words"
 bin/aw herdr status
+bin/aw herdr say "text" [--mission <id>]   # message to the owner; --clear when handled
 ```
 
 Labels : `amw.role` (`pilot` | `worker` | `reviewer`), `amw.name`, `amw.mission`, et sur le
 pilote `amw.root` (le dossier qui contient `.amw-herdr.json`). Règles complètes : `CLAUDE.fr.md` §4c.
+
+## Ce que montre la zone Attention
+
+Une ligne par élément : la mission suivie d'abord, puis les éléments sans mission, puis les
+autres missions ; rien n'est écarté, le bloc défile. `bin/aw` décide de ce qui compte (un seul
+endroit, `attention` dans `.amw-herdr.json`) :
+
+| Libellé | Source |
+|---|---|
+| Décision | `[[missions.decisions]]` ouvertes |
+| Mission bloquée | mission `status = "blocked"` |
+| Décision attendue | `status = "awaiting_decision"` sans décision ouverte enregistrée |
+| À toi | `owner_current = "owner"` sans décision ouverte enregistrée |
+| Message du pilote | `bin/aw herdr say` (les 5 derniers, avec l'heure ; `state/messages.local.json`, ignoré par git) |
+| Dialogue bloqué | agent vivant à l'état `blocked` (dialogue de confiance, de permission), ajouté par le panneau |
+
+Une lecture sans réponse au bout de 10 s ne fige plus un panneau : il affiche « Lecture sans
+réponse … » et réessaie.
 
 ## Ce que les panneaux ne font pas
 
@@ -70,7 +89,7 @@ pilote `amw.root` (le dossier qui contient `.amw-herdr.json`). Règles complète
 | Symptôme | Vérifier | Corriger |
 |---|---|---|
 | « Pilote · 0 » | `bin/aw herdr status` | dans le terminal du pilote : `bin/aw herdr pilot` |
-| « Aucune mission active » | `hc get <pilote> --json` → `amw.mission` | `bin/aw herdr focus <id>` |
-| « Mission absente … » | mission en `status = "done"` ou non publiée | `bin/aw herdr publish` |
+| « Aucune mission suivie » | `hc get <pilote> --json` → `amw.mission` | `bin/aw herdr focus <id>` |
+| « Mission suivie … absente » | mission en `status = "done"` ou non publiée | `bin/aw herdr publish` |
 | Aucun critère | `[[missions.criteria]]` absent | les ajouter, puis `bin/aw check` |
 | Erreur dans un panneau | `herdr-app status` → `errors` | `herdr-app/install.sh --check`, puis réinstaller |
