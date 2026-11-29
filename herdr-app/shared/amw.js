@@ -248,3 +248,53 @@ export function activeMission(data, missionId) {
   }
   return typeof data.title === "string" ? data : null;
 }
+
+/**
+ * Criteria of every published mission, for the Validation overview. The only place that
+ * counts, groups, sorts and filters them; the mod only renders the result.
+ * - A criterion needs a string `label`; its status is `passed`, `failed`, or else `pending`.
+ * - Order: the focused mission, then the others by project then id; `on_hold` missions last.
+ * - `todoOnly` keeps pending and failed criteria in `shown`; counts always cover all of them.
+ * - A mission with no criterion stays in the list (`counts.total === 0`) and is counted in
+ *   `totals.without`; the summary says so instead of hiding it.
+ * Returns {summary, totals: {missions, criteria, passed, pending, failed, without},
+ * groups: [{id, project, title, status, focused, onHold, counts: {total, passed, pending,
+ * failed}, shown: [{id, label, status, evidence}]}]}.
+ */
+export function criteriaOverview(data, focusId, todoOnly) {
+  const missions = data && typeof data === "object" && data.missions && typeof data.missions === "object" ? data.missions : {};
+  const totals = {missions: 0, criteria: 0, passed: 0, pending: 0, failed: 0, without: 0};
+  const groups = Object.entries(missions).filter(([, m]) => m && typeof m === "object").map(([id, m]) => {
+    const all = (Array.isArray(m.criteria) ? m.criteria : []).filter(c => typeof c?.label === "string").map(c => ({
+      id: typeof c.id === "string" ? c.id : "", label: c.label,
+      status: c.status === "passed" || c.status === "failed" ? c.status : "pending",
+      evidence: typeof c.evidence === "string" ? c.evidence : "",
+    }));
+    const counts = {total: all.length, passed: 0, pending: 0, failed: 0};
+    for (const c of all) counts[c.status]++;
+    totals.missions++;
+    totals.criteria += counts.total;
+    totals.passed += counts.passed;
+    totals.pending += counts.pending;
+    totals.failed += counts.failed;
+    if (!counts.total) totals.without++;
+    return {
+      id, counts, project: typeof m.project === "string" ? m.project : "",
+      title: typeof m.title === "string" && m.title ? m.title : id,
+      status: typeof m.status === "string" ? m.status : "",
+      focused: !!focusId && id === focusId, onHold: m.status === "on_hold",
+      shown: todoOnly ? all.filter(c => c.status !== "passed") : all,
+    };
+  });
+  const rank = g => g.focused ? 0 : g.onHold ? 2 : 1;
+  groups.sort((a, b) => rank(a) - rank(b) || a.project.localeCompare(b.project) || a.id.localeCompare(b.id));
+  const parts = [plural(totals.criteria, "critère"), totals.passed + " OK", totals.pending + " à faire"];
+  if (totals.failed) parts.push(totals.failed + " en échec");
+  if (totals.without) parts.push(plural(totals.without, "mission") + " sans critères");
+  return {groups, totals, summary: totals.missions ? parts.join(" · ") : "Aucune mission publiée"};
+}
+
+/** One short line for a mission group: "3/5 OK", plus failures when there are some. */
+export function criteriaRatio(counts) {
+  return counts.passed + "/" + counts.total + " OK" + (counts.failed ? " · " + counts.failed + " en échec" : "");
+}

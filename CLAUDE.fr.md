@@ -328,6 +328,9 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
   (`id`, `label`, `status` = `pending|passed|failed`, `evidence`) ; les décisions ouvertes de
   `[[missions.decisions]]` avec `status = "open"` ; le journal est l'`AUDIT.md` de la mission.
   `bin/aw check` et `bin/aw ack` republient ; rien d'autre à faire.
+- Enregistre les critères de chaque mission dans `[[missions.criteria]]` dès le cadrage, et mets
+  à jour leur `status` quand une preuve ou une revue les confirme : la vue d'ensemble Validation
+  les liste pour toutes les missions actives.
 - La zone Attention liste ce qui attend le propriétaire sur toutes les missions actives. Elle
   n'est vraie que si le registre l'est : enregistrer chaque question posée au propriétaire comme
   décision ouverte (ou message `herdr say`) et la clore une fois répondue ; tenir

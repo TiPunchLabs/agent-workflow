@@ -26,7 +26,7 @@ terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` génér
 | `mods/tp-brand` | barre du haut : logo, Space Grotesk (OFL) |
 | `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal |
 | `mods/tp-decision` | 02 — Attention : tout ce qui attend le propriétaire, toutes missions actives (mission suivie d'abord) ; un clic sur une ligne ouvre le pilote ou l'agent bloqué |
-| `mods/tp-evidence` | 03 — Validation : critères et journal de la mission active |
+| `mods/tp-evidence` | 03 — Validation : critères de toutes les missions actives, ou critères et journal de la mission suivie |
 | `shared/amw.js` | liaison des rôles et lecture des données, copié dans chaque mod par l'installeur |
 | `install.sh` | installeur idempotent |
 
@@ -78,6 +78,23 @@ Une lecture sans réponse au bout de 10 s ne fige plus un panneau : il affiche �
 réponse … » et réessaie une fois (le pont ne sait pas annuler une lecture : au plus deux lectures
 en vol). Un `.amw-herdr.json` écrit avant la liste d'attention affiche « Données à republier :
 bin/aw herdr publish ».
+
+## Ce que montre la colonne Validation
+
+Deux vues, choisies par les boutons sous le titre (le choix est mémorisé sur cette machine) :
+
+- « Toutes les missions » (par défaut) : une ligne de synthèse (« 34 critères · 21 OK · 12 à
+  faire · 1 en échec · 3 missions sans critères »), puis un bloc par mission publiée : projet ·
+  titre, une barre de progression avec « 3/5 OK », puis ses critères (✓ validé, ○ à faire,
+  × en échec). La mission suivie vient d'abord, puis les autres par projet, les missions
+  `on_hold` en dernier et atténuées. Une mission sans critères tient sur une ligne atténuée
+  « aucun critère publié » et compte dans la synthèse. Le filtre « À faire » (par défaut) ne
+  montre que les critères à faire ou en échec ; « Tout » les montre tous.
+- « Mission suivie » : les critères avec leurs preuves et le journal de la mission suivie.
+
+Le comptage, l'ordre et le filtre sont décidés à un seul endroit, `criteriaOverview()` dans
+`shared/amw.js` (tests dans `tests/amw.test.mjs`). Les mêmes bascules existent en commandes de
+mod pour `keys.json` : `tp-evidence.view` et `tp-evidence.filter`.
 
 ## Ce que les panneaux ne font pas
 

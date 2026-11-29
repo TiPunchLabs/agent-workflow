@@ -1,7 +1,7 @@
 // Role binding of the TiPunch mods (herdr-app/shared/amw.js). Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import {roster, cardTitle, dataRoot, activeMission, journalTail, loadMission, loadGuard, staleState, attentionView, attentionLine, liveWaiting, guardedRefresh, STALLED_ERROR} from "../herdr-app/shared/amw.js";
+import {roster, cardTitle, dataRoot, activeMission, journalTail, loadMission, loadGuard, staleState, attentionView, attentionLine, liveWaiting, guardedRefresh, STALLED_ERROR, criteriaOverview, criteriaRatio} from "../herdr-app/shared/amw.js";
 
 const t = (address, labels, state = "live") => ({address, state, labels: {"herdr.space": "sp", ...labels}});
 const a = (address, status = "idle") => ({address, space: "sp", status, tab: "tb" + address, tab_name: "1", pane_name: null, title: "SCOUT-MAIL-01 old title", app: "claude-code", program: {name: "Claude Code"}});
@@ -210,4 +210,52 @@ test("F4: two hung reads, focus change → explicit stalled state for the new fo
   await tick();
   assert.equal(panel.state.mission.id, "site/m2", "B loads");
   assert.equal(guard.outstanding(), 0);
+});
+
+const crit = (id, status) => ({id, label: "label " + id, status, evidence: ""});
+const overviewData = {missions: {
+  "web/2026-01-05-hold": {project: "web", title: "Held", status: "on_hold", criteria: [crit("AC1", "passed"), crit("AC2", "pending")]},
+  "web/2026-01-03-site": {project: "web", title: "Site", status: "in_progress", criteria: [crit("AC1", "passed"), crit("AC2", "failed"), crit("AC3", "pending"), crit("AC4", "unknown-status")]},
+  "app/2026-01-04-api": {project: "app", title: "API", status: "in_progress", criteria: []},
+  "lab/2026-01-02-focus": {project: "lab", title: "Focus", status: "correcting", criteria: [crit("AC1", "passed"), crit("AC2", "passed"), {id: "AC3", status: "passed"}]},
+  "app/2026-01-01-cli": {project: "app", title: "", status: "in_progress"},
+}};
+
+test("criteria overview: every mission, counts, totals and order", () => {
+  const v = criteriaOverview(overviewData, "lab/2026-01-02-focus", false);
+  assert.deepEqual(v.groups.map(g => g.id), ["lab/2026-01-02-focus", "app/2026-01-01-cli", "app/2026-01-04-api", "web/2026-01-03-site", "web/2026-01-05-hold"]);
+  assert.deepEqual(v.groups.map(g => [g.focused, g.onHold]), [[true, false], [false, false], [false, false], [false, false], [false, true]]);
+  assert.deepEqual(v.totals, {missions: 5, criteria: 8, passed: 4, pending: 3, failed: 1, without: 2});
+  assert.equal(v.summary, "8 critères · 4 OK · 3 à faire · 1 en échec · 2 missions sans critères");
+  const site = v.groups[3];
+  assert.deepEqual(site.counts, {total: 4, passed: 1, pending: 2, failed: 1});
+  assert.deepEqual(site.shown.map(c => [c.id, c.status]), [["AC1", "passed"], ["AC2", "failed"], ["AC3", "pending"], ["AC4", "pending"]]);
+  assert.equal(criteriaRatio(site.counts), "1/4 OK · 1 en échec");
+  assert.deepEqual(v.groups[0].counts, {total: 2, passed: 2, pending: 0, failed: 0}, "a criterion without label is ignored");
+  assert.equal(criteriaRatio(v.groups[0].counts), "2/2 OK");
+  assert.equal(v.groups[1].title, "app/2026-01-01-cli", "no title: the id");
+  assert.deepEqual([v.groups[1].counts.total, v.groups[2].counts.total], [0, 0]);
+});
+
+test("criteria overview: « À faire » hides passed criteria, counts unchanged", () => {
+  const todo = criteriaOverview(overviewData, "lab/2026-01-02-focus", true);
+  const all = criteriaOverview(overviewData, "lab/2026-01-02-focus", false);
+  assert.deepEqual(todo.totals, all.totals);
+  assert.equal(todo.summary, all.summary);
+  assert.deepEqual(todo.groups.map(g => g.counts), all.groups.map(g => g.counts));
+  assert.ok(todo.groups.every(g => g.shown.every(c => c.status !== "passed")));
+  assert.deepEqual(todo.groups.map(g => g.shown.map(c => c.id)), [[], [], [], ["AC2", "AC3", "AC4"], ["AC2"]]);
+  assert.equal(all.groups.reduce((n, g) => n + g.shown.length, 0), 8);
+});
+
+test("criteria overview: no focus, on_hold focus, empty and malformed data", () => {
+  assert.equal(criteriaOverview(overviewData, "", false).groups[0].id, "app/2026-01-01-cli");
+  assert.equal(criteriaOverview(overviewData, "web/2026-01-05-hold", false).groups[0].id, "web/2026-01-05-hold", "the focused mission stays first even on hold");
+  for (const data of [null, {}, {missions: {}}, {missions: []}, {title: "legacy"}]) {
+    const v = criteriaOverview(data, "x", true);
+    assert.deepEqual(v.groups, []);
+    assert.equal(v.summary, "Aucune mission publiée");
+  }
+  const one = criteriaOverview({missions: {"p/m": {project: "p", criteria: [crit("A", "passed")]}, bad: null}}, "", false);
+  assert.equal(one.summary, "1 critère · 1 OK · 0 à faire");
 });
