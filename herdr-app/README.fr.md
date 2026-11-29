@@ -59,11 +59,11 @@ la personne, et l'installeur n'y fusionne jamais rien). Les ajouter à la main d
 `global` de `<home>/keys.json` :
 
 ```json
-"ctrl-shift-g": "layout.toggle:sidebar",
+"ctrl-shift-a": "layout.toggle:sidebar",
 "ctrl-shift-d": "layout.toggle:validation"
 ```
 
-Le raccourci par défaut de Herdr `ctrl-shift-b` bascule déjà `sidebar`.
+Le raccourci par défaut de Herdr `ctrl-shift-b` bascule aussi `sidebar`.
 
 ## Branchement (fait par le pilote)
 

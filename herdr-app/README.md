@@ -59,11 +59,11 @@ person's own, and the installer never merges into it). Add them by hand to the `
 section of `<home>/keys.json`:
 
 ```json
-"ctrl-shift-g": "layout.toggle:sidebar",
+"ctrl-shift-a": "layout.toggle:sidebar",
 "ctrl-shift-d": "layout.toggle:validation"
 ```
 
-Herdr's default `ctrl-shift-b` already toggles `sidebar`.
+Herdr's default `ctrl-shift-b` also toggles `sidebar`.
 
 ## Wiring (run by the pilot)
 

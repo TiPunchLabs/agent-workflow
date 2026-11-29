@@ -3,7 +3,7 @@ import {h_flex} from "gpui-base";
 import {layout,run,theme} from "herdr";
 
 const COLUMNS = {
-  sidebar: {side: "gauche", keys: "Ctrl+Shift+G", icon: "mods/tp-brand/panel-left.svg"},
+  sidebar: {side: "gauche", keys: "Ctrl+Shift+A", icon: "mods/tp-brand/panel-left.svg"},
   validation: {side: "droite", keys: "Ctrl+Shift+D", icon: "mods/tp-brand/panel-right.svg"},
 };
 
