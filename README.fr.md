@@ -63,8 +63,8 @@ Règles du relecteur et règles communes : [`AGENTS.fr.md`](AGENTS.fr.md) (origi
 
 Depuis le 2026-11-28, le pilote tourne dans **Herdr App** avec le layout `tipunch-mission`
 ([`herdr-app/`](herdr-app/README.fr.md)) : une seule fenêtre montre qui pilote, quels workers et
-relecteurs travaillent sur quelle mission, la décision en attente, les critères d'acceptation et
-le journal de mission. Les panneaux ne lisent que ce que le workflow écrit : les labels de
+relecteurs travaillent sur quelle mission, la décision en attente et les critères d'acceptation.
+Les panneaux ne lisent que ce que le workflow écrit : les labels de
 terminal herdr-core posés par `bin/aw herdr …` et `.amw-herdr.json`, généré par
 `bin/aw check` / `bin/aw ack`.
 

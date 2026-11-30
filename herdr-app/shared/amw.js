@@ -95,26 +95,19 @@ export function dataRoot(r, space) {
 }
 
 /**
- * Read <root>/.amw-herdr.json and, when asked, the active mission's journal.
- * `read` is herdr's readTextFile. Resolves {key, data, mission, audit, error}; never rejects.
+ * Read <root>/.amw-herdr.json and pick the active mission.
+ * `read` is herdr's readTextFile. Resolves {key, data, mission, error}; never rejects.
  */
-export async function loadMission(read, root, missionId, withAudit) {
+export async function loadMission(read, root, missionId) {
   const key = JSON.stringify([root, missionId]);
-  if (!root) return {key, data: null, mission: null, audit: null, error: ""};
+  if (!root) return {key, data: null, mission: null, error: ""};
   try {
     const raw = await read(root + "/.amw-herdr.json");
-    if (raw == null) return {key, data: null, mission: null, audit: null, error: ""};
+    if (raw == null) return {key, data: null, mission: null, error: ""};
     const data = JSON.parse(raw);
-    const mission = activeMission(data, missionId);
-    let audit = null;
-    const path = mission && typeof mission.audit === "string" ? mission.audit : "";
-    if (withAudit && path) {
-      const full = path.startsWith("/") ? path : root + "/" + path;
-      if (/\.md$/.test(full) && !full.split("/").includes("..")) audit = await read(full);
-    }
-    return {key, data, mission, audit, error: ""};
+    return {key, data, mission: activeMission(data, missionId), error: ""};
   } catch {
-    return {key, data: null, mission: null, audit: null, error: "Lecture impossible de " + root + "/.amw-herdr.json."};
+    return {key, data: null, mission: null, error: "Lecture impossible de " + root + "/.amw-herdr.json."};
   }
 }
 
@@ -152,13 +145,13 @@ export function loadGuard(now = () => Date.now(), limitMs = LOAD_LIMIT_MS) {
 }
 
 export function staleState(key) {
-  return {key, data: null, mission: null, audit: null, error: "Lecture sans réponse depuis " + LOAD_LIMIT_MS / 1000 + " s, nouvel essai…"};
+  return {key, data: null, mission: null, error: "Lecture sans réponse depuis " + LOAD_LIMIT_MS / 1000 + " s, nouvel essai…"};
 }
 
 export const STALLED_ERROR = "Lecture sans réponse, nouvel essai impossible : 2 lectures en attente.";
 
 export function stalledState(key) {
-  return {key, data: null, mission: null, audit: null, error: STALLED_ERROR};
+  return {key, data: null, mission: null, error: STALLED_ERROR};
 }
 
 /**
@@ -232,12 +225,6 @@ export function attentionLine(i) {
   const slug = i.mission ? i.mission.slice(i.mission.indexOf("/") + 1) : "";
   const text = (i.id ? i.id + " — " : "") + i.text + (i.recommendation ? " (reco : " + i.recommendation + ")" : "");
   return [i.project, slug, text].filter(Boolean).join(" · ");
-}
-
-/** The last `n` lines of a journal, oldest first, with a marker when cut. */
-export function journalTail(text, n) {
-  const lines = String(text || "").replace(/\s+$/, "").split("\n");
-  return lines.length > n ? "…\n" + lines.slice(-n).join("\n") : lines.join("\n");
 }
 
 /** The active mission's record from a generated .amw-herdr.json (or a legacy single-mission file). */

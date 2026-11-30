@@ -1,7 +1,7 @@
 // Role binding of the TiPunch mods (herdr-app/shared/amw.js). Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import {roster, cardTitle, dataRoot, activeMission, journalTail, loadMission, loadGuard, staleState, attentionView, attentionLine, liveWaiting, guardedRefresh, STALLED_ERROR, criteriaOverview, criteriaRatio} from "../herdr-app/shared/amw.js";
+import {roster, cardTitle, dataRoot, activeMission, loadMission, loadGuard, staleState, attentionView, attentionLine, liveWaiting, guardedRefresh, STALLED_ERROR, criteriaOverview, criteriaRatio} from "../herdr-app/shared/amw.js";
 
 const t = (address, labels, state = "live") => ({address, state, labels: {"herdr.space": "sp", ...labels}});
 const a = (address, status = "idle") => ({address, space: "sp", status, tab: "tb" + address, tab_name: "1", pane_name: null, title: "SCOUT-MAIL-01 old title", app: "claude-code", program: {name: "Claude Code"}});
@@ -48,13 +48,12 @@ test("other spaces and pilot whose agent stopped", () => {
   assert.deepEqual(r.members.map(m => [m.address, m.status]), [["t2", "offline"]]);
 });
 
-test("data root, mission lookup and journal tail", () => {
+test("data root and mission lookup", () => {
   assert.equal(dataRoot({root: ""}, {folder: "/home/x/", machine: null}), "/home/x");
   const data = {missions: {"aw/m": {title: "T"}}};
   assert.equal(activeMission(data, "aw/m").title, "T");
   assert.equal(activeMission(data, ""), null);
   assert.equal(activeMission({title: "legacy"}, "").title, "legacy");
-  assert.equal(journalTail("a\nb\nc\n", 2), "…\nb\nc");
 });
 
 const published = {
@@ -105,7 +104,7 @@ test("load guard: a never-resolving load does not freeze the panel", async () =>
   const never = new Promise(() => {});
   const first = guard.start();
   assert.ok(first && !first.stale);
-  loadMission(() => never, "/aw", "m", false).then(() => resolved++);
+  loadMission(() => never, "/aw", "m").then(() => resolved++);
   clock = 3000;
   assert.equal(guard.start(), null, "a load in flight within the limit blocks a second one");
   clock = 10001;
@@ -120,7 +119,7 @@ test("load guard: a never-resolving load does not freeze the panel", async () =>
 });
 
 test("loadMission exposes the whole data for the cross-mission view", async () => {
-  const s = await loadMission(async () => JSON.stringify(published), "/aw", "app/m1", false);
+  const s = await loadMission(async () => JSON.stringify(published), "/aw", "app/m1");
   assert.equal(s.mission.project, "app");
   assert.equal(s.data.attention.length, 5);
   assert.equal(s.error, "");
@@ -151,7 +150,7 @@ test("load guard: repeated refreshes with a never-resolving reader keep <= 2 rea
     const ticket = guard.start();
     if (!ticket) return;
     reads++;
-    loadMission(() => new Promise(() => {}), "/aw", "m", false).then(() => guard.finish(ticket));
+    loadMission(() => new Promise(() => {}), "/aw", "m").then(() => guard.finish(ticket));
   };
   for (clock = 0; clock <= 120000; clock += 3000) {
     refresh();
@@ -196,7 +195,7 @@ test("F4: two hung reads, focus change → explicit stalled state for the new fo
   assert.equal(reads, 2, "no further read while both are outstanding");
   assert.equal(panel.state.key, JSON.stringify(["/aw", "site/m2"]));
   assert.equal(panel.state.error, STALLED_ERROR);
-  const answer = m => ({key: JSON.stringify(["/aw", m]), data: {}, mission: {id: m}, audit: null, error: ""});
+  const answer = m => ({key: JSON.stringify(["/aw", m]), data: {}, mission: {id: m}, error: ""});
   pending[0].res(answer("app/m1"));
   await tick();
   assert.equal(panel.state.error, STALLED_ERROR, "late answer for A rejected");

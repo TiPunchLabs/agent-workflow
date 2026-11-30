@@ -326,7 +326,7 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
   Codex demande ensuite de confirmer le worktree, réponds avec un second `enter`).
 - Les critères du panneau Validation viennent de `[[missions.criteria]]`
   (`id`, `label`, `status` = `pending|passed|failed`, `evidence`) ; les décisions ouvertes de
-  `[[missions.decisions]]` avec `status = "open"` ; le journal est l'`AUDIT.md` de la mission.
+  `[[missions.decisions]]` avec `status = "open"`.
   `bin/aw check` et `bin/aw ack` republient ; rien d'autre à faire.
 - Enregistre les critères de chaque mission dans `[[missions.criteria]]` dès le cadrage, et mets
   à jour leur `status` quand une preuve ou une revue les confirme : la vue d'ensemble Validation
