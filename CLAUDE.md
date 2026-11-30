@@ -302,7 +302,7 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
   confirm the worktree, answer with a second `enter`).
 - Criteria shown in the Validation panel come from `[[missions.criteria]]`
   (`id`, `label`, `status` = `pending|passed|failed`, `evidence`); open decisions from
-  `[[missions.decisions]]` with `status = "open"`; the journal is the mission's `AUDIT.md`.
+  `[[missions.decisions]]` with `status = "open"`.
   `bin/aw check` and `bin/aw ack` republish; nothing else to do.
 - Record each mission's criteria in `[[missions.criteria]]` at framing, and update their
   `status` when evidence or a review confirms them: the Validation overview lists them for all

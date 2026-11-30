@@ -3,17 +3,17 @@
 🇬🇧 [English](README.md) | 🇫🇷 **Français**
 
 La fenêtre Herdr App de l'Agent Mission Workflow : qui pilote, quels exécutants et relecteurs
-travaillent sur quelle mission, ce qui attend le propriétaire sur toutes les missions actives, les critères d'acceptation et leurs
-preuves, et le journal de mission. Tout vient des registres du workflow : les labels des
+travaillent sur quelle mission, ce qui attend le propriétaire sur toutes les missions actives, et les critères d'acceptation
+de toutes les missions actives. Tout vient des registres du workflow : les labels des
 terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` généré par `bin/aw`.
 
 ```
 ┌ TiPunch Labs / Herdr ───────────────────────────────────────────────────────────┐
 │ Spaces       │ 02 — ATTENTION  n en attente · p projets   │ 03 — VALIDATION     │
-│ 01 — ÉQUIPE  │ Décision  projet · mission · question      │ ✓ / ○ / × critères  │
-│ Pilote · 1   │ … une ligne par élément, défile (200 px)   │ preuves             │
-│ Workers · n  ├────────────────────────────────────────────┤ journal (AUDIT.md,  │
-│ Revue · n    │ onglets + terminal actif (JetBrains Mono 14)│ 60 dernières lignes)│
+│ 01 — ÉQUIPE  │ Décision  projet · mission · question      │ n critères · n OK   │
+│ Pilote · 1   │ … une ligne par élément, défile (200 px)   │ À faire / Tout      │
+│ Workers · n  ├────────────────────────────────────────────┤ un bloc / mission   │
+│ Revue · n    │ onglets + terminal actif (JetBrains Mono 14)│ ✓ / ○ / × critères  │
 │ À affecter   │                                            │                     │
 └──────────────┴────────────────────────────────────────────┴─────────────────────┘
 ```
@@ -26,7 +26,7 @@ terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` génér
 | `mods/tp-brand` | barre du haut : logo, Space Grotesk (OFL), boutons pour replier les colonnes de gauche et de droite (icônes Lucide, ISC) |
 | `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal |
 | `mods/tp-decision` | 02 — Attention : tout ce qui attend le propriétaire, toutes missions actives (mission suivie d'abord) ; un clic sur une ligne ouvre le pilote ou l'agent bloqué |
-| `mods/tp-evidence` | 03 — Validation : critères de toutes les missions actives, ou critères et journal de la mission suivie |
+| `mods/tp-evidence` | 03 — Validation : critères de toutes les missions actives (mission suivie d'abord) |
 | `shared/amw.js` | liaison des rôles et lecture des données, copié dans chaque mod par l'installeur |
 | `install.sh` | installeur idempotent |
 
@@ -102,20 +102,20 @@ bin/aw herdr publish ».
 
 ## Ce que montre la colonne Validation
 
-Deux vues, choisies par les boutons sous le titre (le choix est mémorisé sur cette machine) :
+Une seule vue, toutes les missions publiées :
 
-- « Toutes les missions » (par défaut) : une ligne de synthèse (« 34 critères · 21 OK · 12 à
+- Une ligne de synthèse (« 34 critères · 21 OK · 12 à
   faire · 1 en échec · 3 missions sans critères »), puis un bloc par mission publiée : projet ·
   titre, une barre de progression avec « 3/5 OK », puis ses critères (✓ validé, ○ à faire,
   × en échec). La mission suivie vient d'abord, puis les autres par projet, les missions
   `on_hold` en dernier et atténuées. Une mission sans critères tient sur une ligne atténuée
-  « aucun critère publié » et compte dans la synthèse. Le filtre « À faire » (par défaut) ne
-  montre que les critères à faire ou en échec ; « Tout » les montre tous.
-- « Mission suivie » : les critères avec leurs preuves et le journal de la mission suivie.
+  « aucun critère publié » et compte dans la synthèse.
+- Le filtre « À faire » (par défaut) ne montre que les critères à faire ou en échec ; « Tout »
+  les montre tous (le choix est mémorisé sur cette machine).
 
 Le comptage, l'ordre et le filtre sont décidés à un seul endroit, `criteriaOverview()` dans
-`shared/amw.js` (tests dans `tests/amw.test.mjs`). Les mêmes bascules existent en commandes de
-mod pour `keys.json` : `tp-evidence.view` et `tp-evidence.filter`.
+`shared/amw.js` (tests dans `tests/amw.test.mjs`). Le filtre existe aussi en commande de
+mod pour `keys.json` : `tp-evidence.filter`.
 
 ## Ce que les panneaux ne font pas
 

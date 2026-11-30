@@ -45,7 +45,7 @@ export default class AttentionPanel extends View {
   refresh(cx) {
     const {root, mission} = current();
     guardedRefresh(this.guard, this.state, JSON.stringify([root, mission]),
-      () => loadMission(readTextFile, root, mission, false),
+      () => loadMission(readTextFile, root, mission),
       (state, c) => {
         if (JSON.stringify(state) === JSON.stringify(this.state)) return;
         this.state = state;

@@ -839,7 +839,7 @@ def herdr_payload(
     projects: dict[str, dict[str, Any]],
     msgs: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """The panels' data: open missions (title, decisions, criteria, journal) and the attention list."""
+    """The panels' data: open missions (title, decisions, criteria) and the attention list."""
     out: dict[str, Any] = {"schema": 3, "generator": "bin/aw herdr publish", "missions": {}}
     for m in ms:
         if m.get("status") == "done" or m.get("project") not in projects:
@@ -870,7 +870,6 @@ def herdr_payload(
                 }
                 for c in m.get("criteria", [])
             ],
-            "audit": str(mission_dir(m, projects) / "AUDIT.md"),
         }
     out["attention_labels"] = ATTENTION_LABELS
     out["attention"] = attention_items(out["missions"], msgs or [])

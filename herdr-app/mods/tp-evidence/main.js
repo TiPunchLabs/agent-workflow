@@ -2,19 +2,12 @@ import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, nextCommand, theme} from "herdr";
 import * as host from "herdr";
-import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, journalTail, criteriaOverview, criteriaRatio} from "./amw.js";
+import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, criteriaOverview, criteriaRatio} from "./amw.js";
 
-const JOURNAL_LINES = 60;
 const BAR_WIDTH = 72;
 
 function line(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
-}
-
-function button(label, id, action) {
-  const t = theme();
-  return div().id(id).px(9).py(5).bg(t.raised)
-    .hover(s => s.bg(t.hover)).on_click(action).child(label);
 }
 
 /** A two-state choice: the selected option is raised, the other one muted. */
@@ -54,18 +47,13 @@ export default class EvidencePanel extends View {
   init(_props, cx) {
     this.state = null;
     this.guard = loadGuard();
-    this.showAudit = true;
-    this.view = "all";
     this.filter = "todo";
     if (host.checking?.()) return;
-    this.view = stored("view", "all") === "mission" ? "mission" : "all";
     this.filter = stored("filter", "todo") === "all" ? "all" : "todo";
-    // tp-evidence.view / tp-evidence.filter (keys.json, `herdr-app do`) switch like the buttons.
+    // tp-evidence.filter (keys.json, `herdr-app do`) switches like the buttons.
     cx.spawn(async cx => {
       for (;;) {
-        const c = await nextCommand();
-        if (c === "view") this.set("view", this.view === "all" ? "mission" : "all", cx);
-        else if (c === "filter") this.set("filter", this.filter === "todo" ? "all" : "todo", cx);
+        if (await nextCommand() === "filter") this.setFilter(this.filter === "todo" ? "all" : "todo", cx);
       }
     });
     this.refresh(cx);
@@ -77,7 +65,7 @@ export default class EvidencePanel extends View {
   refresh(cx) {
     const {root, mission} = current();
     guardedRefresh(this.guard, this.state, JSON.stringify([root, mission]),
-      () => loadMission(readTextFile, root, mission, true),
+      () => loadMission(readTextFile, root, mission),
       (state, c) => {
         if (JSON.stringify(state) === JSON.stringify(this.state)) return;
         this.state = state;
@@ -86,10 +74,10 @@ export default class EvidencePanel extends View {
       fn => cx.spawn(fn));
   }
 
-  /** Change the view ("all" | "mission") or the filter ("todo" | "all") and remember it. */
-  set(key, value, cx) {
-    this[key] = value;
-    try { localStorage.setItem(key, value); } catch { /* the choice just lasts until the next start */ }
+  /** Change the filter ("todo" | "all") and remember it. */
+  setFilter(value, cx) {
+    this.filter = value;
+    try { localStorage.setItem("filter", value); } catch { /* the choice just lasts until the next start */ }
     cx.notify();
   }
 
@@ -99,8 +87,8 @@ export default class EvidencePanel extends View {
     const view = criteriaOverview(data, missionId, todo);
     ui.child(line(view.summary, 13, view.totals.failed ? t.blocked : t.foreground));
     ui.child(h_flex().gap(6)
-      .child(choice("À faire", "filter-todo", todo, (_e, cx) => this.set("filter", "todo", cx)))
-      .child(choice("Tout", "filter-all", !todo, (_e, cx) => this.set("filter", "all", cx))));
+      .child(choice("À faire", "filter-todo", todo, (_e, cx) => this.setFilter("todo", cx)))
+      .child(choice("Tout", "filter-all", !todo, (_e, cx) => this.setFilter("all", cx))));
     for (const g of view.groups) {
       const name = [g.project, g.title].filter(Boolean).join(" · ");
       if (!g.counts.total) {
@@ -127,30 +115,8 @@ export default class EvidencePanel extends View {
     const ui = v_flex().size_full().bg(t.chrome).p(16).gap(7).overflow_y_scrollbar();
     ui.child(line("03 — VALIDATION", 12, t.foreground));
     if (!space) return ui.child("Ouvrir un espace projet.");
-    const all = this.view === "all";
-    ui.child(h_flex().gap(6)
-      .child(choice("Toutes les missions", "view-all", all, (_e, cx) => this.set("view", "all", cx)))
-      .child(choice("Mission suivie", "view-mission", !all, (_e, cx) => this.set("view", "mission", cx))));
     if (!state) return ui.child(line("Lecture du dossier de mission…", 13, t.muted));
     if (state.error) ui.child(line(state.error, 13, t.blocked));
-    if (all) return this.overview(ui, t, state.data, missionId);
-    const m = state.mission;
-    ui.child(line("Critères de réussite", 18, t.foreground));
-    const criteria = Array.isArray(m?.criteria) ? m.criteria.filter(c => typeof c?.label === "string") : [];
-    if (!m) ui.child(line("Aucune mission active.", 13, t.muted));
-    else if (!criteria.length) ui.child(line("Aucun critère publié : le pilote les ajoute au registre ([[missions.criteria]]) puis lance bin/aw check.", 13, t.muted));
-    for (const c of criteria) {
-      const [sign, color] = mark(c.status, t);
-      const box = v_flex().p(8).gap(4).border(1).border_color(t.border)
-        .child(line(sign + "  " + (c.id ? c.id + " " : "") + c.label, 15, color));
-      if (typeof c.evidence === "string" && c.evidence) box.child(line(c.evidence, 12, t.muted));
-      ui.child(box);
-    }
-    if (state.audit != null) {
-      ui.child(button(this.showAudit ? "Masquer le journal" : "Lire le journal de mission",
-        "audit-toggle", (_e, cx) => { this.showAudit = !this.showAudit; cx.notify(); }));
-      if (this.showAudit) ui.child(line(journalTail(state.audit, JOURNAL_LINES), 12, t.foreground));
-    } else if (m) ui.child(line("Journal de mission indisponible (" + (m.audit || "AUDIT.md") + ").", 13, t.muted));
-    return ui;
+    return this.overview(ui, t, state.data, missionId);
   }
 }

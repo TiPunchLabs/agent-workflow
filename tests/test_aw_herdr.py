@@ -120,7 +120,7 @@ def test_payload_has_open_missions_criteria_and_open_decisions(
     assert [c["id"] for c in m["criteria"]] == ["AC1", "AC2"]
     assert m["criteria"][1]["status"] == "pending"
     assert [d["id"] for d in m["decisions"]] == ["D1"]
-    assert m["audit"] == str(registry / "app" / "missions" / "m1" / "AUDIT.md")
+    assert "audit" not in m
 
 
 def test_publish_is_idempotent_and_tracks_registry(
