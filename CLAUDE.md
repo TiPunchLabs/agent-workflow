@@ -304,6 +304,9 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
   (`id`, `label`, `status` = `pending|passed|failed`, `evidence`); open decisions from
   `[[missions.decisions]]` with `status = "open"`; the journal is the mission's `AUDIT.md`.
   `bin/aw check` and `bin/aw ack` republish; nothing else to do.
+- Record each mission's criteria in `[[missions.criteria]]` at framing, and update their
+  `status` when evidence or a review confirms them: the Validation overview lists them for all
+  active missions.
 - The Attention zone lists what waits for the owner across all active missions. It is only
   as true as the registry: record every question you ask the owner as an open decision (or a
   `herdr say` message) and close it when answered; keep `version_under_review` current.
