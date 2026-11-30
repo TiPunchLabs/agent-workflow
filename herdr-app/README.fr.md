@@ -23,7 +23,7 @@ terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` génér
 | Chemin | Rôle |
 |---|---|
 | `layouts/tipunch-mission.json` | le layout (couleurs, interface Space Grotesk, terminaux JetBrains Mono 14) |
-| `mods/tp-brand` | barre du haut : logo, Space Grotesk (OFL) |
+| `mods/tp-brand` | barre du haut : logo, Space Grotesk (OFL), boutons pour replier les colonnes de gauche et de droite (icônes Lucide, ISC) |
 | `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal |
 | `mods/tp-decision` | 02 — Attention : tout ce qui attend le propriétaire, toutes missions actives (mission suivie d'abord) ; un clic sur une ligne ouvre le pilote ou l'agent bloqué |
 | `mods/tp-evidence` | 03 — Validation : critères et journal de la mission active |
@@ -43,6 +43,27 @@ herdr-app do layout.switch --name tipunch-mission
 - Les fichiers différents sont sauvegardés dans `<home>/backups/tipunch-<heure>/` avant
   remplacement ; rien n'est jamais supprimé. Un second passage affiche `0 added, 0 updated`.
 - L'application recharge les mods à chaud ; aucun redémarrage n'est nécessaire.
+
+## Replier les colonnes latérales
+
+Deux boutons de la barre du haut masquent ou affichent une colonne : celui de gauche (tout à
+gauche) la colonne `sidebar` (Spaces + 01 — Équipe), celui de droite (tout à droite) la colonne
+`validation` (03 — Validation). Ils restent visibles quand une colonne est masquée : une colonne
+repliée se rouvre toujours à la souris. L'icône est vert citron quand sa colonne est affichée,
+grise quand elle est repliée ; l'infobulle et le libellé pour lecteur d'écran disent « Replier »
+ou « Déplier » avec le raccourci. L'état est lu dans la disposition vivante : il est juste aussi
+après un basculement au clavier.
+
+`install.sh` n'installe pas les raccourcis (modifier `keys.json` fait de tout le fichier celui de
+la personne, et l'installeur n'y fusionne jamais rien). Les ajouter à la main dans la section
+`global` de `<home>/keys.json` :
+
+```json
+"ctrl-shift-a": "layout.toggle:sidebar",
+"ctrl-shift-d": "layout.toggle:validation"
+```
+
+Le raccourci par défaut de Herdr `ctrl-shift-b` bascule aussi `sidebar`.
 
 ## Branchement (fait par le pilote)
 
