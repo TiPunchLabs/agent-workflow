@@ -129,6 +129,12 @@ with their own `workflow_doc` keep its specific rules (isolation, snapshots).
    version and lists reservations. You close the mission (`status = "done"`) when criteria
    hold and the owner's reserved decisions are taken. Cap reached with open gaps → step
    `on_hold` + remaining gaps + recommended action + decision for the owner.
+   **Preview gate** (owner rule 2026-12-01) — deliverable published by a merge (Netlify, GitHub
+   Pages…): (1) executor tests on a local server; (2) pushes the branch/PR → deploy preview of
+   the **final** head (after every correction); (3) re-runs its checks on the preview URL,
+   evidence bound to that head and URL; (4) you check the preview, then the owner tests it
+   (desktop, phone when relevant) and says OK; (5) only then merge = production, then live check.
+   An earlier production authorization applies only after (4); a review PASS never opens the merge.
 
 Keep current in `missions.local.toml`: objective, assumptions, steps and dependencies,
 `owner_current`, `version_under_review`, `next_action`, review cycles used/max, open

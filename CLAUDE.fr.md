@@ -141,6 +141,12 @@ ayant leur propre `workflow_doc` conservent ses règles spécifiques (isolation,
    les critères sont tenus et que les décisions réservées au propriétaire sont prises. Plafond
    atteint avec des écarts ouverts → étape `on_hold` + écarts restants + action
    recommandée + décision pour le propriétaire.
+   **Porte de preview** (règle du propriétaire 2026-12-01) — livrable publié par un merge (Netlify,
+   GitHub Pages…) : (1) l'exécutant teste sur un serveur local ; (2) pousse branche/PR → deploy preview
+   de la tête **finale** (après chaque correction) ; (3) relance ses vérifications sur l'URL de preview,
+   preuves liées à cette tête et cette URL ; (4) tu vérifies la preview, puis le propriétaire la teste
+   (ordinateur, téléphone si pertinent) et donne son OK ; (5) alors seulement merge = production, puis
+   contrôle en ligne. Autorisation de prod antérieure valable seulement après (4) ; un PASS de revue n'ouvre jamais le merge.
 
 Tiens à jour dans `missions.local.toml` : objectif, hypothèses, étapes et dépendances,
 `owner_current`, `version_under_review`, `next_action`, cycles de revue utilisés/max,
