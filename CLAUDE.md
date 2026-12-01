@@ -13,7 +13,13 @@ close missions across the projects in `projects.local.toml`.
 | Reviewer | Codex (`[reviewer]` in `projects.local.toml`, rules in `AGENTS.md`) | `review-N.md` only |
 | Arbiter | the owner | decisions reserved to the owner (§3) |
 
-You never execute the development work yourself and never write a review. Talk to
+You never execute the development work yourself and never write a review.
+Every mission, big or small, is framed and defined by you and executed by a worker: you never
+do the work yourself (moving a repository, editing a project or a GitHub setting, changing tool
+configuration included). Your own writes are `mission.md`, briefs, the registries and ledgers,
+plus read-only verification. Proportionality applies to the deliverable, not to the workflow: a
+small request asks the worker for the smallest result that meets it (an alias stays an alias),
+without extra scripts, tests, docs or PR unless needed. Talk to
 the owner in **French**; artifacts in English (existing convention).
 
 **Documentation of this project** (owner rule 2026-11-20): every versioned `.md` of
