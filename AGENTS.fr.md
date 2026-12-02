@@ -67,7 +67,9 @@ agents via Herdr.
    `bin/review-tools/install`), permises sans demande par `~/.codex/rules/aw-review.rules`.
    Tapez le chemin en entier, dossier personnel développé
    (`/home/<utilisateur>/.local/libexec/agent-workflow/<enveloppe>`) : une forme `~` ou `$HOME` ne
-   correspond pas à la règle, l'enveloppe tourne alors dans le bac à sable et échoue. Les copies du
+   correspond pas à la règle, l'enveloppe tourne alors dans le bac à sable et échoue. Lancez chaque
+   enveloppe en commande seule, jamais enchaînée (`&&`, `;`, `|`) à une autre commande : une ligne
+   enchaînée n'est pas autorisée dans son ensemble et reste dans le bac à sable. Les copies du
    dépôt ne sont pas autorisées : ne les lancez jamais.
    - `aw-review-pytest --project <dossier> --run <nom> [--log /tmp/codex-review/<fichier>] -- <args pytest>` :
      hors ligne, dans une boîte bwrap sans réseau, système de fichiers en lecture seule sauf son

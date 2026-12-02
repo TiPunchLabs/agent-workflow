@@ -75,7 +75,12 @@ class Snapshot:
 
     def __init__(self) -> None:
         """Create a fresh snapshot directory under SNAPSHOTS."""
-        os.makedirs(SNAPSHOTS, mode=0o700, exist_ok=True)
+        try:
+            os.makedirs(SNAPSHOTS, mode=0o700, exist_ok=True)
+        except OSError as exc:
+            fail(
+                f"snapshot directory: {exc} (inside the sandbox? run the wrapper as a bare command)"
+            )
         root = os.path.realpath(SNAPSHOTS)
         if ":" in root or "," in root:
             fail(f"snapshot directory unusable in a -v spec: {root}")

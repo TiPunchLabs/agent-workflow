@@ -57,8 +57,9 @@ dispatch work, or talk to other agents through Herdr.
    sources in `bin/review-tools/`, installed with `bin/review-tools/install`), allowed without a
    prompt by `~/.codex/rules/aw-review.rules`. Type the path in full, home expanded
    (`/home/<user>/.local/libexec/agent-workflow/<wrapper>`): a `~` or `$HOME` form does not match
-   the rule, so the wrapper runs inside the sandbox and fails. The repository copies are not
-   allowed: never run them.
+   the rule, so the wrapper runs inside the sandbox and fails. Run each wrapper as a bare command,
+   never chained (`&&`, `;`, `|`) with another command: a chained line is not allowed as a whole
+   and stays sandboxed. The repository copies are not allowed: never run them.
    - `aw-review-pytest --project <dir> --run <name> [--log /tmp/codex-review/<file>] -- <pytest args>`:
      offline, in a bwrap box without network, read-only filesystem except its scratch
      `/tmp/codex-review/<name>`, home hidden except `~/Workspace`;
