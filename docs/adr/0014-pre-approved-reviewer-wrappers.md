@@ -2,7 +2,7 @@
 
 🇬🇧 **English** | 🇫🇷 [Français](0014-pre-approved-reviewer-wrappers.fr.md)
 
-- Status: Accepted
+- Status: Superseded by [0015](0015-installed-trusted-reviewer-wrappers.md)
 - Date: 2026-11-28
 
 ## Context

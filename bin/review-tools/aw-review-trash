@@ -1,25 +1,66 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -I
 """Send a Codex reviewer's scratch folders to the trash: only paths inside /tmp/codex-review.
 
 Usage: aw-review-trash PATH...
+
+Source only: Codex runs the installed copy, never this file (bin/review-tools/install).
+Self-contained, trash by absolute path, fixed environment. Each path must be written under
+/tmp/codex-review/ (no `..`); its parent directories are opened without following symlinks and
+trash runs from that opened directory on the bare name, so a symlinked component refuses.
 """
 
+import os
+import pwd
 import subprocess
 import sys
-from pathlib import Path
 
-SCRATCH = Path("/tmp/codex-review").resolve()
+TRASH = "@TRASH@"
+SCRATCH = "/tmp/codex-review"
+ENV = {"HOME": pwd.getpwuid(os.getuid()).pw_dir, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+
+def fail(msg: str) -> None:
+    """Print a refusal and exit."""
+    print(f"aw-review-trash: refused: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def open_parent(path: str) -> tuple[int, str]:
+    """Return an fd on the path's parent (walked without following links) and the bare name."""
+    norm = os.path.normpath(path)
+    if not norm.startswith(SCRATCH + "/") or ".." in norm.split("/"):
+        fail(f"{path} is not inside {SCRATCH}")
+    *dirs, name = norm[len(SCRATCH) + 1 :].split("/")
+    try:
+        fd = os.open(SCRATCH, DIR_FLAGS)
+        st = os.fstat(fd)
+        if st.st_uid != os.getuid() or st.st_mode & 0o002:
+            fail(f"{SCRATCH}: not a private directory of this user")
+        for d in dirs:
+            nxt = os.open(d, DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        os.lstat(name, dir_fd=fd)
+    except OSError as exc:
+        fail(f"{path}: {exc}")
+    return fd, name
 
 
 def main() -> None:
-    """Refuse any path outside the review scratch area, then call trash."""
-    paths = [Path(p).resolve() for p in sys.argv[1:]]
-    if not paths:
-        sys.exit("aw-review-trash: no path")
-    for p in paths:
-        if SCRATCH not in p.parents:
-            sys.exit(f"aw-review-trash: refused: {p} is not inside {SCRATCH}")
-    sys.exit(subprocess.call(["trash", *map(str, paths)]))
+    """Refuse any path outside the review scratch area, then call trash on each."""
+    if not os.path.isabs(TRASH):
+        fail("not installed: tool path not substituted (bin/review-tools/install)")
+    if not sys.argv[1:]:
+        fail("no path")
+    targets = [open_parent(p) for p in sys.argv[1:]]
+    code = 0
+    for fd, name in targets:
+        res = subprocess.run(
+            [TRASH, "--", name], cwd=f"/proc/self/fd/{fd}", env=ENV, pass_fds=(fd,), check=False
+        )
+        code = code or res.returncode
+    sys.exit(code)
 
 
 if __name__ == "__main__":

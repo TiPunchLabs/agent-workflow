@@ -232,7 +232,7 @@ Tests, lint, pre-commit and gitleaks: [`docs/development.md`](docs/development.m
 | `AGENTS.md` | yes | reviewer and common rules |
 | `*.fr.md` | yes | French twins of every doc above (English is authoritative) |
 | `bin/aw` | yes | registry checks, status point, ack ledger, agent checks, attention, review relay, Herdr App wiring (`herdr`) |
-| `bin/review-tools/` | yes | pre-approved Codex reviewer wrappers (pytest, docker, trash, signal) and their Codex rules template |
+| `bin/review-tools/` | yes | sources of the pre-approved Codex reviewer wrappers (pytest, docker, trash, signal), their Codex rules template and `install` (trusted copies in `~/.local/libexec/agent-workflow/`) |
 | `herdr-app/` | yes | Herdr App layout `tipunch-mission`, `tp-*` mods, `install.sh` |
 | `docs/` | yes | architecture and development notes |
 | `docs/adr/` | yes | architecture decision records: why the station is built this way ([index](docs/adr/README.md)) |

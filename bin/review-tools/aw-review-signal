@@ -6,11 +6,8 @@ Usage: aw-review-signal MISSION ARTIFACT VERDICT   -> REVIEW READY MISSION ARTIF
        --test before either form prefixes the line with TEST (setup checks).
 
 Source only: Codex runs the installed copy (outside every reviewer-writable root), never this
-file. Install it from the repository root (HC becomes the absolute herdr-core binary path):
-  install -d -m 0755 ~/.local/libexec/agent-workflow
-  sed "s#^HC = .*#HC = \"$(readlink -f "$(command -v hc)")\"#" bin/review-tools/aw-review-signal \
-    > ~/.local/libexec/agent-workflow/aw-review-signal
-  chmod 0755 ~/.local/libexec/agent-workflow/aw-review-signal
+file. Install it with the other wrappers: bin/review-tools/install (HC becomes the absolute
+herdr-core binary path).
 
 Self-contained: no repository code, `hc` by absolute path, fixed environment (only the caller's
 HC_TERMINAL_ID passes, when it names another live terminal: hc uses it for the `<hc from=…>`
@@ -115,7 +112,7 @@ def pilot_terminal() -> tuple[str, set[str]]:
 def main() -> None:
     """Validate, resolve the pilot, send the line."""
     if not os.path.isabs(HC):
-        fail("not installed: HC not substituted (see the install step in this file)")
+        fail("not installed: HC not substituted (bin/review-tools/install)")
     argv = sys.argv[1:]
     test = argv[:1] == ["--test"]
     line = ("TEST " if test else "") + build_line(argv[1:] if test else argv)

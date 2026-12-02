@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Install the Codex reviewer wrappers as trusted copies and their Codex rules.
+# Usage: bin/review-tools/install [--dest DIR] [--rules FILE]
+#   --dest   default ~/.local/libexec/agent-workflow (must stay outside every reviewer-writable root)
+#   --rules  default ~/.codex/rules/aw-review.rules
+# Tool paths (hc, uv, bwrap, docker, trash) are resolved now, symlinks included: rerun after
+# upgrading any of them (uv's path carries its version). Run it from a trusted checkout: it copies
+# the repository's wrappers as they are.
+set -euo pipefail
+
+dest="$HOME/.local/libexec/agent-workflow"
+rules="$HOME/.codex/rules/aw-review.rules"
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--dest) dest="$2" && shift 2 ;;
+	--rules) rules="$2" && shift 2 ;;
+	*) echo "usage: $0 [--dest DIR] [--rules FILE]" >&2 && exit 2 ;;
+	esac
+done
+dest="$(realpath -m -- "$dest")" && rules="$(realpath -m -- "$rules")"
+case "$dest$rules" in *'#'*) echo "install: '#' not allowed in paths" >&2 && exit 2 ;; esac
+
+src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(dirname "$(git -C "$src" rev-parse --path-format=absolute --git-common-dir)")"
+
+resolve() {
+	local p
+	p="$(readlink -f "$1" 2>/dev/null)" || true
+	if [ -z "$p" ] || [ ! -x "$p" ]; then
+		echo "install: cannot resolve $2 ($1)" >&2 && exit 1
+	fi
+	printf '%s' "$p"
+}
+uv_cmd="$(command -v uv || true)"
+if command -v mise >/dev/null && mise which uv >/dev/null 2>&1; then uv_cmd="$(mise which uv)"; fi
+hc="$(resolve "$(command -v hc || true)" hc)"
+uv="$(resolve "$uv_cmd" uv)"
+bwrap="$(resolve "$(command -v bwrap || true)" bwrap)"
+docker="$(resolve "$(command -v docker || true)" docker)"
+trash="$(resolve "$(command -v trash || true)" trash)"
+
+install -d -m 0755 "$dest" "$(dirname "$rules")"
+for w in aw-review-pytest aw-review-docker aw-review-trash aw-review-signal; do
+	tmp="$(mktemp "$dest/.$w.XXXXXX")"
+	sed -e "s#\"@HC@\"#\"$hc\"#" -e "s#\"@UV@\"#\"$uv\"#" -e "s#\"@BWRAP@\"#\"$bwrap\"#" \
+		-e "s#\"@DOCKER@\"#\"$docker\"#" -e "s#\"@TRASH@\"#\"$trash\"#" "$src/$w" >"$tmp"
+	if grep -q '"@[A-Z]*@"' "$tmp" || ! /usr/bin/python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$tmp"; then
+		echo "install: $w: unsubstituted placeholder or syntax error" >&2 && trash -- "$tmp" && exit 1
+	fi
+	chmod 0755 "$tmp" && mv -f -- "$tmp" "$dest/$w"
+done
+
+tmp="$(mktemp "$(dirname "$rules")/.aw-review.rules.XXXXXX")"
+sed -e "s#/path/to/home/.local/libexec/agent-workflow#$dest#g" -e "s#/path/to/agent-workflow#$repo#g" \
+	-e "s#/path/to/home#$HOME#g" "$src/aw-review.rules" >"$tmp"
+if command -v codex >/dev/null && ! codex execpolicy check --rules "$tmp" -- true >/dev/null; then
+	echo "install: rules rejected by codex execpolicy" >&2 && trash -- "$tmp" && exit 1
+fi
+chmod 0644 "$tmp" && mv -f -- "$tmp" "$rules"
+
+echo "installed in $dest:"
+(cd "$dest" && sha256sum aw-review-pytest aw-review-docker aw-review-trash aw-review-signal)
+echo "rules: $rules $(sha256sum <"$rules" | cut -d' ' -f1)"

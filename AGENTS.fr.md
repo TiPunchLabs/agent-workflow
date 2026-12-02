@@ -61,17 +61,24 @@ agents via Herdr.
    permissions : marquez-le NOT_VERIFIED avec l'erreur exacte.
 7. Les procédures de review propres à un projet (p. ex. `github-action-labs` →
    `docs/agent-workflow.md` §5 de laptop-bootstrap) priment lorsque le brief les cite.
-8. Pour les suites de tests, les conteneurs jetables et le nettoyage, utilisez les enveloppes
-   pré-autorisées de `bin/review-tools/` (chemin absolu `<repo>/bin/review-tools/`, `<repo>` étant le chemin absolu de ce dépôt donné
-   dans le brief), permises sans demande par `~/.codex/rules/aw-review.rules` (installé depuis
-   `bin/review-tools/aw-review.rules`, voir son en-tête) :
+8. Pour les suites de tests, les conteneurs jetables, le nettoyage et le signal au pilote,
+   utilisez les enveloppes pré-autorisées installées dans `~/.local/libexec/agent-workflow/`
+   (copies de confiance des sources de `bin/review-tools/`, installées par
+   `bin/review-tools/install`), permises sans demande par `~/.codex/rules/aw-review.rules`.
+   Tapez le chemin en entier, dossier personnel développé
+   (`/home/<utilisateur>/.local/libexec/agent-workflow/<enveloppe>`) : une forme `~` ou `$HOME` ne
+   correspond pas à la règle, l'enveloppe tourne alors dans le bac à sable et échoue. Lancez chaque
+   enveloppe en commande seule, jamais enchaînée (`&&`, `;`, `|`) à une autre commande : une ligne
+   enchaînée n'est pas autorisée dans son ensemble et reste dans le bac à sable. Les copies du
+   dépôt ne sont pas autorisées : ne les lancez jamais.
    - `aw-review-pytest --project <dossier> --run <nom> [--log /tmp/codex-review/<fichier>] -- <args pytest>` :
-     hors ligne, sans réseau, fichiers de travail sous `/tmp/codex-review/<nom>` ;
+     hors ligne, dans une boîte bwrap sans réseau, système de fichiers en lecture seule sauf son
+     dossier de travail `/tmp/codex-review/<nom>`, dossier personnel masqué sauf `~/Workspace` ;
    - `aw-review-docker [--log /tmp/codex-review/<fichier>] -- <options docker run> <image> [cmd]` :
-     image locale autorisée uniquement, `--rm --network none` imposés, montages en lecture seule uniquement ;
+     image locale autorisée uniquement, `--rm --network none` imposés, `-v /src:/dst:ro` uniquement,
+     monté comme copie instantanée de `/src` prise au démarrage (ni socket, ni périphérique, ni
+     FIFO ; taille plafonnée) ;
    - `aw-review-trash <chemin>...` : uniquement dans `/tmp/codex-review/` ;
-   - `~/.local/libexec/agent-workflow/aw-review-signal <mission> review-N.md <VERDICT>` (ou
-     `--blocked <mission> <texte court>`), chemin absolu : copie installée de la source de
-     `bin/review-tools/` ; envoie une ligne `REVIEW READY` / `BLOCKED` au pilote actif ; à utiliser
-     à la place de `hc send`.
+   - `aw-review-signal <mission> review-N.md <VERDICT>` (ou `--blocked <mission> <texte court>`) :
+     envoie une ligne `REVIEW READY` / `BLOCKED` au pilote actif ; à utiliser à la place de `hc send`.
    Gardez vos fichiers de travail dans `/tmp/codex-review/`. Tout le reste demande toujours au propriétaire.

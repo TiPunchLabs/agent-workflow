@@ -239,7 +239,7 @@ Tests, lint, pre-commit et gitleaks : [`docs/development.fr.md`](docs/developmen
 | `AGENTS.md` | oui | règles du relecteur et règles communes |
 | `*.fr.md` | oui | versions françaises de chaque doc ci-dessus (l'anglais fait foi) |
 | `bin/aw` | oui | contrôle des registres, point d'étape, journal des ack, contrôle des agents, attention, relais de revue, câblage Herdr App (`herdr`) |
-| `bin/review-tools/` | oui | enveloppes pré-autorisées du relecteur Codex (pytest, docker, trash, signal) et modèle de ses règles Codex |
+| `bin/review-tools/` | oui | sources des enveloppes pré-autorisées du relecteur Codex (pytest, docker, trash, signal), modèle de ses règles Codex et `install` (copies de confiance dans `~/.local/libexec/agent-workflow/`) |
 | `herdr-app/` | oui | layout Herdr App `tipunch-mission`, mods `tp-*`, `install.sh` |
 | `docs/` | oui | notes d'architecture et de développement |
 | `docs/adr/` | oui | décisions d'architecture : pourquoi la station est construite ainsi ([index](docs/adr/README.fr.md)) |
