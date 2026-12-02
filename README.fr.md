@@ -56,6 +56,13 @@ du temps qu'il passerait sans le workflow (`bin/aw attention summary`).
 | Relecteur | session Codex `review` (secours : une session Claude Code neuve `review-claude`) | `review-N.md` uniquement |
 | Arbitre | le propriétaire | décisions réservées (périmètre, fusion, publication, cycles au-delà du plafond) |
 
+Chaque exécutant et chaque relecteur prévient le pilote quand son `report.md` / `review-N.md` est
+final, ou quand il est bloqué : une ligne `REPORT READY …`, `REVIEW READY …` ou `BLOCKED …`
+envoyée au terminal du pilote (Claude Code avec `hc send` ; Codex par l'enveloppe pré-autorisée
+`aw-review-signal`, installée depuis `bin/review-tools/` dans `~/.local/libexec/agent-workflow/`
+hors des racines inscriptibles du relecteur, sans demande d'autorisation). `bin/aw-watch` reste une
+notification bureau optionnelle.
+
 Règles complètes du pilote : [`CLAUDE.fr.md`](CLAUDE.fr.md) (original : [`CLAUDE.md`](CLAUDE.md)).
 Règles du relecteur et règles communes : [`AGENTS.fr.md`](AGENTS.fr.md) (original : [`AGENTS.md`](AGENTS.md)).
 
@@ -202,6 +209,9 @@ L'état survit à un redémarrage : tout est dans `missions.local.toml` et `stat
 
 ## Notifications (optionnel)
 
+Le pilote reçoit déjà les lignes `REPORT READY` / `REVIEW READY` / `BLOCKED` des agents (voir
+Fonctionnement) ; `bin/aw-watch` ajoute une notification bureau à chaque écriture d'artefact.
+
 ```bash
 # Onglet dédié, hors de la vue principale ; une seule instance (contrôle : pgrep -c inotifywait → 1)
 P=$(herdr tab create --workspace w2D --label Notifications --cwd "$PWD" --no-focus | jq -er .result.root_pane.pane_id)
@@ -229,7 +239,7 @@ Tests, lint, pre-commit et gitleaks : [`docs/development.fr.md`](docs/developmen
 | `AGENTS.md` | oui | règles du relecteur et règles communes |
 | `*.fr.md` | oui | versions françaises de chaque doc ci-dessus (l'anglais fait foi) |
 | `bin/aw` | oui | contrôle des registres, point d'étape, journal des ack, contrôle des agents, attention, relais de revue, câblage Herdr App (`herdr`) |
-| `bin/review-tools/` | oui | enveloppes pré-autorisées du relecteur Codex (pytest, docker, trash) et modèle de ses règles Codex |
+| `bin/review-tools/` | oui | enveloppes pré-autorisées du relecteur Codex (pytest, docker, trash, signal) et modèle de ses règles Codex |
 | `herdr-app/` | oui | layout Herdr App `tipunch-mission`, mods `tp-*`, `install.sh` |
 | `docs/` | oui | notes d'architecture et de développement |
 | `docs/adr/` | oui | décisions d'architecture : pourquoi la station est construite ainsi ([index](docs/adr/README.fr.md)) |

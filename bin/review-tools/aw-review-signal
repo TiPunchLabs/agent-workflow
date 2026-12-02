@@ -1,0 +1,140 @@
+#!/usr/bin/python3 -I
+"""Send one fixed-format line from a Codex reviewer to the live pilot terminal.
+
+Usage: aw-review-signal MISSION ARTIFACT VERDICT   -> REVIEW READY MISSION ARTIFACT VERDICT
+       aw-review-signal --blocked MISSION TEXT...  -> BLOCKED MISSION TEXT
+       --test before either form prefixes the line with TEST (setup checks).
+
+Source only: Codex runs the installed copy (outside every reviewer-writable root), never this
+file. Install it from the repository root (HC becomes the absolute herdr-core binary path):
+  install -d -m 0755 ~/.local/libexec/agent-workflow
+  sed "s#^HC = .*#HC = \"$(readlink -f "$(command -v hc)")\"#" bin/review-tools/aw-review-signal \
+    > ~/.local/libexec/agent-workflow/aw-review-signal
+  chmod 0755 ~/.local/libexec/agent-workflow/aw-review-signal
+
+Self-contained: no repository code, `hc` by absolute path, fixed environment (only the caller's
+HC_TERMINAL_ID passes, when it names another live terminal: hc uses it for the `<hc from=…>`
+tag that tells the pilot the line is not the owner's input). The target is
+never an argument: it is the single live terminal labelled amw.role=pilot; any resolver error
+or unexpected output refuses.
+"""
+
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+
+HC = "@HC@"
+MISSION_RE = re.compile(
+    r"[a-z0-9][a-z0-9._-]{0,63}/[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]{0,63}"
+)
+ARTIFACT_RE = re.compile(r"review[A-Za-z0-9_-]{0,40}\.md")
+VERDICTS = ("PASS", "PASS_WITH_RESERVATIONS", "CHANGES_REQUESTED", "BLOCKED")
+TEXT_RE = re.compile(r"[A-Za-z0-9 .,:_/()'+=#-]{1,160}")
+ADDRESS_RE = re.compile(r"t[0-9a-z]{1,16}")
+ENV = {
+    "HOME": pwd.getpwuid(os.getuid()).pw_dir,
+    "PATH": "/usr/bin:/bin",
+    "LANG": "C.UTF-8",
+}
+
+
+def fail(msg: str) -> None:
+    """Print a refusal and exit."""
+    print(f"aw-review-signal: refused: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def check_mission(mission: str) -> None:
+    """Refuse a mission id that is not <project>/<YYYY-MM-DD>-<slug>."""
+    if not MISSION_RE.fullmatch(mission):
+        fail(f"mission id must look like <project>/<YYYY-MM-DD>-<slug>: {mission!r}")
+
+
+def build_line(argv: list[str]) -> str:
+    """Validate the arguments and return the line to send."""
+    if argv[:1] == ["--blocked"]:
+        if len(argv) < 3:
+            fail("usage: --blocked MISSION TEXT...")
+        mission, text = argv[1], " ".join(argv[2:])
+        check_mission(mission)
+        if not TEXT_RE.fullmatch(text):
+            fail("text: 1-160 chars of letters, digits, space and .,:_/()'+=#- only")
+        return f"BLOCKED {mission} {text}"
+    if len(argv) != 3:
+        fail("usage: MISSION ARTIFACT VERDICT, or --blocked MISSION TEXT...")
+    mission, artifact, verdict = argv
+    check_mission(mission)
+    if not ARTIFACT_RE.fullmatch(artifact):
+        fail(f"artifact must be a basename review*.md: {artifact!r}")
+    if verdict not in VERDICTS:
+        fail(f"verdict must be one of {', '.join(VERDICTS)}: {verdict!r}")
+    return f"REVIEW READY {mission} {artifact} {verdict}"
+
+
+def hc_json(*argv: str) -> dict:
+    """Run `hc <argv> --json`; refuse on any error or non-object output."""
+    try:
+        res = subprocess.run(
+            [HC, *argv, "--json"], capture_output=True, text=True, env=ENV, timeout=30, check=False
+        )
+        data = json.loads(res.stdout)
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+        fail(f"pilot resolver: hc {argv[0]}: {exc}")
+    if res.returncode != 0 or not isinstance(data, dict) or "error" in data:
+        fail(f"pilot resolver: hc {argv[0]} exit {res.returncode}: {res.stdout.strip()[:200]}")
+    return data
+
+
+def pilot_terminal() -> tuple[str, set[str]]:
+    """Return the single live amw.role=pilot terminal and all live addresses, or refuse."""
+    terms = hc_json("ls").get("terminals")
+    if not isinstance(terms, list):
+        fail("pilot resolver: hc ls: no terminal list")
+    pilots, live = [], set()
+    for t in terms:
+        if not isinstance(t, dict) or t.get("state") != "live":
+            continue
+        addr = t.get("address")
+        if not isinstance(addr, str) or not ADDRESS_RE.fullmatch(addr):
+            fail(f"pilot resolver: bad address {addr!r}")
+        live.add(addr)
+        info = hc_json("get", addr)
+        labels = info.get("labels") or {}
+        if info.get("address") != addr or not isinstance(labels, dict):
+            fail(f"pilot resolver: inconsistent hc get {addr}")
+        if labels.get("amw.role") == "pilot":
+            pilots.append(addr)
+    if len(pilots) != 1:
+        fail(f"expected exactly one live pilot, found {len(pilots)}")
+    return pilots[0], live
+
+
+def main() -> None:
+    """Validate, resolve the pilot, send the line."""
+    if not os.path.isabs(HC):
+        fail("not installed: HC not substituted (see the install step in this file)")
+    argv = sys.argv[1:]
+    test = argv[:1] == ["--test"]
+    line = ("TEST " if test else "") + build_line(argv[1:] if test else argv)
+    target, live = pilot_terminal()
+    env = dict(ENV)
+    sender = os.environ.get("HC_TERMINAL_ID", "")
+    if ADDRESS_RE.fullmatch(sender) and sender in live and sender != target:
+        env["HC_TERMINAL_ID"] = sender
+    res = subprocess.run(
+        [HC, "send", target, line], capture_output=True, text=True, env=env, timeout=60, check=False
+    )
+    if res.returncode != 0:
+        print(
+            f"aw-review-signal: hc send failed: {(res.stderr or res.stdout).strip()}",
+            file=sys.stderr,
+        )
+        sys.exit(res.returncode)
+    print(f"sent to {target}: {line}")
+
+
+if __name__ == "__main__":
+    main()
