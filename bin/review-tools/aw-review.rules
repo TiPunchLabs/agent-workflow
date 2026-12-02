@@ -26,5 +26,19 @@ prefix_rule(
     match = ["/path/to/agent-workflow/bin/review-tools/aw-review-trash /tmp/codex-review/r1"],
 )
 
+prefix_rule(
+    pattern = ["/path/to/agent-workflow/bin/review-tools/aw-review-signal"],
+    decision = "allow",
+    justification = "One fixed-format line (REVIEW READY / BLOCKED) to the live amw.role=pilot terminal only; arguments validated, no free target.",
+    match = [
+        "/path/to/agent-workflow/bin/review-tools/aw-review-signal soufriere-1976/2026-12-01-perf-mobile review-1.md CHANGES_REQUESTED",
+        "/path/to/agent-workflow/bin/review-tools/aw-review-signal --blocked agent-workflow/2026-12-02-codex-signal missing evidence",
+    ],
+    not_match = [
+        "hc send t2 \"REVIEW READY soufriere-1976/2026-12-01-perf-mobile review-1.md PASS\"",
+        "hc keys t2 enter",
+    ],
+)
+
 prefix_rule(pattern = ["docker", ["ps", "images"]], decision = "allow", justification = "Read-only Docker listing.")
 prefix_rule(pattern = ["docker", "image", ["inspect", "ls"]], decision = "allow", justification = "Read-only image metadata.")

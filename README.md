@@ -54,6 +54,12 @@ without the workflow (`bin/aw attention summary`).
 | Reviewer | Codex session `review` (fallback: a fresh Claude Code session `review-claude`) | `review-N.md` only |
 | Arbiter | the owner | reserved decisions (scope, merge, publication, cycles beyond the cap) |
 
+Every executor and reviewer signals the pilot when its `report.md` / `review-N.md` is final, or
+when it is blocked: one `REPORT READY …`, `REVIEW READY …` or `BLOCKED …` line sent to the pilot
+terminal (Claude Code with `hc send`; Codex through the pre-approved
+`bin/review-tools/aw-review-signal`, which needs no approval prompt). `bin/aw-watch` stays an
+optional desktop notification.
+
 Full pilot rules: [`CLAUDE.md`](CLAUDE.md). Reviewer and common rules: [`AGENTS.md`](AGENTS.md).
 
 ## Herdr App window (default)
@@ -195,6 +201,9 @@ State survives a restart: everything is in `missions.local.toml` and `state/`.
 
 ## Notifications (optional)
 
+The pilot already receives the workers' `REPORT READY` / `REVIEW READY` / `BLOCKED` lines (see
+How it works); `bin/aw-watch` adds a desktop notification on each artifact write.
+
 ```bash
 # Own tab, out of the main view; one instance only (check: pgrep -c inotifywait → 1)
 P=$(herdr tab create --workspace w2D --label Notifications --cwd "$PWD" --no-focus | jq -er .result.root_pane.pane_id)
@@ -222,7 +231,7 @@ Tests, lint, pre-commit and gitleaks: [`docs/development.md`](docs/development.m
 | `AGENTS.md` | yes | reviewer and common rules |
 | `*.fr.md` | yes | French twins of every doc above (English is authoritative) |
 | `bin/aw` | yes | registry checks, status point, ack ledger, agent checks, attention, review relay, Herdr App wiring (`herdr`) |
-| `bin/review-tools/` | yes | pre-approved Codex reviewer wrappers (pytest, docker, trash) and their Codex rules template |
+| `bin/review-tools/` | yes | pre-approved Codex reviewer wrappers (pytest, docker, trash, signal) and their Codex rules template |
 | `herdr-app/` | yes | Herdr App layout `tipunch-mission`, `tp-*` mods, `install.sh` |
 | `docs/` | yes | architecture and development notes |
 | `docs/adr/` | yes | architecture decision records: why the station is built this way ([index](docs/adr/README.md)) |
