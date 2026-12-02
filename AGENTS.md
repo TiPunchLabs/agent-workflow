@@ -61,6 +61,8 @@ dispatch work, or talk to other agents through Herdr.
    - `aw-review-docker [--log /tmp/codex-review/<file>] -- <docker run options> <image> [cmd]`:
      allowlisted local image only, `--rm --network none` forced, read-only bind mounts only;
    - `aw-review-trash <path>...`: only inside `/tmp/codex-review/`;
-   - `aw-review-signal <mission> review-N.md <VERDICT>` (or `--blocked <mission> <short text>`):
-     sends one `REVIEW READY` / `BLOCKED` line to the live pilot; use it instead of `hc send`.
+   - `~/.local/libexec/agent-workflow/aw-review-signal <mission> review-N.md <VERDICT>` (or
+     `--blocked <mission> <short text>`), absolute path: installed copy of the source in
+     `bin/review-tools/`; sends one `REVIEW READY` / `BLOCKED` line to the live pilot; use it
+     instead of `hc send`.
    Keep your scratch in `/tmp/codex-review/`. Anything else still asks the owner.

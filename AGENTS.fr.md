@@ -70,6 +70,8 @@ agents via Herdr.
    - `aw-review-docker [--log /tmp/codex-review/<fichier>] -- <options docker run> <image> [cmd]` :
      image locale autorisée uniquement, `--rm --network none` imposés, montages en lecture seule uniquement ;
    - `aw-review-trash <chemin>...` : uniquement dans `/tmp/codex-review/` ;
-   - `aw-review-signal <mission> review-N.md <VERDICT>` (ou `--blocked <mission> <texte court>`) :
-     envoie une ligne `REVIEW READY` / `BLOCKED` au pilote actif ; à utiliser à la place de `hc send`.
+   - `~/.local/libexec/agent-workflow/aw-review-signal <mission> review-N.md <VERDICT>` (ou
+     `--blocked <mission> <texte court>`), chemin absolu : copie installée de la source de
+     `bin/review-tools/` ; envoie une ligne `REVIEW READY` / `BLOCKED` au pilote actif ; à utiliser
+     à la place de `hc send`.
    Gardez vos fichiers de travail dans `/tmp/codex-review/`. Tout le reste demande toujours au propriétaire.

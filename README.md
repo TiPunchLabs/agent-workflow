@@ -56,8 +56,9 @@ without the workflow (`bin/aw attention summary`).
 
 Every executor and reviewer signals the pilot when its `report.md` / `review-N.md` is final, or
 when it is blocked: one `REPORT READY …`, `REVIEW READY …` or `BLOCKED …` line sent to the pilot
-terminal (Claude Code with `hc send`; Codex through the pre-approved
-`bin/review-tools/aw-review-signal`, which needs no approval prompt). `bin/aw-watch` stays an
+terminal (Claude Code with `hc send`; Codex through the pre-approved `aw-review-signal`, installed
+from `bin/review-tools/` to `~/.local/libexec/agent-workflow/` outside the reviewer's writable
+roots, which needs no approval prompt). `bin/aw-watch` stays an
 optional desktop notification.
 
 Full pilot rules: [`CLAUDE.md`](CLAUDE.md). Reviewer and common rules: [`AGENTS.md`](AGENTS.md).

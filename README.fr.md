@@ -59,7 +59,8 @@ du temps qu'il passerait sans le workflow (`bin/aw attention summary`).
 Chaque exécutant et chaque relecteur prévient le pilote quand son `report.md` / `review-N.md` est
 final, ou quand il est bloqué : une ligne `REPORT READY …`, `REVIEW READY …` ou `BLOCKED …`
 envoyée au terminal du pilote (Claude Code avec `hc send` ; Codex par l'enveloppe pré-autorisée
-`bin/review-tools/aw-review-signal`, sans demande d'autorisation). `bin/aw-watch` reste une
+`aw-review-signal`, installée depuis `bin/review-tools/` dans `~/.local/libexec/agent-workflow/`
+hors des racines inscriptibles du relecteur, sans demande d'autorisation). `bin/aw-watch` reste une
 notification bureau optionnelle.
 
 Règles complètes du pilote : [`CLAUDE.fr.md`](CLAUDE.fr.md) (original : [`CLAUDE.md`](CLAUDE.md)).
