@@ -1,31 +1,44 @@
-# Codex reviewer allowlist (agent-workflow). Codex rules match absolute paths, so install with
-# the repository's absolute path and $HOME substituted (from the repository root):
-#   sed -e "s#/path/to/agent-workflow#$PWD#g" -e "s#/path/to/home#$HOME#g" bin/review-tools/aw-review.rules > ~/.codex/rules/aw-review.rules
-# aw-review-signal is allowed only as its installed copy outside every reviewer-writable root
-# (~/.local/libexec/agent-workflow/, install step in the header of bin/review-tools/aw-review-signal).
+# Codex reviewer allowlist (agent-workflow). Codex rules match absolute paths and run an allowed
+# command outside the sandbox, so they allow only the installed copies of the wrappers, outside
+# every reviewer-writable root. Install the four wrappers and these rules with one command (from
+# any checkout of this repository): bin/review-tools/install
+# It writes ~/.local/libexec/agent-workflow/aw-review-{pytest,docker,trash,signal} (0755, tool
+# paths resolved) and this file to ~/.codex/rules/aw-review.rules with the paths substituted.
+# Repository copies (/path/to/agent-workflow/bin/review-tools/...) are sources only: no match.
 # Each wrapper validates its own arguments: no network, scratch only under /tmp/codex-review.
 
 prefix_rule(
-    pattern = ["/path/to/agent-workflow/bin/review-tools/aw-review-pytest"],
+    pattern = ["/path/to/home/.local/libexec/agent-workflow/aw-review-pytest"],
     decision = "allow",
-    justification = "Project test suite, offline (UV_OFFLINE), no network (bwrap --unshare-net), scratch under /tmp/codex-review.",
-    match = ["/path/to/agent-workflow/bin/review-tools/aw-review-pytest --project /path/to/project --run r1 -- hermes/tests -q"],
-    not_match = ["uv run pytest", "/path/to/agent-workflow/bin/review-tools/aw-review-docker"],
+    justification = "Project test suite, offline, in a bwrap box (no network, read-only filesystem, only its scratch under /tmp/codex-review writable).",
+    match = ["/path/to/home/.local/libexec/agent-workflow/aw-review-pytest --project /path/to/project --run r1 -- hermes/tests -q"],
+    not_match = [
+        "uv run pytest",
+        "/path/to/agent-workflow/bin/review-tools/aw-review-pytest --project /path/to/project --run r1",
+        "/path/to/home/.local/libexec/agent-workflow/aw-review-docker",
+    ],
 )
 
 prefix_rule(
-    pattern = ["/path/to/agent-workflow/bin/review-tools/aw-review-docker"],
+    pattern = ["/path/to/home/.local/libexec/agent-workflow/aw-review-docker"],
     decision = "allow",
     justification = "Throwaway container of an allowlisted local image, --rm --network none --pull never, read-only bind mounts only.",
-    match = ["/path/to/agent-workflow/bin/review-tools/aw-review-docker -- -v /tmp/codex-review/a:/review:ro nousresearch/hermes-agent:v0.22.5 python3 /review/p.py"],
-    not_match = ["docker run --rm nousresearch/hermes-agent:v0.22.5"],
+    match = ["/path/to/home/.local/libexec/agent-workflow/aw-review-docker -- -v /tmp/codex-review/a:/review:ro nousresearch/hermes-agent:v0.22.5 python3 /review/p.py"],
+    not_match = [
+        "docker run --rm nousresearch/hermes-agent:v0.22.5",
+        "/path/to/agent-workflow/bin/review-tools/aw-review-docker -- nousresearch/hermes-agent:v0.22.5",
+    ],
 )
 
 prefix_rule(
-    pattern = ["/path/to/agent-workflow/bin/review-tools/aw-review-trash"],
+    pattern = ["/path/to/home/.local/libexec/agent-workflow/aw-review-trash"],
     decision = "allow",
     justification = "Trash reviewer scratch, only inside /tmp/codex-review.",
-    match = ["/path/to/agent-workflow/bin/review-tools/aw-review-trash /tmp/codex-review/r1"],
+    match = ["/path/to/home/.local/libexec/agent-workflow/aw-review-trash /tmp/codex-review/r1"],
+    not_match = [
+        "trash /tmp/codex-review/r1",
+        "/path/to/agent-workflow/bin/review-tools/aw-review-trash /tmp/codex-review/r1",
+    ],
 )
 
 prefix_rule(

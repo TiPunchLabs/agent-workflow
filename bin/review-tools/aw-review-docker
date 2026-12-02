@@ -1,16 +1,25 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -I
 """Run a throwaway container for a Codex reviewer: allowlisted local image, no network, read-only mounts.
 
 Usage: aw-review-docker [--log FILE] -- DOCKER_RUN_ARGS... IMAGE [CMD...]
 The wrapper adds --rm and --network none itself and refuses anything that widens the container.
+
+Source only: Codex runs the installed copy, never this file (bin/review-tools/install).
+Self-contained, docker by absolute path, fixed environment (no DOCKER_HOST, DOCKER_CONFIG or
+DOCKER_CONTEXT from the caller). The log file is opened without following symlinks.
 """
 
+import os
+import pwd
+import stat
 import subprocess
 import sys
-from pathlib import Path
 
+DOCKER = "@DOCKER@"
 IMAGES = {"nousresearch/hermes-agent:v0.22.5"}
-SCRATCH = Path("/tmp/codex-review")
+SCRATCH = "/tmp/codex-review"
+ENV = {"HOME": pwd.getpwuid(os.getuid()).pw_dir, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+SYSTEM_DIRS = ("/run", "/var/run", "/proc", "/sys", "/dev")
 ALLOWED_WITH_VALUE = {
     "-u",
     "--user",
@@ -33,23 +42,54 @@ def fail(msg: str) -> None:
 
 
 def check_volume(spec: str) -> None:
-    """Accept only host-path bind mounts ending in :ro."""
+    """Accept only host-path bind mounts ending in :ro, never a socket or a system directory."""
     parts = spec.split(":")
     if len(parts) != 3 or parts[2] != "ro" or not parts[0].startswith("/"):
         fail(f"volume must be /host:/container:ro, got {spec!r}")
-    host = Path(parts[0]).resolve()
-    if host in (Path("/"), Path("/var/run"), Path("/run")) or "docker.sock" in str(host):
-        fail(f"volume source not allowed: {host}")
+    for host in (os.path.normpath(parts[0]), os.path.realpath(parts[0])):
+        if host == "/" or any(host == d or host.startswith(d + "/") for d in SYSTEM_DIRS):
+            fail(f"volume source not allowed: {host}")
+        if "docker.sock" in host or (os.path.exists(host) and stat.S_ISSOCK(os.stat(host).st_mode)):
+            fail(f"volume source not allowed: {host}")
+
+
+def open_log(path: str) -> int:
+    """Open a log file directly under the scratch root, without following links."""
+    norm = os.path.normpath(path)
+    name = norm[len(SCRATCH) + 1 :]
+    if not norm.startswith(SCRATCH + "/") or "/" in name or name in ("", ".", ".."):
+        fail(f"log must be a file directly in {SCRATCH}")
+    try:
+        os.mkdir(SCRATCH, 0o700)
+    except FileExistsError:
+        pass
+    try:
+        root = os.open(SCRATCH, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        st = os.fstat(root)
+        if st.st_uid != os.getuid() or st.st_mode & 0o002:
+            fail(f"{SCRATCH}: not a private directory of this user")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+        fd = os.open(name, flags, 0o600, dir_fd=root)
+    except OSError as exc:
+        fail(f"log {path}: {exc}")
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid():
+        fail(f"log {name}: not a plain file of this user")
+    os.ftruncate(fd, 0)
+    os.close(root)
+    return fd
 
 
 def main() -> None:
     """Validate docker run arguments, then run docker with --rm --network none."""
+    if not os.path.isabs(DOCKER):
+        fail("not installed: tool path not substituted (bin/review-tools/install)")
     argv = sys.argv[1:]
     log = None
     if argv[:1] == ["--log"]:
-        log = Path(argv[1]).resolve()
-        if SCRATCH.resolve() not in log.parents:
-            fail(f"log must be under {SCRATCH}")
+        if len(argv) < 2:
+            fail("--log needs a file")
+        log = argv[1]
         argv = argv[2:]
     if argv[:1] == ["--"]:
         argv = argv[1:]
@@ -71,7 +111,7 @@ def main() -> None:
     if i >= len(argv) or argv[i] not in IMAGES:
         fail(f"image must be one of {sorted(IMAGES)}")
     cmd = [
-        "docker",
+        DOCKER,
         "run",
         "--rm",
         "--network",
@@ -81,10 +121,11 @@ def main() -> None:
         *[o for o in opts if o != "--rm"],
         *argv[i:],
     ]
-    if log:
-        SCRATCH.mkdir(parents=True, exist_ok=True)
-    out = open(log, "w") if log else None
-    sys.exit(subprocess.call(cmd, stdout=out, stderr=subprocess.STDOUT if out else None))
+    out = open_log(log) if log else None
+    res = subprocess.run(
+        cmd, env=ENV, stdout=out, stderr=subprocess.STDOUT if out is not None else None, check=False
+    )
+    sys.exit(res.returncode)
 
 
 if __name__ == "__main__":
