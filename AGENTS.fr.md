@@ -62,10 +62,13 @@ agents via Herdr.
 7. Les procédures de review propres à un projet (p. ex. `github-action-labs` →
    `docs/agent-workflow.md` §5 de laptop-bootstrap) priment lorsque le brief les cite.
 8. Pour les suites de tests, les conteneurs jetables, le nettoyage et le signal au pilote,
-   utilisez les enveloppes pré-autorisées par leur chemin absolu installé
-   `~/.local/libexec/agent-workflow/` (copies de confiance des sources de `bin/review-tools/`,
-   installées par `bin/review-tools/install`), permises sans demande par
-   `~/.codex/rules/aw-review.rules`. Les copies du dépôt ne sont pas autorisées : ne les lancez jamais.
+   utilisez les enveloppes pré-autorisées installées dans `~/.local/libexec/agent-workflow/`
+   (copies de confiance des sources de `bin/review-tools/`, installées par
+   `bin/review-tools/install`), permises sans demande par `~/.codex/rules/aw-review.rules`.
+   Tapez le chemin en entier, dossier personnel développé
+   (`/home/<utilisateur>/.local/libexec/agent-workflow/<enveloppe>`) : une forme `~` ou `$HOME` ne
+   correspond pas à la règle, l'enveloppe tourne alors dans le bac à sable et échoue. Les copies du
+   dépôt ne sont pas autorisées : ne les lancez jamais.
    - `aw-review-pytest --project <dossier> --run <nom> [--log /tmp/codex-review/<fichier>] -- <args pytest>` :
      hors ligne, dans une boîte bwrap sans réseau, système de fichiers en lecture seule sauf son
      dossier de travail `/tmp/codex-review/<nom>` ;

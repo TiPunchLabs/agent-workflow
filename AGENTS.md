@@ -53,10 +53,12 @@ dispatch work, or talk to other agents through Herdr.
 7. Project-specific review procedures (e.g. `github-action-labs` → laptop-bootstrap
    `docs/agent-workflow.md` §5) take precedence when the brief cites them.
 8. For test suites, throwaway containers, scratch cleanup and signalling the pilot, use the
-   pre-approved wrappers by their absolute installed path `~/.local/libexec/agent-workflow/`
-   (trusted copies of the sources in `bin/review-tools/`, installed with
-   `bin/review-tools/install`), allowed without a prompt by `~/.codex/rules/aw-review.rules`.
-   The repository copies are not allowed: never run them.
+   pre-approved wrappers installed in `~/.local/libexec/agent-workflow/` (trusted copies of the
+   sources in `bin/review-tools/`, installed with `bin/review-tools/install`), allowed without a
+   prompt by `~/.codex/rules/aw-review.rules`. Type the path in full, home expanded
+   (`/home/<user>/.local/libexec/agent-workflow/<wrapper>`): a `~` or `$HOME` form does not match
+   the rule, so the wrapper runs inside the sandbox and fails. The repository copies are not
+   allowed: never run them.
    - `aw-review-pytest --project <dir> --run <name> [--log /tmp/codex-review/<file>] -- <pytest args>`:
      offline, in a bwrap box without network, read-only filesystem except its scratch
      `/tmp/codex-review/<name>`;
