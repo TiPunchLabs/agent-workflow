@@ -71,9 +71,11 @@ agents via Herdr.
    dépôt ne sont pas autorisées : ne les lancez jamais.
    - `aw-review-pytest --project <dossier> --run <nom> [--log /tmp/codex-review/<fichier>] -- <args pytest>` :
      hors ligne, dans une boîte bwrap sans réseau, système de fichiers en lecture seule sauf son
-     dossier de travail `/tmp/codex-review/<nom>` ;
+     dossier de travail `/tmp/codex-review/<nom>`, dossier personnel masqué sauf `~/Workspace` ;
    - `aw-review-docker [--log /tmp/codex-review/<fichier>] -- <options docker run> <image> [cmd]` :
-     image locale autorisée uniquement, `--rm --network none` imposés, montages en lecture seule uniquement ;
+     image locale autorisée uniquement, `--rm --network none` imposés, `-v /src:/dst:ro` uniquement,
+     monté comme copie instantanée de `/src` prise au démarrage (ni socket, ni périphérique, ni
+     FIFO ; taille plafonnée) ;
    - `aw-review-trash <chemin>...` : uniquement dans `/tmp/codex-review/` ;
    - `aw-review-signal <mission> review-N.md <VERDICT>` (ou `--blocked <mission> <texte court>`) :
      envoie une ligne `REVIEW READY` / `BLOCKED` au pilote actif ; à utiliser à la place de `hc send`.

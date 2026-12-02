@@ -6,7 +6,8 @@ Usage: aw-review-pytest --project DIR --run NAME [--log FILE] [-- PYTEST_ARGS...
 Source only: Codex runs the installed copy, never this file (bin/review-tools/install).
 Self-contained, fixed environment, uv and bwrap by absolute path. The tests run in a bwrap box:
 no network, every namespace unshared, the whole filesystem read-only (project included), a
-private empty /tmp and /run (no host sockets), and one writable directory: the run's scratch
+private empty /tmp, /run and HOME (no host sockets, no secrets) where only ~/Workspace and uv's
+directories reappear read-only, and one writable directory: the run's scratch
 /tmp/codex-review/NAME, bound by file descriptor. Scratch paths are opened without following
 symlinks; anything unexpected refuses.
 """
@@ -24,6 +25,11 @@ BWRAP = "@BWRAP@"
 SCRATCH = "/tmp/codex-review"
 HOME = pwd.getpwuid(os.getuid()).pw_dir
 WORKSPACE = os.path.join(HOME, "Workspace")
+HOME_RO = (  # the only parts of HOME visible (read-only) in the box: projects, uv and its Pythons
+    os.path.realpath(WORKSPACE),
+    os.path.join(HOME, ".local/share/uv"),
+    os.path.join(HOME, ".local/share/mise"),
+)
 NAME_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
@@ -114,6 +120,8 @@ def main() -> None:
         "--die-with-parent",
         "--new-session",
         "--ro-bind", "/", "/",
+        "--tmpfs", HOME,
+        *[x for d in HOME_RO for x in ("--ro-bind-try", d, d)],
         "--dev", "/dev",
         "--proc", "/proc",
         "--tmpfs", "/tmp",

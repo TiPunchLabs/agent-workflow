@@ -24,7 +24,12 @@ that mission had already moved `aw-review-signal` to an installed copy.
   environment, tools by absolute path resolved at install time, no repository code. Scratch paths
   under `/tmp/codex-review/` (reviewer-writable) are opened without following symlinks.
 - `aw-review-pytest` runs the tests in a bwrap box: every namespace unshared (no network),
-  filesystem read-only, private `/tmp` and `/run`, only the run's scratch directory writable.
+  filesystem read-only, private `/tmp`, `/run` and home (only `~/Workspace` and uv's directories
+  reappear, read-only), only the run's scratch directory writable.
+- `aw-review-docker` never forwards a volume source: dockerd resolves it after the wrapper's
+  check, and the reviewer can swap it in between. Each source is copied (no symlink followed,
+  sockets, devices and FIFOs refused, size cap) into a fresh snapshot under
+  `~/.cache/agent-workflow/docker-snapshots/`, mounted read-only and deleted after the run.
 - The rules template `bin/review-tools/aw-review.rules` allows the installed paths only; the
   repository paths are `not_match` examples. One command installs the four copies and the
   rules: `bin/review-tools/install`.
@@ -34,8 +39,10 @@ that mission had already moved `aw-review-signal` to an installed copy.
 
 - Editing a wrapper source changes nothing until it is reinstalled from a trusted checkout.
 - Upgrading `uv`, `hc`, `bwrap`, `docker` or `trash` needs a reinstall (absolute paths).
-- Test code still runs as the owner's user and can read the whole home, but cannot write outside
-  its scratch directory or reach host sockets.
+- Test code still runs as the owner's user. It sees the system read-only and, of the home, only
+  `~/Workspace` and uv's directories; it writes only its scratch directory. A Unix socket inside
+  `~/Workspace` would stay reachable.
+- A container sees a copy of its volumes taken at start, not live files.
 
 ## Sources
 

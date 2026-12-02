@@ -61,9 +61,10 @@ dispatch work, or talk to other agents through Herdr.
    allowed: never run them.
    - `aw-review-pytest --project <dir> --run <name> [--log /tmp/codex-review/<file>] -- <pytest args>`:
      offline, in a bwrap box without network, read-only filesystem except its scratch
-     `/tmp/codex-review/<name>`;
+     `/tmp/codex-review/<name>`, home hidden except `~/Workspace`;
    - `aw-review-docker [--log /tmp/codex-review/<file>] -- <docker run options> <image> [cmd]`:
-     allowlisted local image only, `--rm --network none` forced, read-only bind mounts only;
+     allowlisted local image only, `--rm --network none` forced, `-v /src:/dst:ro` only, mounted
+     as a snapshot copy of `/src` taken at start (no socket, device or FIFO; size cap);
    - `aw-review-trash <path>...`: only inside `/tmp/codex-review/`;
    - `aw-review-signal <mission> review-N.md <VERDICT>` (or `--blocked <mission> <short text>`):
      sends one `REVIEW READY` / `BLOCKED` line to the live pilot; use it instead of `hc send`.
