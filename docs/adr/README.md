@@ -21,7 +21,8 @@ The operating rules themselves are in [`../../CLAUDE.md`](../../CLAUDE.md) and [
 | [0011](0011-one-tab-per-agent-with-labels.md) | One tab per mission agent, labelled with role, project and subject | Accepted | 2026-11-20 |
 | [0012](0012-bilingual-documentation.md) | Every versioned document exists in English and French | Accepted | 2026-11-20 |
 | [0013](0013-herdr-app-default-window-label-roles.md) | Herdr App is the default pilot window; roles come from terminal labels | Accepted | 2026-11-28 |
-| [0014](0014-pre-approved-reviewer-wrappers.md) | Pre-approved wrappers for the Codex reviewer | Accepted | 2026-11-28 |
+| [0014](0014-pre-approved-reviewer-wrappers.md) | Pre-approved wrappers for the Codex reviewer | Superseded by 0015 | 2026-11-28 |
+| [0015](0015-installed-trusted-reviewer-wrappers.md) | Reviewer wrappers run as installed trusted copies | Accepted | 2026-12-02 |
 
 Dates of 0004–0009 are those of the first commit that records the decision (`35357f4`); see each
 record.

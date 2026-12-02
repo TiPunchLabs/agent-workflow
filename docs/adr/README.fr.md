@@ -22,7 +22,8 @@ dans [`../../CLAUDE.fr.md`](../../CLAUDE.fr.md) et [`../../AGENTS.fr.md`](../../
 | [0011](0011-one-tab-per-agent-with-labels.fr.md) | Un onglet par agent de mission, étiqueté avec rôle, projet et sujet | Acceptée | 2026-11-20 |
 | [0012](0012-bilingual-documentation.fr.md) | Chaque document versionné existe en anglais et en français | Acceptée | 2026-11-20 |
 | [0013](0013-herdr-app-default-window-label-roles.fr.md) | Herdr App est la fenêtre de pilotage par défaut ; les rôles viennent des étiquettes de terminal | Acceptée | 2026-11-28 |
-| [0014](0014-pre-approved-reviewer-wrappers.fr.md) | Enveloppes pré-autorisées pour le relecteur Codex | Acceptée | 2026-11-28 |
+| [0014](0014-pre-approved-reviewer-wrappers.fr.md) | Enveloppes pré-autorisées pour le relecteur Codex | Remplacée par 0015 | 2026-11-28 |
+| [0015](0015-installed-trusted-reviewer-wrappers.fr.md) | Les enveloppes du relecteur s'exécutent en copies installées de confiance | Acceptée | 2026-12-02 |
 
 Les dates de 0004 à 0009 sont celles du premier commit qui enregistre la décision (`35357f4`) ;
 voir chaque décision.

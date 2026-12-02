@@ -52,17 +52,17 @@ dispatch work, or talk to other agents through Herdr.
    NOT_VERIFIED with the exact error.
 7. Project-specific review procedures (e.g. `github-action-labs` → laptop-bootstrap
    `docs/agent-workflow.md` §5) take precedence when the brief cites them.
-8. For test suites, throwaway containers and scratch cleanup, use the pre-approved wrappers
-   in `bin/review-tools/` (absolute path `<repo>/bin/review-tools/`, `<repo>` being this repository's absolute path as
-   given in the brief), allowed without a prompt by `~/.codex/rules/aw-review.rules` (installed
-   from `bin/review-tools/aw-review.rules`, see its header):
+8. For test suites, throwaway containers, scratch cleanup and signalling the pilot, use the
+   pre-approved wrappers by their absolute installed path `~/.local/libexec/agent-workflow/`
+   (trusted copies of the sources in `bin/review-tools/`, installed with
+   `bin/review-tools/install`), allowed without a prompt by `~/.codex/rules/aw-review.rules`.
+   The repository copies are not allowed: never run them.
    - `aw-review-pytest --project <dir> --run <name> [--log /tmp/codex-review/<file>] -- <pytest args>`:
-     offline, no network, scratch under `/tmp/codex-review/<name>`;
+     offline, in a bwrap box without network, read-only filesystem except its scratch
+     `/tmp/codex-review/<name>`;
    - `aw-review-docker [--log /tmp/codex-review/<file>] -- <docker run options> <image> [cmd]`:
      allowlisted local image only, `--rm --network none` forced, read-only bind mounts only;
    - `aw-review-trash <path>...`: only inside `/tmp/codex-review/`;
-   - `~/.local/libexec/agent-workflow/aw-review-signal <mission> review-N.md <VERDICT>` (or
-     `--blocked <mission> <short text>`), absolute path: installed copy of the source in
-     `bin/review-tools/`; sends one `REVIEW READY` / `BLOCKED` line to the live pilot; use it
-     instead of `hc send`.
+   - `aw-review-signal <mission> review-N.md <VERDICT>` (or `--blocked <mission> <short text>`):
+     sends one `REVIEW READY` / `BLOCKED` line to the live pilot; use it instead of `hc send`.
    Keep your scratch in `/tmp/codex-review/`. Anything else still asks the owner.
