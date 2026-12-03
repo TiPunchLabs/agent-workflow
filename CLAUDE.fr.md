@@ -360,8 +360,9 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
 | Vidéo | storyboard ou montage prévisualisable, sous-titres, contrôles audio, droits des assets | choix créatif décisif ; diffusion |
 | Cours / contenu social | objectifs, séquence, sources vérifiées, aperçu au format cible | arbitrage éditorial/pédagogique décisif ; publication |
 
-Vérifié le 2026-11-28 (à revérifier avant de s'y fier). Disponibles : Claude Code 2.1.332,
-Codex CLI 0.172.0, Herdr 0.9.1 (TUI), Herdr App 0.1.18 (`herdr-app`, `hc`), Docker 29.10.1 +
+Vérifié le 2026-11-28, composants Herdr revérifiés le 2026-12-03 (à revérifier avant de s'y
+fier). Disponibles : Claude Code 2.1.332, Codex CLI 0.172.0, Herdr 0.9.5 (TUI), Herdr App 0.1.20
+(`herdr-app`) avec herdr-core 0.1.23 (`hc`), Docker 29.10.1 +
 Compose, act 0.2.97 (copie dans un scratchpad), gh 2.46.0 (hôte), Playwright via
 `uv run --with playwright` + Chrome, Python 3.14, uv 0.13.5, pnpm 12.21.0, pre-commit,
 gitleaks (hook pre-commit).
