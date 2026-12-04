@@ -843,3 +843,338 @@ def test_check_rejects_bad_opened_at(two_projects: Path, opened: object) -> None
 def test_check_accepts_decisions_without_opened_at(two_projects: Path) -> None:
     res = run_aw(two_projects, "check")
     assert res.returncode == 0, res.stdout
+
+
+ATTENTION_LEDGER = """
+schema = 1
+[[baselines]]
+mission = "reference:elsewhere"
+minutes = 45
+estimated = true
+basis = "private basis text"
+
+[[entries]]
+at = "2026-11-29T10:00-04:00"
+mission = "app/m1"
+kind = "decision"
+minutes = 2.0
+observed = false
+note = "secret owner quote"
+
+[[entries]]
+at = "2026-12-02T10:00Z"
+mission = "app/m1"
+kind = "review"
+minutes = 3.5
+observed = true
+note = ""
+
+[[entries]]
+at = "2026-12-01"
+mission = "install"
+kind = "install"
+minutes = 1.0
+observed = false
+note = ""
+"""
+
+REVIEWS_LEDGER = """
+schema = 1
+[[attempts]]
+mission = "app/m1"
+cycle = 1
+sha = "abc1234"
+reviewer = "review"
+reviewer_kind = "codex"
+role = "default"
+status = "completed"
+reason = ""
+artifact = "review-1.md"
+at = "2026-12-03T09:00Z"
+"""
+
+
+def with_ledgers(root: Path) -> None:
+    """Add attention and review ledgers to a registry fixture."""
+    (root / "state").mkdir(exist_ok=True)
+    (root / "state" / "attention.local.toml").write_text(ATTENTION_LEDGER)
+    (root / "state" / "reviews.local.toml").write_text(REVIEWS_LEDGER)
+
+
+def test_stats_block_counts_sources_and_gaps(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    aw = load_aw(registry, monkeypatch)
+    data = aw.herdr_payload(aw.missions(), aw.projects_by_id())
+    st = data["stats"]
+    assert st["missions"] == {
+        "total": 2,
+        "by_status": {"done": 1, "in_progress": 1},
+        "active": 1,
+        "done": 1,
+        "abandoned": None,
+    }
+    assert st["missions"]["done"] == data["counts"]["done"]
+    assert st["missions"]["active"] == len(data["missions"])
+    att = st["attention"]
+    assert att["entries"] == 3
+    assert att["observed"] == {"entries": 1, "minutes": 3.5}
+    assert att["estimated"] == {"entries": 2, "minutes": 3.0}
+    assert att["unattributed"] == {"entries": 1, "minutes": 1.0, "missions": ["install"]}
+    assert st["skipped"]["attention_at"] == 1, "a date without time is not an instant"
+    assert att["by_week"] == [
+        {
+            "week": "2026-W48",
+            "entries": 1,
+            "minutes": 2.0,
+            "estimated_minutes": 2.0,
+            "observed_minutes": 0.0,
+        },
+        {
+            "week": "2026-W49",
+            "entries": 1,
+            "minutes": 3.5,
+            "estimated_minutes": 0.0,
+            "observed_minutes": 3.5,
+        },
+    ]
+    assert att["by_kind"] == {
+        "decision": {
+            "entries": 1,
+            "minutes": 2.0,
+            "estimated_minutes": 2.0,
+            "observed_minutes": 0.0,
+        },
+        "review": {"entries": 1, "minutes": 3.5, "estimated_minutes": 0.0, "observed_minutes": 3.5},
+        "install": {
+            "entries": 1,
+            "minutes": 1.0,
+            "estimated_minutes": 1.0,
+            "observed_minutes": 0.0,
+        },
+    }
+    assert att["ratio"] == []
+    assert "aucune rattachée" in st["unavailable"]["attention_ratio"]
+    assert st["projects"] == [
+        {
+            "id": "app",
+            "total": 2,
+            "active": 1,
+            "done": 1,
+            "attention_entries": 2,
+            "attention_minutes": 5.5,
+            "attention_estimated_minutes": 2.0,
+            "attention_observed_minutes": 3.5,
+        }
+    ]
+    assert st["active"] == [
+        {
+            "id": "app/m1",
+            "project": "app",
+            "status": "in_progress",
+            "opened_on": None,
+            "last_activity": "2026-12-03T09:00Z",
+        }
+    ]
+    assert st["reviews"] == {
+        "attempts": 1,
+        "by_kind": {"codex": 1, "claude": 0},
+        "by_status": {"completed": 1},
+    }
+    assert st["decisions"] == {"open": 1, "open_with_opened_at": 0, "closed_wait": None}
+    for key in ("abandoned", "done_duration", "decision_wait", "ai_usage"):
+        assert st["unavailable"][key]
+    text = json.dumps(st, ensure_ascii=False)
+    for private in (
+        "secret owner quote",
+        "private basis text",
+        '"note":',
+        '"basis":',
+        '"closed":',
+        '"next_action":',
+    ):
+        assert private not in text
+
+
+def test_stats_ratio_reason_without_any_baseline(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    ledger = ATTENTION_LEDGER.split("[[entries]]", 1)
+    text = "schema = 1\n[[entries]]" + ledger[1]
+    (registry / "state" / "attention.local.toml").write_text(text)
+    aw = load_aw(registry, monkeypatch)
+    st = aw.stats_block(aw.missions(), aw.projects_by_id())
+    assert st["unavailable"]["attention_ratio"] == "aucune baseline enregistrée"
+
+
+def test_stats_opened_on_from_id_prefix_and_ratio(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    text = (registry / "missions.local.toml").read_text().replace('"app/m1"', '"app/2026-12-01-m1"')
+    (registry / "missions.local.toml").write_text(text)
+    ledger = ATTENTION_LEDGER.replace('"app/m1"', '"app/2026-12-01-m1"').replace(
+        'mission = "reference:elsewhere"', 'mission = "app/2026-12-01-m1"'
+    )
+    (registry / "state" / "attention.local.toml").write_text(ledger)
+    aw = load_aw(registry, monkeypatch)
+    st = aw.stats_block(aw.missions(), aw.projects_by_id())
+    assert st["active"][0]["opened_on"] == "2026-12-01"
+    assert st["opened_by_week"] == [{"week": "2026-W49", "missions": 1}]
+    assert st["attention"]["ratio"] == [
+        {"mission": "app/2026-12-01-m1", "minutes": 5.5, "baseline": 45, "ratio": 0.122}
+    ]
+    assert "attention_ratio" not in st["unavailable"]
+
+
+def test_stats_is_deterministic_and_publish_stays_idempotent(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    aw = load_aw(registry, monkeypatch)
+    assert aw.publish() == "WRITTEN"
+    assert aw.publish() == "UNCHANGED"
+
+
+def test_broken_ledger_gives_null_stats_not_a_failed_publish(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    (registry / "state" / "reviews.local.toml").write_text("schema = 1\nattempts = 3\n")
+    aw = load_aw(registry, monkeypatch)
+    assert aw.publish() == "WRITTEN"
+    data = json.loads((registry / ".amw-herdr.json").read_text())
+    assert data["stats"] is None
+    assert data["stats_error"] == aw.STATS_ERRORS["reviews"]
+    assert data["missions"]["app/m1"][
+        "decisions"
+    ], "the rest of the panels' data is still published"
+    assert run_aw(registry, "check").returncode == 0
+
+
+def test_attention_add_and_review_log_republish(registry: Path) -> None:
+    assert run_aw(registry, "herdr", "publish").returncode == 0
+    out = registry / ".amw-herdr.json"
+    r = run_aw(registry, "attention", "add", "app/m1", "decision", "2", "--note", "x")
+    assert r.returncode == 0 and "PUBLISHED" in r.stdout
+    assert json.loads(out.read_text())["stats"]["attention"]["entries"] == 1
+    r = run_aw(
+        registry, "review-log", "app/m1", "1", "abc1234", "review", "completed", "--kind", "codex"
+    )
+    assert r.returncode == 0 and "PUBLISHED" in r.stdout
+    assert json.loads(out.read_text())["stats"]["reviews"]["attempts"] == 1
+
+
+def strict_json(path: Path) -> dict[str, Any]:
+    """Parse like the mods' JSON.parse: NaN/Infinity are not JSON."""
+
+    def refuse(token: str) -> None:
+        raise ValueError(f"non-JSON constant {token}")
+
+    return json.loads(path.read_text(), parse_constant=refuse)
+
+
+SENTINEL = "REVIEW_PRIVATE_SENTINEL"
+
+
+@pytest.mark.parametrize(
+    "value", ["nan", "inf", "-inf", "1" + "0" * 400, f'"{SENTINEL}"', "true", "[1]"]
+)
+def test_invalid_attention_minutes_give_null_stats_and_valid_json(
+    registry: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    with_ledgers(registry)
+    path = registry / "state" / "attention.local.toml"
+    path.write_text(path.read_text().replace("minutes = 3.5", f"minutes = {value}"))
+    aw = load_aw(registry, monkeypatch)
+    assert aw.publish() == "WRITTEN"
+    out = registry / ".amw-herdr.json"
+    data = strict_json(out)
+    assert data["stats"] is None
+    assert data["stats_error"] == aw.STATS_ERRORS["attention.minutes"]
+    assert SENTINEL not in out.read_text()
+    assert data["missions"]["app/m1"]["decisions"], "the panels' data is still published"
+
+
+def test_invalid_baseline_and_overflowing_totals_are_contained(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    path = registry / "state" / "attention.local.toml"
+    base = path.read_text()
+    path.write_text(
+        base.replace(
+            'mission = "reference:elsewhere"\nminutes = 45', 'mission = "app/m1"\nminutes = nan'
+        )
+    )
+    aw = load_aw(registry, monkeypatch)
+    aw.publish()
+    data = strict_json(registry / ".amw-herdr.json")
+    assert data["stats_error"] == aw.STATS_ERRORS["baselines.minutes"]
+    path.write_text(
+        base.replace("minutes = 2.0", "minutes = 1e308").replace("minutes = 3.5", "minutes = 1e308")
+    )
+    aw.publish()
+    data = strict_json(registry / ".amw-herdr.json")
+    assert data["stats"] is None
+    assert data["stats_error"] == aw.STATS_ERRORS["aggregate"]
+
+
+def test_stats_error_never_carries_a_path_or_raw_text(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    path = registry / "state" / "attention.local.toml"
+    path.write_text(f"schema = 1\n[[entries]\nminutes = {SENTINEL}\n")
+    aw = load_aw(registry, monkeypatch)
+    aw.publish()
+    text = (registry / ".amw-herdr.json").read_text()
+    data = strict_json(registry / ".amw-herdr.json")
+    assert data["stats_error"] == aw.STATS_ERRORS["attention"]
+    path.chmod(0)
+    try:
+        aw.publish()
+        text = (registry / ".amw-herdr.json").read_text()
+        error = strict_json(registry / ".amw-herdr.json")["stats_error"]
+    finally:
+        path.chmod(0o644)
+    assert error == aw.STATS_ERRORS["attention"]
+    for leak in (SENTINEL, str(registry), "Error:", "Errno"):
+        assert leak not in error
+    assert SENTINEL not in text
+    assert set(aw.STATS_ERRORS.values()) >= {error}
+
+
+def test_record_commands_succeed_when_publication_fails(
+    registry: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with_ledgers(registry)
+    path = registry / "state" / "attention.local.toml"
+    path.write_text(path.read_text().replace("minutes = 3.5", "minutes = " + "1" + "0" * 400))
+    r = run_aw(registry, "attention", "add", "app/m1", "decision", "2", "--note", "x")
+    assert r.returncode == 0 and "RECORDED" in r.stdout
+    assert path.read_text().count("[[entries]]") == 4, "the entry is appended"
+    assert strict_json(registry / ".amw-herdr.json")["stats"] is None
+    r = run_aw(
+        registry, "review-log", "app/m1", "1", "abc1234", "review", "completed", "--kind", "codex"
+    )
+    assert r.returncode == 0
+    aw = load_aw(registry, monkeypatch)
+
+    def boom() -> str:
+        raise OverflowError("simulated")
+
+    monkeypatch.setattr(aw, "publish", boom)
+    aw.auto_publish()
+    assert "WARN herdr publish: OverflowError" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "1e999", "abc"])
+def test_attention_add_refuses_non_finite_minutes(registry: Path, value: str) -> None:
+    path = registry / "state" / "attention.local.toml"
+    before = path.read_text() if path.is_file() else None
+    r = run_aw(registry, "attention", "add", "app/m1", "decision", value)
+    assert r.returncode == 2 and "finite" in r.stderr
+    assert (path.read_text() if path.is_file() else None) == before, "nothing appended"

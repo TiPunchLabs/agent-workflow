@@ -188,7 +188,7 @@ test("AC-22/AC-23/SC-27: tp-* run only navigation commands; one notifier; the ce
     const code = readFileSync(new URL(m + "/main.js", dir), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     for (const call of code.matchAll(/\brun\(\s*([^,)]+)/g)) {
       const arg = call[1].trim();
-      if (arg === "OPEN_CENTER.name") continue;
+      if (arg === "OPEN_CENTER.name" || arg === "OPEN_STATS.name") continue;
       assert.match(arg, /^"[^"]+"$/, `${m}: run() with a computed command ${arg}`);
       assert.ok(ALLOWED.has(arg.slice(1, -1)), `${m}: run(${arg}) not in the navigation whitelist`);
     }

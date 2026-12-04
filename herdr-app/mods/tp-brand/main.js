@@ -1,9 +1,10 @@
 import {View,div,image,svg} from "gpui-kit";
 import {h_flex} from "gpui-base";
-import {layout,run,theme,props,layoutOptions,agents,spaces,terminals,readTextFile,shared,notify} from "herdr";
+import {layout,run,theme,props,layoutOptions,agents,spaces,terminals,readTextFile,shared,notify,nextCommand} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, metricsView, metricsParts,
-  followData, isNative, selectedMission, SELECTED_KEY, OPEN_CENTER, notifyPlan, parseKeys, keysSlot} from "./amw.js";
+  followData, copyLife, isNative, selectedMission, SELECTED_KEY, OPEN_CENTER, OPEN_STATS, notifyPlan, parseKeys, keysSlot,
+  paletteAction, runCommands, MESSAGE_LEVEL} from "./amw.js";
 
 const NOTIFIED_KEY = "tp-brand.notified";
 
@@ -51,8 +52,29 @@ export default class Brand extends View {
   init(_props, cx) {
     this.state = null;
     this.guard = loadGuard();
-    if (!isNative(props())) return;
-    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-brand");
+    if (host.checking?.()) return;
+    const native = isNative(props());
+    this.life = native ? followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-brand")
+      : copyLife("tp-brand");
+    this.listen(cx, native);
+  }
+
+  /**
+   * S4: the one palette listener of the TiPunch mods (s4a-design §5). `tp-brand.<command>` from the
+   * palette (mods/tp-brand/mod.json) maps to navigation descriptors by paletteAction(); outside
+   * tipunch-native it only says where the command works. Reads state, never writes it.
+   */
+  listen(cx, native) {
+    cx.spawn(async () => {
+      for (;;) {
+        const command = await this.life.wait(nextCommand(), null);
+        if (this.life.dead) return;
+        const {r} = current();
+        const action = paletteAction(command, {native, r, selected: shared(SELECTED_KEY), data: this.state?.data || null});
+        runCommands(run, action.commands);
+        if (action.toast) notify({...action.toast, level: MESSAGE_LEVEL, timeout: 8000});
+      }
+    });
   }
 
   /** Releases every pending wait of this copy (AC-29). */
@@ -135,11 +157,18 @@ export default class Brand extends View {
       .on_click(() => run(OPEN_CENTER.name, OPEN_CENTER.args))
       .child(attention));
     if (layoutOptions().metrics !== false) {
+      // S4 (D5): the counters open the statistics overlay, as the attention count opens the center.
       const parts = metricsParts(metricsView(data, view, members));
+      const stats = h_flex().id("metrics").flex_none().gap(9).items_center().px(6).py(3).rounded(4).cursor_pointer()
+        .hover(s => s.bg(t.hover)).role("button").accessibility_label("Ouvrir les statistiques AMW")
+        .tooltip("Statistiques AMW")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => run(OPEN_STATS.name, OPEN_STATS.args));
       parts.forEach(([value, strong], i) => {
-        if (i) bar.child(text("·", 12, t.dim));
-        bar.child(text(value, 12, strong ? t.blocked : t.muted));
+        if (i) stats.child(text("·", 12, t.dim));
+        stats.child(text(value, 12, strong ? t.blocked : t.muted));
       });
+      bar.child(stats);
     }
     return bar.child(div().w(4)).child(toggle("validation", t));
   }
