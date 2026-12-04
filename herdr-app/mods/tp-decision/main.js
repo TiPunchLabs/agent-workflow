@@ -43,7 +43,15 @@ export default class AttentionPanel extends View {
   init(_props, cx) {
     this.state = null;
     this.guard = loadGuard();
-    followData(host, cx, () => current().root, cx => this.refresh(cx));
+    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+  }
+
+  /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
+  sync(cx) {
+    const {root, mission} = current();
+    if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;
+    this.dirty = false;
+    this.refresh(cx);
   }
 
   refresh(cx) {
@@ -65,7 +73,8 @@ export default class AttentionPanel extends View {
    * the rows below are one scroll away, never dropped. Waiting = bin/aw attention_items()
    * for published items + amw.js liveWaiting() for live agents (R2), nothing decided here.
    */
-  render() {
+  render(cx) {
+    this.sync(cx);
     const t = theme();
     const {space, r, root, mission: loadId, native, pilotMission} = current();
     const state = this.state?.key === JSON.stringify([root, loadId]) ? this.state : null;

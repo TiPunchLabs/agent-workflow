@@ -24,7 +24,15 @@ export default class Missions extends View {
   init(_props, cx) {
     this.state = null;
     this.guard = loadGuard();
-    followData(host, cx, () => current().root, cx => this.refresh(cx));
+    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+  }
+
+  /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
+  sync(cx) {
+    const {root, mission} = current();
+    if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;
+    this.dirty = false;
+    this.refresh(cx);
   }
 
   refresh(cx) {
@@ -39,16 +47,18 @@ export default class Missions extends View {
       fn => cx.spawn(fn));
   }
 
-  render() {
+  render(cx) {
+    this.sync(cx);
     const t = theme();
     const ui = v_flex().size_full().bg(t.chrome).px(12).py(10).gap(6).overflow_y_scrollbar();
+    // gpui elements are added once: the heading row is built completely, then added (round 2:
+    // adding the back link after ui.child(head) broke the view on the first click).
     const head = h_flex().gap(8).items_center().child(line("04 — MISSIONS", 12, t.foreground).font_semibold().flex_none());
-    ui.child(head);
     const {space, r, root} = current();
-    if (!space) return ui.child(line("Sélectionner un espace.", 13, t.muted));
+    if (!space) return ui.child(head).child(line("Sélectionner un espace.", 13, t.muted));
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
-    if (!state) return ui.child(line(root ? "Lecture…" : "Aucun pilote : pas de données.", 13, t.muted));
-    if (state.error) return ui.child(line(state.error, 12, t.blocked));
+    if (!state) return ui.child(head).child(line(root ? "Lecture…" : "Aucun pilote : pas de données.", 13, t.muted));
+    if (state.error) return ui.child(head).child(line(state.error, 12, t.blocked));
     const pilotMission = r?.mission || "";
     const sel = selectedMission(shared(SELECTED_KEY), pilotMission, state.data);
     const list = missionList(state.data, sel.id, attentionView(state.data, sel.id, r ? r.members : []).items);
@@ -57,6 +67,7 @@ export default class Missions extends View {
       head.child(div().flex_1()).child(div().id("back-to-pilot").flex_none().text_size(12).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
         .role("button").on_click(() => setShared(SELECTED_KEY, null)).accessibility_label("Revenir à la mission du pilote").child("↩ mission du pilote"));
     }
+    ui.child(head);
     if (!list.groups.length) ui.child(line("Aucune mission ouverte.", 13, t.muted));
     for (const g of list.groups) {
       ui.child(line(g.project || "(sans projet)", 12, t.dim).mt(4));

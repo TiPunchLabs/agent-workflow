@@ -1,9 +1,9 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, panes, focused, readTextFile, run, theme, shared} from "herdr";
+import {agents, spaces, terminals, panes, focused, readTextFile, run, theme, shared, home} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, activeMission, followData, selectedMission,
-  nativeContext, nativeContextLine, SELECTED_KEY, MISSION_STATUS_TEXT} from "./amw.js";
+  nativeContext, nativeContextLine, nativeContextRows, SELECTED_KEY, MISSION_STATUS_TEXT} from "./amw.js";
 
 function current() {
   const space = spaces().find(s => s.active);
@@ -33,7 +33,15 @@ export default class Context extends View {
   init(_props, cx) {
     this.state = null;
     this.guard = loadGuard();
-    followData(host, cx, () => current().root, cx => this.refresh(cx));
+    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+  }
+
+  /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
+  sync(cx) {
+    const {root, mission} = current();
+    if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;
+    this.dirty = false;
+    this.refresh(cx);
   }
 
   refresh(cx) {
@@ -48,7 +56,8 @@ export default class Context extends View {
       fn => cx.spawn(fn));
   }
 
-  render() {
+  render(cx) {
+    this.sync(cx);
     const t = theme();
     const ui = v_flex().size_full().bg(t.chrome).px(14).py(8).gap(3);
     const {space, r, root} = current();
@@ -62,14 +71,17 @@ export default class Context extends View {
     ui.child(line(m ? (typeof m.title === "string" ? m.title : sel.id) : state?.error || (sel.id ? sel.id : "Aucune mission sélectionnée"), 13, m ? t.foreground : t.muted).min_w_0().truncate());
     if (!space) return ui;
     const c = nativeContext(nativeFolder(space), sel.id, data, r ? r.members : []);
-    const warn = c.state === "mismatch" || c.state === "unknown" || c.state === "remote";
-    ui.child(line(nativeContextLine(c), 12, warn ? t.blocked : t.muted).min_w_0());
+    const rows = nativeContextRows(c, home());
+    ui.child(line(rows.headline, 12, rows.warn ? t.blocked : t.muted).min_w_0().truncate()
+      .accessibility_label(nativeContextLine(c)).tooltip(nativeContextLine(c)));
+    ui.child(line(rows.shown, 11, t.dim).min_w_0().truncate().tooltip(c.folder || ""));
+    if (rows.expected) ui.child(line(rows.expected, 11, t.dim).min_w_0().truncate().tooltip(c.expected));
     if (c.state === "mismatch" && c.executors.length) {
       const row = h_flex().gap(6);
       for (const e of c.executors) {
         row.child(div().id("see-" + e.address).px(8).py(2).text_size(12).bg(t.raised).hover(s => s.bg(t.hover))
           .cursor_pointer().role("button").accessibility_label("Voir l'exécuteur " + e.name + " (" + e.address + ")")
-          .on_click(() => run("agent.focus", {terminal: e.address})).child("Voir l'exécuteur " + e.name + " ↗"));
+          .on_click(() => run("agent.focus", {terminal: e.address})).tooltip(e.name + " · " + e.address).child((c.executors.length > 1 ? "Voir " + e.name : "Voir l'exécuteur") + " ↗"));
       }
       ui.child(row);
     }

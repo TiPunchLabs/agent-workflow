@@ -161,3 +161,17 @@ test("report sources: report, reviews latest first, mission; probing stops at th
   const broken = async () => { throw new Error("io"); };
   assert.deepEqual(await reportSources(broken, "/m"), []);
 });
+
+test("context rows for the narrow column: headline, shown folder always named, mission folder on mismatch", async () => {
+  const {nativeContextRows, shortPath} = await import("../herdr-app/shared/amw.js");
+  assert.equal(shortPath("/home/u/Workspace/a/b/c", "/home/u"), "…/a/b/c");
+  assert.equal(shortPath("/home/u/x", "/home/u"), "~/x");
+  assert.equal(shortPath("/home/user2/x", "/home/u"), "/home/user2/x");
+  const mis = nativeContextRows(nativeContext({folder: "/fx/agent-workflow"}, LAYOUT, data, members));
+  assert.deepEqual(mis, {headline: "Files/Changes ≠ dossier de la mission", warn: true,
+    shown: "Files/Changes montrent /fx/agent-workflow", expected: "Mission : /fx/agent-workflow-wt-layout"});
+  const none = nativeContextRows(nativeContext({folder: "/fx/agent-workflow"}, SCOUT, data, members));
+  assert.equal(none.headline, "Aucun terminal pour cette mission");
+  const ok = nativeContextRows(nativeContext({folder: "/fx/agent-workflow-wt-layout"}, LAYOUT, data, members));
+  assert.deepEqual([ok.warn, ok.expected, ok.shown], [false, "", "Files/Changes montrent /fx/agent-workflow-wt-layout"]);
+});

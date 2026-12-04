@@ -50,7 +50,15 @@ export default class Brand extends View {
     this.state = null;
     this.guard = loadGuard();
     if (!isNative(props())) return;
-    followData(host, cx, () => current().root, cx => this.refresh(cx));
+    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+  }
+
+  /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
+  sync(cx) {
+    const {root, mission} = current();
+    if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;
+    this.dirty = false;
+    this.refresh(cx);
   }
 
   refresh(cx) {
@@ -70,7 +78,8 @@ export default class Brand extends View {
    * tp-decision: text, not a control in S2; S3 makes it the Attention Center entry) and the
    * counters of s2a-design §6 (option `metrics`). Missing data reads "—", never 0.
    */
-  native(t) {
+  native(t, cx) {
+    this.sync(cx);
     const {space, r, root} = current();
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
     const data = state?.data || null;
@@ -102,9 +111,9 @@ export default class Brand extends View {
     return bar.child(div().w(4)).child(toggle("validation", t));
   }
 
-  render() {
+  render(cx) {
     const t = theme();
-    if (isNative(props())) return this.native(t);
+    if (isNative(props())) return this.native(t, cx);
     return h_flex().size_full().bg("#000000").px(8).gap(9).items_center()
       .child(toggle("sidebar", t))
       .child(image("mods/tp-brand/logo-lime.png").w(38).h(30))

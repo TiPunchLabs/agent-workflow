@@ -30,7 +30,15 @@ export default class Report extends View {
     this.pick = "";
     this.watch = null;
     if (host.checking?.()) return;
-    followData(host, cx, () => current().root, cx => this.refresh(cx));
+    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+  }
+
+  /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
+  sync(cx) {
+    const {root, mission} = current();
+    if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;
+    this.dirty = false;
+    this.refresh(cx);
   }
 
   refresh(cx) {
@@ -74,6 +82,7 @@ export default class Report extends View {
   }
 
   render(cx) {
+    this.sync(cx);
     const t = theme();
     const ui = v_flex().size_full().bg(t.chrome).px(14).py(10).gap(8);
     const {r, root} = current();

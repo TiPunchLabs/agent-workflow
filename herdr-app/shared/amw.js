@@ -509,23 +509,23 @@ export const DATA_FILE = ".amw-herdr.json";
 export const SLOW_MS = 15000;
 
 /**
- * Keeps a panel's data current without a 3 s poll: `refresh(cx)` now, then on every write of
- * <root>/.amw-herdr.json seen by watchFolder. If the watch is rejected or there is no root yet,
+ * Keeps a panel's data current without a 3 s poll: calls `changed(cx)` on every write of
+ * <root>/.amw-herdr.json seen by watchFolder; the mod then marks itself dirty and re-renders, and
+ * its render loads (round 2 of the sandbox: loads started from this async task never settled, so
+ * every load starts from render, which also covers start-up and relabels). If the watch is rejected or there is no root yet,
  * falls back to a slow loop (SLOW_MS) that skips work while the window is hidden. Uses only
  * cx.spawn / cx.sleep (no cx.timer task left behind on reload).
  */
-export function followData(host, cx, rootOf, refresh) {
+export function followData(host, cx, rootOf, changed) {
   if (host.checking?.()) return;
   cx.spawn(async cx => {
-    refresh(cx);
-    // No root yet (terminal labels not read at first render): wait for it, then load and watch.
+    // No root yet (terminal labels not read at first render): wait for it before watching.
     while (!rootOf()) await cx.sleep(1000);
-    refresh(cx);
-    const w = watchData(host.watchFolder, rootOf, DATA_FILE, () => refresh(cx), () => {});
+    const w = watchData(host.watchFolder, rootOf, DATA_FILE, () => changed(cx), () => {});
     await w.loop;
     for (;;) {
       await cx.sleep(SLOW_MS);
-      if (host.window?.()?.visible !== false) refresh(cx);
+      if (host.window?.()?.visible !== false) changed(cx);
     }
   });
 }
@@ -534,3 +534,33 @@ export const MISSION_STATUS_TEXT = {
   framing: "cadrage", planned: "prévue", in_progress: "en cours", in_review: "en revue", correcting: "corrections",
   awaiting_decision: "décision attendue", blocked: "bloquée", on_hold: "en pause", done: "close",
 };
+
+/** A path for a narrow column: home as "~", and only the last `keep` segments after "…/". */
+export function shortPath(path, home = "", keep = 3) {
+  let p = trimPath(path);
+  const h = trimPath(home);
+  if (h && h !== "/" && withinFolder(p, h)) p = "~" + p.slice(h.length);
+  const parts = p.split("/");
+  return parts.length > keep + 1 ? "…/" + parts.slice(-keep).join("/") : p;
+}
+
+/**
+ * The same facts as nativeContextLine(), split for the 320 px column: a short headline, then the
+ * folder Files/Changes show (always named) and, when it is not the mission's, the mission folder.
+ * Returns {headline, warn, shown, expected}; shown/expected are "" when not relevant.
+ */
+export function nativeContextRows(c, home = "") {
+  const heads = {
+    none: "Aucune mission sélectionnée", remote: "Dossier distant : comparaison impossible",
+    unknown: "Dossier de la mission inconnu", match: "Files/Changes = dossier de la mission",
+    shared: "Files/Changes = dossier du projet, partagé avec " + plural(c.sharedWith, "autre mission"),
+    mismatch: c.executors?.length ? "Files/Changes ≠ dossier de la mission" : "Aucun terminal pour cette mission",
+  };
+  const differs = c.state === "mismatch";
+  return {
+    headline: heads[c.state] || heads.mismatch,
+    warn: differs || c.state === "unknown" || c.state === "remote",
+    shown: "Files/Changes montrent " + (shortPath(c.folder, home) || "?"),
+    expected: differs && c.expected ? "Mission : " + shortPath(c.expected, home) : "",
+  };
+}

@@ -60,7 +60,15 @@ export default class EvidencePanel extends View {
         if (await nextCommand() === "filter") this.setFilter(this.filter === "todo" ? "all" : "todo", cx);
       }
     });
-    followData(host, cx, () => current().root, cx => this.refresh(cx));
+    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+  }
+
+  /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
+  sync(cx) {
+    const {root, mission} = current();
+    if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;
+    this.dirty = false;
+    this.refresh(cx);
   }
 
   refresh(cx) {
@@ -109,7 +117,8 @@ export default class EvidencePanel extends View {
     return ui;
   }
 
-  render() {
+  render(cx) {
+    this.sync(cx);
     const t = theme();
     const {space, root, mission: loadId, native, pilotMission} = current();
     const state = this.state?.key === JSON.stringify([root, loadId]) ? this.state : null;
