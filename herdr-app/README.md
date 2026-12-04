@@ -78,8 +78,10 @@ which only `tipunch-native.json` sets, so `tipunch-mission` looks and behaves as
   a missing field reads « — », never 0. The attention count is the same list as 02 — Attention.
 - **Report tab** reads `report.md`, `review-N.md`, `review-N-claude.md` and `mission.md` in the
   mission folder (`missions[].dir`); links to those files open them in the tab, other links are not opened.
-- **Data refresh.** Panels reload when `.amw-herdr.json` is written (Herdr `watchFolder`); if a
-  watch is refused they re-read every 15 s while the window is visible.
+- **Data refresh.** Panels reload when `.amw-herdr.json` is written (Herdr `watchFolder`)
+  and also every 15 s while the window is visible. In the sandbox the watch stayed silent for the
+  first session after `install.sh`, so updates took up to 15 s there: restart Herdr App after
+  installing for immediate updates. This applies to both layouts.
 - **Options** (Settings › Look, while tipunch-native is shown): « Zone Attention » complete
   (default, your saved size) or compact (96 px); « Métriques dans l'en-tête »; « Workers
   inactifs » (off: idle, finished and offline workers and reviewers are counted but not listed).

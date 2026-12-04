@@ -79,7 +79,10 @@ que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et s
 - **Onglet Report** : lit `report.md`, `review-N.md`, `review-N-claude.md` et `mission.md` dans le
   dossier de mission (`missions[].dir`) ; un lien vers l'un d'eux l'ouvre dans l'onglet, les autres liens ne s'ouvrent pas.
 - **Rafraîchissement.** Les panneaux relisent quand `.amw-herdr.json` est écrit (`watchFolder` de
-  Herdr) ; si la surveillance est refusée, ils relisent toutes les 15 s tant que la fenêtre est visible.
+  Herdr) et aussi toutes les 15 s tant que la fenêtre est visible. Dans le bac à sable, la
+  surveillance est restée muette pendant la première session après `install.sh` : les mises à jour
+  y prenaient jusqu'à 15 s. Redémarrer Herdr App après l'installation pour des mises à jour
+  immédiates. Vaut pour les deux layouts.
 - **Options** (Réglages › Look, quand tipunch-native est affiché) : « Zone Attention » complète
   (défaut, ta hauteur enregistrée) ou compacte (96 px) ; « Métriques dans l'en-tête » ; « Workers
   inactifs » (désactivé : workers et relecteurs inactifs, terminés ou hors ligne comptés mais non
