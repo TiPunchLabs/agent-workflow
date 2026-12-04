@@ -148,7 +148,7 @@ test("followData polls the data file and reports only changed text; end() stops 
   const {cx, timers} = fakeCx();
   const life = followData(host, cx, () => "/r", () => changes++, "test-poll");
   for (let n = 0; n < 12 && reads < 5; n++) await tick();
-  assert.equal(changes, 2); // a→b, b→c; the first read only records
+  assert.equal(changes, 3); // first read, a→b, b→c; repeated text is ignored
   life.end();
   await tick();
   assert.equal(timers.size, 0);

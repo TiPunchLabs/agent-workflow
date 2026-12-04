@@ -177,18 +177,19 @@ export default class AttentionPanel extends View {
       col.child(row);
     });
     if (!native) return ui;
-    const empty = !!state && !state.error && !view.items.length;
+    const loaded = !!state && !state.error;
+    const empty = loaded && !view.items.length;
     this.rows = view.items.length;
     // An option change does not resize the column: re-fit from a task when the mode flips.
     const compact = layoutOptions()?.attention_zone === "compact";
-    if (cx && this.colH && this.mode !== undefined && this.mode !== compact) {
+    if (loaded && cx && this.colH && this.mode !== undefined && this.mode !== compact) {
       this.mode = compact;
       try { cx.spawn(async () => this.fit(this.colH, empty)); } catch {}
     }
     col.on_size_change((size, c) => {
       const changed = this.colH !== size.height;
       this.colH = size.height;
-      this.fit(size.height, empty);
+      if (loaded) this.fit(size.height, empty);
       if (changed) c?.notify?.();
     });
     return ui.id("att-root").on_size_change((size, c) => {

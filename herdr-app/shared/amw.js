@@ -526,7 +526,8 @@ export const POLL_MS = 3000;
 
 /**
  * Keeps a panel's data current: every POLL_MS while the window is visible, re-reads
- * <root>/.amw-herdr.json and calls `changed(cx)` only when its text differs from the last one seen
+ * <root>/.amw-herdr.json and calls `changed(cx)` when its text differs from the last one seen (the
+ * first read counts as a change: a write just after the first render load is not missed)
  * (the mod marks itself dirty and its render loads). AC-29 attempt 3: no watchFolder. A task
  * waiting on a host call (watchFolder, cx.sleep, nextCommand) is reported stranded on reload and
  * close even behind a script promise (sandbox probe c1b), while a cancellable timer is not; the
@@ -547,7 +548,7 @@ export function followData(host, cx, rootOf, changed, key = "amw") {
       try { text = await life.wait(host.readTextFile(root + "/" + DATA_FILE), null); } catch { text = ""; }
       if (life.dead) return;
       const mark = root + "\n" + (text ?? "");
-      if (seen !== null && mark !== seen) changed(cx);
+      if (mark !== seen) changed(cx);
       seen = mark;
     }
   });
