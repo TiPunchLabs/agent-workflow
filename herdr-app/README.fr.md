@@ -261,7 +261,9 @@ ou `"ctrl-alt-p": "tp-brand.pilot"`.
 Désactiver les entrées : retirer le tableau `"palette"` de `~/.config/herdr-app/mods/tp-brand/mod.json`
 (`install.sh --check` signale alors le fichier modifié ; `install.sh` le remet). Retour arrière
 de S4 : réinstaller la version précédente (`git checkout <tag ou commit précédent> -- herdr-app && herdr-app/install.sh`)
-ou restaurer la sauvegarde `~/.config/herdr-app/backups/tipunch-<heure>` faite par `install.sh`.
+ou restaurer la sauvegarde `~/.config/herdr-app/backups/tipunch-<heure>` faite par `install.sh`. L'ancien
+installeur ne fait qu'ajouter et mettre à jour des fichiers : `mods/tp-stats` reste donc installé après ce
+retour arrière (inutilisé : seules les entrées S4 l'ouvrent) ; le retirer avec `trash ~/.config/herdr-app/mods/tp-stats` (trash-cli).
 
 ### Overlay des statistiques
 

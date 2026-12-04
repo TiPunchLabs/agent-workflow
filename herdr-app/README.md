@@ -252,7 +252,9 @@ or `"ctrl-alt-p": "tp-brand.pilot"`.
 Disable the entries: remove the `"palette"` array from `~/.config/herdr-app/mods/tp-brand/mod.json`
 (`install.sh --check` then reports the file as changed; `install.sh` puts it back). Roll back S4:
 reinstall the previous version (`git checkout <previous tag or commit> -- herdr-app && herdr-app/install.sh`)
-or restore the backup `~/.config/herdr-app/backups/tipunch-<time>` that `install.sh` made.
+or restore the backup `~/.config/herdr-app/backups/tipunch-<time>` that `install.sh` made. The previous
+installer only adds and updates files, so `mods/tp-stats` stays installed after such a rollback (unused:
+only the S4 entries open it); remove it with `trash ~/.config/herdr-app/mods/tp-stats` (trash-cli).
 
 ### Statistics overlay
 
