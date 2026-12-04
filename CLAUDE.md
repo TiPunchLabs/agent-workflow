@@ -148,6 +148,11 @@ authorizations. An approval covers **one identified action on one identified mis
 quote it with its date in `mission.md` and in the decision `status`. Access blockers,
 contradictory criteria and exhausted attempts go up with a recommendation and the
 consequences. Never ask the owner to copy a report, route a prompt or read a whole log.
+When you open a decision for the owner, record it in `[[missions.decisions]]` with
+`question`, `recommendation`, `alternative`, `consequences` (what each option changes, risks
+included) and `opened_at` (UTC, e.g. `2026-12-04T13:30:52Z`), and `evidence` when a file
+supports it. The Attention Center shows these fields as they are; an empty field is shown as
+missing, never invented. `bin/aw check` rejects a malformed `opened_at`.
 
 ## 4. Hand-off to a Herdr agent (every time)
 
@@ -319,7 +324,9 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
 - Record each mission's criteria in `[[missions.criteria]]` at framing, and update their
   `status` when evidence or a review confirms them: the Validation overview lists them for all
   active missions.
-- The Attention zone lists what waits for the owner across all active missions. It is only
+- The Attention Center (header `ATTENTION · N`, opens on click or from a toast) and the
+  Attention zone (zone 02, unless hidden) list what waits for the owner across all active
+  missions. A new decision, blocked mission or pilot message raises one in-app toast. They are only
   as true as the registry: record every question you ask the owner as an open decision (or a
   `herdr say` message) and close it when answered; keep `version_under_review` current.
 - A pilot restarted in a new terminal runs `bin/aw herdr pilot` again; until then the panel
