@@ -9,6 +9,8 @@ l'attention du propriétaire aux décisions qui comptent. Elle s'appuie sur
 [Claude Code](https://code.claude.com/docs/fr/overview) et
 [Codex CLI](https://github.com/openai/codex).
 
+![Agent Mission Workflow : le propriétaire prend les décisions clés, l'agent pilote cadre et distribue le travail à des agents exécutants distincts, un agent relecteur indépendant vérifie le résultat, et des registres en fichiers simples servent de mémoire partagée.](docs/assets/amw-overview.png)
+
 ## Pourquoi
 
 Piloter des agents de code à la main, c'est copier des prompts d'un terminal à l'autre,
