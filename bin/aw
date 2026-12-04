@@ -1164,12 +1164,65 @@ def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -
     return block
 
 
+CLOSED_PUBLISHED = 10
+CLOSED_TIME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?")
+ID_DAY_RE = re.compile(r"/(\d{4}-\d{2}-\d{2})")
+
+
+def closed_order_key(m: dict[str, Any]) -> str:
+    """When a done mission closed, as a sortable 'YYYY-MM-DDTHH:MM' ('' if unknown).
+
+    First the date (and time) that opens its `closed` text, else its latest decision `opened_at`
+    (UTC minute), else the date in its id. A date without a time sorts as the start of that day.
+    """
+    c = CLOSED_TIME_RE.match(str(m.get("closed", "")).strip())
+    if c:
+        return c.group(1) + "T" + (c.group(2) or "00:00")
+    opened = [
+        dt.datetime.fromisoformat(d["opened_at"].replace("Z", "+00:00"))
+        .astimezone(dt.timezone.utc)
+        .strftime("%Y-%m-%dT%H:%M")
+        for d in m.get("decisions", [])
+        if valid_opened_at(d.get("opened_at"))
+    ]
+    if opened:
+        return max(opened)
+    day = ID_DAY_RE.search(str(m.get("id", "")))
+    return day.group(1) + "T00:00" if day else ""
+
+
+def closed_missions(
+    ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]
+) -> dict[str, dict[str, str]]:
+    """The most recently closed missions of known projects, read-only, for the Report tab.
+
+    Bounded to CLOSED_PUBLISHED, newest first by closed_order_key(); equal keys keep the later
+    registry entry first. The dir follows the same rule as open missions.
+    """
+    done = [
+        (closed_order_key(m), i, m)
+        for i, m in enumerate(ms)
+        if m.get("status") == "done" and m.get("project") in projects and m.get("id")
+    ]
+    done.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return {
+        m["id"]: {
+            "id": m["id"],
+            "project": m["project"],
+            "dir": str(Path(projects[m["project"]].get("path", "")) / m.get("dir", "")),
+            "title": m.get("title", m["id"]),
+            "status": "done",
+        }
+        for _, _, m in done[:CLOSED_PUBLISHED]
+    }
+
+
 def herdr_payload(
     ms: list[dict[str, Any]],
     projects: dict[str, dict[str, Any]],
     msgs: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """The panels' data: open missions (paths, decisions, criteria), project paths, done count, attention."""
+    """The panels' data: open missions (paths, decisions, criteria), recently closed missions (report access only), project paths, done count, attention."""
     out: dict[str, Any] = {
         "schema": 3,
         "generator": "bin/aw herdr publish",
@@ -1219,6 +1272,7 @@ def herdr_payload(
                 for c in m.get("criteria", [])
             ],
         }
+    out["closed"] = closed_missions(ms, projects)
     out["attention_labels"] = ATTENTION_LABELS
     out["attention"] = attention_items(out["missions"], msgs or [])
     try:

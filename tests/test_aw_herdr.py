@@ -1178,3 +1178,59 @@ def test_attention_add_refuses_non_finite_minutes(registry: Path, value: str) ->
     r = run_aw(registry, "attention", "add", "app/m1", "decision", value)
     assert r.returncode == 2 and "finite" in r.stderr
     assert (path.read_text() if path.is_file() else None) == before, "nothing appended"
+
+
+def test_closed_missions_are_published_for_reports_only(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A done mission is published in `closed` (dir as for open missions); `missions` and counts are unchanged."""
+    aw = load_aw(registry, monkeypatch)
+    data = aw.herdr_payload(aw.missions(), aw.projects_by_id())
+    assert list(data["missions"]) == ["app/m1"]
+    assert data["counts"] == {"done": 1}
+    assert data["closed"] == {
+        "app/old": {
+            "id": "app/old",
+            "project": "app",
+            "dir": f"{registry}/app/missions/old",
+            "title": "Old",
+            "status": "done",
+        }
+    }
+    assert all(i.get("mission") != "app/old" for i in data["attention"])
+
+
+def test_closed_missions_are_bounded_and_ordered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Newest first: `closed` text date, else latest decision opened_at, else id date; at most 10; unknown projects skipped."""
+    (tmp_path / "projects.local.toml").write_text(PROJECTS.format(root=tmp_path))
+    rows = [
+        f'[[missions]]\nid = "app/2026-01-{n:02d}-m{n}"\nproject = "app"\ndir = "missions/m{n}"\n'
+        f'title = "M{n}"\nstatus = "done"\n'
+        for n in range(1, 13)
+    ]
+    rows.append(
+        '[[missions]]\nid = "app/2025-01-01-late"\nproject = "app"\ndir = "/abs/late"\n'
+        'title = "Late"\nstatus = "done"\nclosed = "2026-02-01T09:30Z: merged"\n'
+    )
+    rows.append(
+        '[[missions]]\nid = "app/2025-01-02-dec"\nproject = "app"\ndir = "missions/dec"\n'
+        'title = "Dec"\nstatus = "done"\n'
+        '[[missions.decisions]]\nid = "D"\nquestion = "q"\nstatus = "closed"\n'
+        'opened_at = "2026-01-20T10:00:00-04:00"\n'
+    )
+    rows.append(
+        '[[missions]]\nid = "gone/2026-03-01-x"\nproject = "gone"\ndir = "x"\ntitle = "X"\nstatus = "done"\n'
+    )
+    (tmp_path / "missions.local.toml").write_text("schema = 1\n" + "".join(rows))
+    aw = load_aw(tmp_path, monkeypatch)
+    data = aw.herdr_payload(aw.missions(), aw.projects_by_id())
+    closed = data["closed"]
+    assert len(closed) == aw.CLOSED_PUBLISHED == 10
+    assert list(closed)[:3] == ["app/2025-01-01-late", "app/2025-01-02-dec", "app/2026-01-12-m12"]
+    assert list(closed)[-1] == "app/2026-01-05-m5"
+    assert closed["app/2025-01-01-late"]["dir"] == "/abs/late"
+    assert data["missions"] == {}
+    assert data["counts"] == {"done": 14}
+    assert aw.closed_order_key({"id": "app/no-date"}) == ""
