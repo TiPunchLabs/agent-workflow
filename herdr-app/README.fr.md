@@ -332,6 +332,32 @@ rien n'est retiré). Mods : `git checkout <commit précédent> -- herdr-app && h
 rien ; les mods ajoutés ensuite, comme `tp-stats`, restent installés jusqu'à
 `trash ~/.config/herdr-app/mods/<nom>`).
 
+## Capacités natives utilisées, et extension
+
+Ce que les layouts prennent à Herdr App au lieu de le construire (preuve par capacité dans la
+validation globale du 2026-12-04) :
+
+| Besoin | Capacité native |
+|---|---|
+| Fichiers et diff du dossier qui a le focus | mods livrés `files` et `changes` en mode `bare` |
+| Onglets de contexte | `stack` + `layout.select`, `tp-tabs` ne fait que les nommer |
+| Afficher ou masquer zones, notifications, métriques | `options` de layout + `set` (« AMW: Layout Settings » ouvre `app.settings`) |
+| Dialogues (centre d'attention, statistiques) | overlays `mod.open` |
+| Toasts avec action | `notify` |
+| Commandes | entrées `palette` dans `mod.json`, un seul écouteur `nextCommand` dans `tp-brand` |
+| Rendu du rapport | `TextView.markdown` |
+| Sélection partagée entre panneaux ; éléments vus | `setShared` ; `localStorage` |
+| États et durées des agents | `agents()`, `AgentInfo.since` ; `agent.focus` pour aller à un terminal |
+| Tests isolés, captures, diagnostic | `HERDR_APP_HOME`, `herdr-app shot`, `herdr-app status` |
+
+Pour étendre la fenêtre, suivre l'ADR 0016 (Natif d'abord — étendre ensuite — construire en
+dernier) : chercher d'abord une capacité native dans le changelog de Herdr App et `herdr.d.ts`,
+la réutiliser ou l'adapter légèrement, et n'écrire un nouveau mod que pour ce qui manque. Un mod
+lit `.amw-herdr.json` et les labels `amw.*` via `shared/amw.js`, n'écrit aucun fichier, registre
+ni label, et est installé par `install.sh` (l'ajouter au JSON du layout ; pour une entrée de
+palette, l'ajouter à `tp-brand/mod.json` et à `paletteAction()`). Candidats non encore démontrés :
+`hc events`, notifications bureau, gestionnaires de liens `link.js`, entrées de palette avec argument.
+
 ## Limites connues
 
 - Files et Changes suivent le terminal qui a le focus, pas la mission choisie ; 05 — Contexte

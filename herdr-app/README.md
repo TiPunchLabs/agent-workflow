@@ -320,6 +320,32 @@ removed). Mods: `git checkout <previous commit> -- herdr-app && herdr-app/instal
 installer backs up what it replaces in `<home>/backups/tipunch-<time>/` and never deletes; mods
 added later, such as `tp-stats`, stay installed until `trash ~/.config/herdr-app/mods/<name>`).
 
+## Native capabilities used, and extending
+
+What the layouts take from Herdr App instead of building it (evidence per capability in the
+global validation of 2026-12-04):
+
+| Need | Native capability |
+|---|---|
+| Files and diff of the focused folder | shipped `files` and `changes` mods in `bare` mode |
+| Context tabs | `stack` + `layout.select`, `tp-tabs` only names them |
+| Show or hide zones, notifications, metrics | layout `options` + `set` (« AMW: Layout Settings » opens `app.settings`) |
+| Dialogs (Attention Center, Statistics) | `mod.open` overlays |
+| Toasts with an action | `notify` |
+| Commands | `palette` entries in `mod.json`, one `nextCommand` listener in `tp-brand` |
+| Report rendering | `TextView.markdown` |
+| Selection shared between panels; seen items | `setShared`; `localStorage` |
+| Agent states and durations | `agents()`, `AgentInfo.since`; `agent.focus` to go to a terminal |
+| Isolated tests, captures, diagnosis | `HERDR_APP_HOME`, `herdr-app shot`, `herdr-app status` |
+
+To extend the window, follow ADR 0016 (Native First — Extend Second — Build Last): check the
+Herdr App changelog and `herdr.d.ts` for a native capability first, then reuse or lightly adapt
+it, and write a new mod only for what is missing. A mod reads `.amw-herdr.json` and the
+`amw.*` labels through `shared/amw.js`, writes no file, registry or label, and is installed by
+`install.sh` (add it to the layout JSON; for a palette entry, add it to `tp-brand/mod.json` and
+`paletteAction()`). Candidates not yet demonstrated: `hc events`, desktop notifications,
+`link.js` link handlers, palette entries that take an argument.
+
 ## Known limitations
 
 - Files and Changes follow the focused terminal, not the selected mission; 05 — Contexte names
