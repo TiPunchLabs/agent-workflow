@@ -161,7 +161,11 @@ def classify(path: Path, version: str) -> dict[str, Any]:
     }
 
 
-OPENED_AT_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?(Z|[+-]\d\d:\d\d)$")
+# Same pattern as ISO_TIME in herdr-app/shared/amw.js: what check accepts, the panels can show.
+OPENED_AT_RE = re.compile(
+    r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?"
+    r"(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$"
+)
 
 
 def valid_opened_at(value: Any) -> bool:
@@ -234,7 +238,7 @@ def cmd_check(_: argparse.Namespace) -> int:
                 errors.append(f"mission {mid} criterion {cid}: bad status {c.get('status')}")
         for d in m.get("decisions", []):
             opened = d.get("opened_at", "")
-            if opened and not valid_opened_at(opened):
+            if opened != "" and not valid_opened_at(opened):
                 errors.append(
                     f"mission {mid} decision {d.get('id', '?')}: bad opened_at {opened!r}"
                 )

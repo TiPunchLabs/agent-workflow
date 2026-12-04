@@ -4,14 +4,16 @@ import {agents, spaces, terminals, readTextFile, run, theme, props, shared, setS
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionCounts, attentionGroups,
   attentionKey, waitText, agentStateText, decisionDetail, missingLine, parseKeys, keysSlot, followData,
-  selectionValue, SELECTED_KEY} from "./amw.js";
+  PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands} from "./amw.js";
 
 /*
  * Attention Center (S3, F02/F03/F05): a dialog opened by `mod.open {name: "tp-attention"}` from the
  * header count, a toast or (S4) the palette. Read-only: it lists what waits for the owner (the same
  * attentionView() as the header and the missions column), shows a decision's recorded fields, and
- * navigates with S2 commands only (agent.focus, amw.selected, layout.show/select). The owner still
- * answers in the pilot's terminal; nothing here records, sends or changes a decision.
+ * navigates with S2 commands only (agent.focus, amw.selected, layout.show/select), through the
+ * exported entry points of amw.js that S4 reuses. A caller can open a given decision by writing
+ * pickDecisionWrite() (UI key amw.attention.pick) before OPEN_CENTER. The owner still answers in the
+ * pilot's terminal; nothing here records, sends or changes a decision.
  */
 
 const SEEN_KEY = "tp-attention.seen";
@@ -114,33 +116,34 @@ export default class AttentionCenter extends View {
 
   /** Selection of the S2 mission list (UI state only). */
   select(id, r) {
-    setShared(SELECTED_KEY, selectionValue(id, r?.mission || ""));
+    const w = selectMissionWrite(id, r?.mission || "");
+    setShared(w.key, w.value);
   }
 
-  focus(address) {
-    run("agent.focus", {terminal: address});
+  /** Closes the center, then moves the keyboard (a focus run before the close went back to the dialog's opener). */
+  go(commands) {
     this.close_();
+    runCommands(run, commands);
   }
 
   /** Report or Validation tab of the mission, when the layout has the S2 context column. */
-  context(id, r, child) {
+  context(id, r, tab) {
     this.select(id, r);
-    run("layout.show", {id: "validation"});
-    run("layout.select", {stack: "context", child});
-    this.close_();
+    this.go(contextCommands(tab));
   }
 
   /** The pilot's terminal: where every answer is typed. */
   pilotButton(t, r, id) {
-    return r?.pilot ? action(t, id, "Répondre au pilote ↗", () => this.focus(r.pilot.address), true) : null;
+    const c = focusPilotCommand(r);
+    return c ? action(t, id, "Répondre au pilote ↗", () => this.go(c), true) : null;
   }
 
   /** Mission-level links (S2 selection and context tabs), once per mission. */
   missionLinks(t, id, r, prefix) {
     const row = h_flex().gap(6).items_center().flex_none();
     row.child(action(t, prefix + "-mission", "Mission", () => this.select(id, r), false, true));
-    if (find(layout(), "ctx-report")) row.child(action(t, prefix + "-report", "Rapport", () => this.context(id, r, "ctx-report"), false, true));
-    if (find(layout(), "ctx-validation")) row.child(action(t, prefix + "-validation", "Validation", () => this.context(id, r, "ctx-validation"), false, true));
+    if (find(layout(), "ctx-report")) row.child(action(t, prefix + "-report", "Rapport", () => this.context(id, r, "report"), false, true));
+    if (find(layout(), "ctx-validation")) row.child(action(t, prefix + "-validation", "Validation", () => this.context(id, r, "validation"), false, true));
     return row;
   }
 
@@ -157,7 +160,7 @@ export default class AttentionCenter extends View {
       .bg(t.raised).child(head).child(text(i.text, 14, t.foreground).w_full());
     if (i.recommendation) box.child(text("Recommandation du pilote : " + i.recommendation, 13, t.muted).w_full());
     if (i.kind === "decision") box.child(h_flex().child(action(t, "it" + n + "-open", "Voir la décision →", (_e, cx) => { this.pick = key; cx.notify(); })));
-    else if (i.kind === "dialog" && i.address) box.child(h_flex().child(action(t, "it" + n + "-agent", "Voir l'agent ↗", () => this.focus(i.address))));
+    else if (i.kind === "dialog" && i.address) box.child(h_flex().child(action(t, "it" + n + "-agent", "Voir l'agent ↗", () => this.go(focusAgentCommand(i.address)))));
     return box;
   }
 
@@ -203,6 +206,12 @@ export default class AttentionCenter extends View {
 
   render(cx) {
     this.sync(cx);
+    // A decision asked by another caller (pickDecisionWrite): show it once, then clear the request.
+    const asked = shared(PICK_KEY);
+    if (typeof asked === "string" && asked) {
+      this.pick = asked;
+      setShared(PICK_KEY, "");
+    }
     const t = theme();
     const now = Date.now();
     const {space, r, root} = current();

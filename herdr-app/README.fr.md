@@ -165,8 +165,11 @@ un dialogue au-dessus de la fenêtre (760 px de large, 80 % de haut). Un second 
   lève un toast dans l'app (plusieurs nouveautés : un toast groupé). Décisions et missions
   bloquées ou « à toi » : avertissement, 60 s ; messages : information, durée par défaut. Un
   clic sur le toast ouvre le centre. Chaque élément n'est notifié qu'une fois (clés mémorisées
-  par racine de données) ; la première lecture après un redémarrage ne notifie rien, l'arriéré
-  ne déborde donc jamais. Les dialogues d'agent bloqué sont notifiés par Herdr lui-même, pas par
+  par racine de données, conservées au redémarrage) : après un redémarrage, les éléments déjà
+  notifiés restent silencieux et seuls ceux ouverts pendant l'arrêt de l'app lèvent un toast
+  (groupé s'il y en a plusieurs). La toute première lecture sur une machine enregistre l'arriéré
+  sans toast. Si les clés mémorisées sont illisibles, la lecture suivante les réenregistre sans
+  toast. Les dialogues d'agent bloqué sont notifiés par Herdr lui-même, pas par
   AMW. Désactiver avec « Notifications d'attention ». Seul `tipunch-native` notifie :
   `tipunch-mission` ne lève aucun toast AMW, comme avant S3. Les toasts restent dans l'app : un toast
   peut expirer pendant que la fenêtre est cachée derrière une autre ; le compteur reste.
@@ -216,8 +219,11 @@ mod pour `keys.json` : `tp-evidence.filter`.
 
 - Le centre d'attention n'enregistre aucune réponse et ne change aucune décision : le
   propriétaire répond dans le terminal du pilote, le pilote met le registre à jour. Ses seules
-  commandes sont `agent.focus`, `layout.show`, `layout.select`, `closeOverlay` et la sélection
-  `amw.selected` ; un test vérifie que chaque `run()` des `tp-*` est une commande de navigation
+  commandes sont `agent.focus`, `layout.show`, `layout.select`, `closeOverlay`, la sélection
+  `amw.selected` et l'effacement de `amw.attention.pick` (la décision qu'un autre appelant lui a
+  demandé de montrer). Ces étapes de navigation sont exportées par `shared/amw.js`
+  (`focusPilotCommand`, `focusAgentCommand`, `contextCommands`, `selectMissionWrite`,
+  `pickDecisionWrite`, `runCommands`) pour être réutilisées ; un test vérifie que chaque `run()` des `tp-*` est une commande de navigation
   et que seul `tp-brand` notifie.
 - Sélectionner une mission (tipunch-native) ne change que l'état d'interface de Herdr (`amw.selected`), jamais un label, un fichier ni le registre. Aucun mod `tp-*` n'exécute `exec`, `hc`, `send` ni `keys`.
 - Connu, préexistant : la bande `tabs` livrée affiche des boutons « Files » / « Changes » quand `workspace.panels` les active ; ces layouts n'ont pas de nœud `panel`, un clic ne fait que deux toasts d'erreur.

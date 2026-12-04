@@ -602,6 +602,50 @@ export const ATTENTION_MOD = "tp-attention";
 /** The one entry point of the Attention Center: header, toast action, S4 palette. */
 export const OPEN_CENTER = {name: "mod.open", args: {name: ATTENTION_MOD}};
 
+/*
+ * Navigation entry points (S3, for S4's palette and any other caller). Pure descriptors: a command
+ * is {name, args}, run with `run(c.name, c.args)` (runCommands below); a shared write is
+ * {key, value}, applied with `setShared(w.key, w.value)`. Only navigation and UI state: never a
+ * label, a file, the registry or keystrokes. The center uses these same functions.
+ */
+
+/** UI state read by the Attention Center: the attentionKey() of the item to show (decision view). */
+export const PICK_KEY = "amw.attention.pick";
+/** Context tabs the center and S4 can show (S2 stack "context" in tipunch-native). */
+export const CONTEXT_TABS = {report: "ctx-report", validation: "ctx-validation"};
+
+/** Focus the live pilot of a roster(); null when there is none (never another agent). */
+export function focusPilotCommand(r) {
+  const address = r?.pilot?.address;
+  return address ? {name: "agent.focus", args: {terminal: address}} : null;
+}
+
+/** Focus one terminal (a blocked agent's dialog), by its address `t<N>`; null without one. */
+export function focusAgentCommand(address) {
+  return typeof address === "string" && address ? {name: "agent.focus", args: {terminal: address}} : null;
+}
+
+/** Show the mission context column on tab `report` or `validation`; [] for any other tab. */
+export function contextCommands(tab) {
+  const child = CONTEXT_TABS[tab];
+  return child ? [{name: "layout.show", args: {id: "validation"}}, {name: "layout.select", args: {stack: "context", child}}] : [];
+}
+
+/** Select mission `id` in the S2 panels (same write as a click in 04 — Missions). */
+export function selectMissionWrite(id, pilotMission) {
+  return {key: SELECTED_KEY, value: selectionValue(id, pilotMission)};
+}
+
+/** Ask the center to show decision `id` of `mission`: write it, then run OPEN_CENTER if the center is closed. */
+export function pickDecisionWrite(mission, id) {
+  return {key: PICK_KEY, value: attentionKey({kind: "decision", mission, id})};
+}
+
+/** Runs command descriptors in order with the host's run(); skips nulls. */
+export function runCommands(run, commands) {
+  for (const c of [].concat(commands)) if (c) run(c.name, c.args);
+}
+
 /** A short stable hash of a text (djb2, base 36). */
 function hashText(text) {
   let h = 5381;
@@ -662,12 +706,16 @@ export function attentionGroups(view, data) {
     || a.project.localeCompare(b.project) || a.mission.localeCompare(b.mission));
 }
 
-const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?(Z|[+-]\d\d:\d\d)$/;
+// Same pattern as OPENED_AT_RE in bin/aw: bounded month, day, hour, minute, second and offset.
+export const ISO_TIME = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
 
 /** Start of the owner's wait in ms: a message's `at`, a decision's `opened_at`; else null. Never an agent time. */
 export function waitStart(i) {
   const v = i?.kind === "message" ? i.at : i?.kind === "decision" ? i.opened_at : "";
-  if (typeof v !== "string" || !ISO_TIME.test(v)) return null;
+  const m = typeof v === "string" ? ISO_TIME.exec(v) : null;
+  if (!m) return null;
+  const [y, mo, d] = [+m[1], +m[2], +m[3]];
+  if (new Date(Date.UTC(y, mo - 1, d)).getUTCDate() !== d) return null;  // 2026-02-30: no such day (as Python)
   const ms = Date.parse(v);
   return Number.isFinite(ms) ? ms : null;
 }

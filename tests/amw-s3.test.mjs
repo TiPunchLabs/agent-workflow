@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {attentionView, attentionKey, attentionCounts, attentionGroups, missionList, metricsView, waitStart, waitText,
   agentStateText, durationText, notifyPlan, parseKeys, keysSlot, decisionDetail, missingLine, NOTIFY_KINDS,
-  NOTIFY_TIMEOUT_MS, OPEN_CENTER, liveWaiting} from "../herdr-app/shared/amw.js";
+  NOTIFY_TIMEOUT_MS, OPEN_CENTER, liveWaiting, PICK_KEY, CONTEXT_TABS, focusPilotCommand, focusAgentCommand,
+  contextCommands, selectMissionWrite, pickDecisionWrite, runCommands, SELECTED_KEY} from "../herdr-app/shared/amw.js";
 
 const data = JSON.parse(readFileSync(new URL("./fixtures/amw-herdr-s3.json", import.meta.url), "utf8"));
 const LAYOUT = "agent-workflow/2026-12-03-fx-native-layout";
@@ -201,4 +202,35 @@ test("AC-22/AC-23/SC-27: tp-* run only navigation commands; one notifier; the ce
   assert.deepEqual(OPEN_CENTER.args, {name: "tp-attention"});
   const center = readFileSync(new URL("tp-attention/main.js", dir), "utf8");
   assert.doesNotMatch(center, /(^|[^.\w])notify\s*\(|host\.notify|writeTextFile|\bexec\s*\(|send_key|openOverlay/);
+});
+
+test("AC-P2/review F1: waitStart accepts exactly what bin/aw check accepts (shared case table)", () => {
+  const cases = JSON.parse(readFileSync(new URL("./fixtures/opened-at-cases.json", import.meta.url), "utf8"));
+  for (const v of cases.valid) assert.equal(typeof waitStart({kind: "decision", opened_at: v}), "number", String(v));
+  for (const v of cases.invalid) assert.equal(waitStart({kind: "decision", opened_at: v}), null, String(v));
+  assert.equal(waitStart({kind: "decision", opened_at: "2026-12-04T08:00:52-05:30"}), Date.parse("2026-12-04T13:30:52Z"));
+});
+
+test("AC-35/review F2: exported navigation entry points (S4) are navigation-only and match the center's keys", () => {
+  const ALLOWED = new Set(["agent.focus", "layout.toggle", "layout.show", "layout.hide", "layout.select", "layout.resize", "mod.open"]);
+  const r = {pilot: {address: "t1"}, mission: LAYOUT};
+  assert.deepEqual(focusPilotCommand(r), {name: "agent.focus", args: {terminal: "t1"}});
+  assert.equal(focusPilotCommand({pilot: null}), null, "no pilot: no command, never another agent");
+  assert.equal(focusPilotCommand(null), null);
+  assert.deepEqual(focusAgentCommand("t3"), {name: "agent.focus", args: {terminal: "t3"}});
+  assert.equal(focusAgentCommand(""), null);
+  assert.deepEqual(contextCommands("report"), [
+    {name: "layout.show", args: {id: "validation"}}, {name: "layout.select", args: {stack: "context", child: CONTEXT_TABS.report}}]);
+  assert.equal(contextCommands("validation")[1].args.child, "ctx-validation");
+  assert.deepEqual(contextCommands("files"), [], "unknown tab: nothing");
+  for (const c of [focusPilotCommand(r), focusAgentCommand("t3"), ...contextCommands("report"), ...contextCommands("validation"), OPEN_CENTER])
+    assert.ok(ALLOWED.has(c.name), c.name);
+  assert.deepEqual(selectMissionWrite(SCOUT, LAYOUT), {key: SELECTED_KEY, value: {id: SCOUT, base: LAYOUT}});
+  const d1 = data.attention[2];
+  assert.deepEqual(pickDecisionWrite(LAYOUT, "D-FX-1"), {key: PICK_KEY, value: attentionKey(d1)}, "same key as the center's own pick");
+  const ran = [];
+  runCommands((name, args) => ran.push([name, args]), [focusPilotCommand(r), null, ...contextCommands("report")]);
+  assert.deepEqual(ran.map(x => x[0]), ["agent.focus", "layout.show", "layout.select"]);
+  const amw = readFileSync(new URL("../herdr-app/shared/amw.js", import.meta.url), "utf8");
+  for (const m of amw.matchAll(/\{name: "([^"]+)"/g)) assert.ok(ALLOWED.has(m[1]), "amw.js descriptor " + m[1]);
 });

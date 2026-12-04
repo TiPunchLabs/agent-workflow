@@ -160,8 +160,10 @@ and the keyboard goes back to the terminal that had it.
   decision-awaited mission, owner mission or pilot message appears, it raises one in-app toast
   (several new items: one grouped toast). Decisions and blocked/owner missions: warning, 60 s;
   messages: info, default duration. Clicking the toast opens the center. Each item is notified
-  once (keys stored per data root); the first read after a restart notifies nothing, so the
-  backlog never floods. Blocked agent dialogs are notified by Herdr itself, not by AMW. Switch off
+  once (keys stored per data root, kept across restarts): after a restart, items already
+  notified stay silent and only items opened while the app was stopped raise a toast (grouped if
+  several). The very first read on a machine only records the backlog, without a toast. If the
+  stored keys cannot be read, the next read records again without a toast. Blocked agent dialogs are notified by Herdr itself, not by AMW. Switch off
   with « Notifications d'attention ». Only `tipunch-native` notifies: `tipunch-mission` raises
   no AMW toast, as before S3. Toasts are in the app only: a toast can expire while the
   window is hidden behind another one; the count stays.
@@ -213,7 +215,10 @@ Counting, order and filter are decided in one place, `criteriaOverview()` in `sh
 - They never rename tabs or write files. `bin/aw herdr pilot` names the pilot's tab once.
 - The Attention Center records no answer and changes no decision: the owner answers in the
   pilot's terminal, the pilot updates the registry. Its only commands are `agent.focus`,
-  `layout.show`, `layout.select`, `closeOverlay` and the `amw.selected` selection; a test checks
+  `layout.show`, `layout.select`, `closeOverlay`, the `amw.selected` selection and clearing
+  `amw.attention.pick` (the decision another caller asked it to show). These navigation steps are
+  exported by `shared/amw.js` (`focusPilotCommand`, `focusAgentCommand`, `contextCommands`,
+  `selectMissionWrite`, `pickDecisionWrite`, `runCommands`) for reuse; a test checks
   that every `tp-*` `run()` is a navigation command and that only `tp-brand` notifies.
 - Selecting a mission (tipunch-native) changes only Herdr UI state (`amw.selected`), never a label, a file or the registry. No `tp-*` mod runs `exec`, `hc`, `send` or `keys`.
 - Known, pre-existing: the shipped `tabs` strip shows « Files » / « Changes » buttons when `workspace.panels` enables them; these layouts have no `panel` node, so a click only raises two error toasts.
