@@ -62,4 +62,5 @@ recommendation = "Yes once review-1 is PASS."
 alternative = "Hold until the next release branch."
 consequences = "Merging now ships the endpoint with the next deploy."
 evidence = "docs/missions/2026-01-01-example-mission/report.md"
+opened_at = "2026-01-01T10:00:00Z"        # UTC, when the decision was opened: the Attention Center shows the wait from it
 status = "open"                      # open | approved <date>: <quoted approval> | rejected <date>; only "open" shows in Herdr App
