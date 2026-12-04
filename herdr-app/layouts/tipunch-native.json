@@ -184,7 +184,12 @@
               "id": "context",
               "type": "stack",
               "active": "ctx-validation",
-              "header": "tabs",
+              "header": {
+                "content": {
+                  "mod": "tp-tabs"
+                },
+                "height": 32
+              },
               "children": [
                 {
                   "id": "ctx-validation",

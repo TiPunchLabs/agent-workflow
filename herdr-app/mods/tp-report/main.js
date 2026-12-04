@@ -107,7 +107,9 @@ export default class Report extends View {
     ui.child(TextView.markdown("report-" + shown.key, shown.text).raw_html(false).selectable(true).scrollable(true)
       .flex_1().min_h_0().text_size(13)
       .on_link_click((url, cx) => {
-        const target = this.sources.find(s => url === s.path || url.endsWith("/" + s.path.split("/").pop()) || url === "file://" + s.path);
+        // URLs arrive raw (probe V4): "mission.md", "/abs/report.md", "file:///abs/x.md", "https://…".
+        const name = url.replace(/^file:\/\//, "").split(/[?#]/)[0].split("/").pop();
+        const target = this.sources.find(s => url === s.path || url === "file://" + s.path || (!/^[a-z]+:/i.test(url) && name === s.path.split("/").pop()));
         if (target) { this.pick = target.key; cx.notify(); }
       }));
     return ui;
