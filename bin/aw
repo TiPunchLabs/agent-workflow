@@ -839,14 +839,24 @@ def herdr_payload(
     projects: dict[str, dict[str, Any]],
     msgs: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """The panels' data: open missions (title, decisions, criteria) and the attention list."""
-    out: dict[str, Any] = {"schema": 3, "generator": "bin/aw herdr publish", "missions": {}}
+    """The panels' data: open missions (paths, decisions, criteria), project paths, done count, attention."""
+    out: dict[str, Any] = {
+        "schema": 3,
+        "generator": "bin/aw herdr publish",
+        "projects": {pid: {"path": str(p.get("path", ""))} for pid, p in projects.items()},
+        "counts": {
+            "done": sum(1 for m in ms if m.get("status") == "done" and m.get("project") in projects)
+        },
+        "missions": {},
+    }
     for m in ms:
         if m.get("status") == "done" or m.get("project") not in projects:
             continue
         out["missions"][m["id"]] = {
             "id": m["id"],
             "project": m["project"],
+            "worktree": m.get("worktree", ""),
+            "dir": str(Path(projects[m["project"]].get("path", "")) / m.get("dir", "")),
             "title": m.get("title", m["id"]),
             "status": m.get("status", ""),
             "objective": m.get("objective", ""),
