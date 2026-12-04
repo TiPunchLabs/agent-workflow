@@ -545,13 +545,28 @@ export function copyLife(key) {
         task = cx.timer.after(ms, () => stop());
       });
     },
-    /** watchFolder(dir), cancelled when the copy ends. */
+    /**
+     * watchFolder(dir) behind a script promise, cancelled when the copy ends. Tasks never await a
+     * host promise directly: the c1 probe showed a task blocked on a host call (cx.sleep,
+     * nextCommand) is reported stranded on reload/switch/close, a task on a script promise is not.
+     */
     watch(watchFolder, dir) {
       const w = watchFolder(dir);
-      const stop = () => { pending.delete(stop); w.cancel?.(); };
+      const p = life.wait(w, []);
+      const stop = () => w.cancel?.();
       pending.add(stop);
-      Promise.resolve(w).then(() => pending.delete(stop), () => pending.delete(stop));
-      return w;
+      p.then(() => pending.delete(stop));
+      p.cancel = () => { stop(); pending.delete(stop); };
+      return p;
+    },
+    /** `promise` behind a script promise that settles with `onEnd` when the copy ends. */
+    wait(promise, onEnd) {
+      return new Promise((resolve, reject) => {
+        if (life.dead) return resolve(onEnd);
+        const stop = () => { pending.delete(stop); resolve(onEnd); };
+        pending.add(stop);
+        Promise.resolve(promise).then(v => { pending.delete(stop); resolve(v); }, e => { pending.delete(stop); reject(e); });
+      });
     },
   };
   copies.add(life);

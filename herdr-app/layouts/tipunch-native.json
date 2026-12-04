@@ -242,7 +242,7 @@
     "attention_zone": {
       "kind": "choice",
       "label": "Zone Attention",
-      "description": "Hauteur de la zone 02 — ATTENTION au-dessus du pilote. Compacte : résumé et premières lignes ; le compteur de l'en-tête reste visible.",
+      "description": "Hauteur de la zone 02 — ATTENTION au-dessus du pilote. Complète : ta hauteur, réduite au résumé quand rien n'attend. Compacte : 96 px. Le compteur de l'en-tête reste visible.",
       "default": "full",
       "choices": [
         {
@@ -253,16 +253,7 @@
           "value": "compact",
           "label": "Compacte"
         }
-      ],
-      "set": {
-        "compact": {
-          "decision": {
-            "size": {
-              "px": 96
-            }
-          }
-        }
-      }
+      ]
     },
     "metrics": {
       "kind": "switch",

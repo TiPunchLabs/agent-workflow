@@ -33,9 +33,12 @@ function current() {
   return {space, r, native, root: r ? dataRoot(r, space) : "", mission: native ? "" : pilotMission, pilotMission};
 }
 
-// tipunch-native only (visual review 1 F2): with nothing pending the block shrinks to its
-// content; when items come back it returns to the height it had (default 200 px).
-const EMPTY_MIN = 56, FULL_KEY = "tp-decision.fullPx", FULL_DEFAULT = 200;
+// tipunch-native only. The panel sets the 02 block height itself (layout.resize, a UI click):
+// « compact » = 96 px; « full » = the owner's height, shrunk to the summary while nothing waits
+// (visual review 1 F2). The layout option carries no `set`: a set field refuses layout.resize,
+// which is why the c1 pass saw no collapse.
+const EMPTY_MIN = 56, COMPACT_PX = 96, FULL_DEFAULT = 200;
+const FULL_KEY = "tp-decision.fullPx", APPLIED_KEY = "tp-decision.appliedPx";
 
 /** Finds a layout node by id. */
 function find(node, id) {
@@ -47,9 +50,14 @@ function find(node, id) {
   return null;
 }
 
-/** A stored number, or `fallback`. */
-function storedPx(fallback) {
-  try { const n = Number(localStorage.getItem(FULL_KEY)); return n > EMPTY_MIN ? n : fallback; } catch { return fallback; }
+/** A stored positive number, or `fallback`. */
+function storedNum(key, fallback) {
+  try { const n = Number(localStorage.getItem(key)); return n > 0 ? n : fallback; } catch { return fallback; }
+}
+
+/** Stores a number, or removes the key for null. */
+function storeNum(key, n) {
+  try { n == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(n)); } catch {}
 }
 
 /** "HH:MM" of an ISO time, else "". */
@@ -109,24 +117,21 @@ export default class AttentionPanel extends View {
   }
 
   /**
-   * Native layout: collapse the block to its content when nothing waits, restore it when items
-   * return. Called from the content's on_size_change (a host event). Skipped under the « compact »
-   * option, which owns the size. Only touches the size this panel set itself.
+   * Native layout: sets the 02 height for the option and the content. A height this panel did not
+   * set (layout default or the owner's drag) becomes the « full » height. Called from a host event
+   * (the column's on_size_change) or a task, never from render.
    */
   fit(height, empty) {
-    if (layoutOptions()?.attention_zone === "compact") return;
     const px = find(layout(), "decision")?.size?.px;
-    if (typeof px !== "number") return;
-    const collapsed = Math.max(EMPTY_MIN, Math.round(height) + 20);
-    if (empty) {
-      if (px === collapsed) return;
-      if (px > collapsed + 4 && px !== this.collapsedPx) try { localStorage.setItem(FULL_KEY, String(px)); } catch {}
-      this.collapsedPx = collapsed;
-      run("layout.resize", {id: "decision", px: collapsed});
-    } else if (px < FULL_DEFAULT && (px === this.collapsedPx || px <= collapsed)) {
-      this.collapsedPx = null;
-      run("layout.resize", {id: "decision", px: storedPx(FULL_DEFAULT)});
-    }
+    if (typeof px !== "number" || !(height > 0)) return;
+    const applied = storedNum(APPLIED_KEY, 0);
+    if (px !== applied && px > EMPTY_MIN) storeNum(FULL_KEY, px);
+    const compact = layoutOptions()?.attention_zone === "compact";
+    const want = compact ? COMPACT_PX : empty ? Math.max(EMPTY_MIN, Math.round(height) + 20) : storedNum(FULL_KEY, FULL_DEFAULT);
+    this.mode = compact;
+    if (Math.abs(px - want) <= 4) return;
+    storeNum(APPLIED_KEY, compact || empty ? want : null);
+    run("layout.resize", {id: "decision", px: want});
   }
 
   /*
@@ -174,6 +179,12 @@ export default class AttentionPanel extends View {
     if (!native) return ui;
     const empty = !!state && !state.error && !view.items.length;
     this.rows = view.items.length;
+    // An option change does not resize the column: re-fit from a task when the mode flips.
+    const compact = layoutOptions()?.attention_zone === "compact";
+    if (cx && this.colH && this.mode !== undefined && this.mode !== compact) {
+      this.mode = compact;
+      try { cx.spawn(async () => this.fit(this.colH, empty)); } catch {}
+    }
     col.on_size_change((size, c) => {
       const changed = this.colH !== size.height;
       this.colH = size.height;

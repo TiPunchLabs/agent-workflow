@@ -54,13 +54,16 @@ export default class EvidencePanel extends View {
     this.filter = "todo";
     if (host.checking?.()) return;
     this.filter = stored("filter", "todo") === "all" ? "all" : "todo";
-    // tp-evidence.filter (keys.json, `herdr-app do`) switches like the buttons.
+    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-evidence");
+    // tp-evidence.filter (keys.json, `herdr-app do`) switches like the buttons. Awaited through the
+    // copy's lifetime so a reload or close does not strand the task (AC-29).
     cx.spawn(async cx => {
       for (;;) {
-        if (await nextCommand() === "filter") this.setFilter(this.filter === "todo" ? "all" : "todo", cx);
+        const command = await this.life.wait(nextCommand(), null);
+        if (this.life.dead) return;
+        if (command === "filter") this.setFilter(this.filter === "todo" ? "all" : "todo", cx);
       }
     });
-    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-evidence");
   }
 
   /** Releases every pending wait of this copy (AC-29). */

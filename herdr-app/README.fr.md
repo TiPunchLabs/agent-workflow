@@ -93,8 +93,8 @@ toutes les 3 s (Rafraîchissement).
   cette hauteur quand des éléments arrivent, et « +N en dessous ↓ » signale les lignes hors champ) ou
   compacte (96 px) ; « Métriques dans l'en-tête » ; « Workers
   inactifs » (désactivé : workers et relecteurs inactifs, terminés ou hors ligne comptés mais non
-  listés). Compacte fixe la hauteur : le redimensionnement manuel est refusé tant que « Complète »
-  n'est pas choisie.
+  listés). Le panneau règle lui-même ces hauteurs ; une hauteur tirée à la main en « Complète » devient la
+  hauteur complète.
 - **Revenir ou retirer.** `herdr-app do layout.switch --name tipunch-mission` revient tout de
   suite au layout précédent. Pour défaire le code : `git revert` des commits S2, puis
   `herdr-app/install.sh` (l'installeur ne supprime rien : `tipunch-native.json` et les nouveaux

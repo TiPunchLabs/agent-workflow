@@ -90,7 +90,7 @@ exception: both layouts now refresh on writes plus every 15 s instead of every 3
   that size when items arrive, and « +N en dessous ↓ » announces rows below the visible part) or
   compact (96 px); « Métriques dans l'en-tête »; « Workers
   inactifs » (off: idle, finished and offline workers and reviewers are counted but not listed).
-  Compact fixes the zone height: resizing it by hand is refused until « Complète » is chosen.
+  The panel sets these heights itself; a height you drag in « Complète » becomes the full height.
 - **Switch back or remove.** `herdr-app do layout.switch --name tipunch-mission` returns to the
   previous layout at once. To undo the code: `git revert` the S2 commits, then
   `herdr-app/install.sh` (the installer never deletes: the `tipunch-native.json` file and the
