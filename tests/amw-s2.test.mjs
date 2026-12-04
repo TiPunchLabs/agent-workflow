@@ -216,7 +216,7 @@ function capabilityIssues(src) {
     for (const cap of WRITE_CAPS) if (new RegExp("\\b" + ns + "\\s*\\.\\s*" + cap + "\\b").test(code)) issues.push(`${ns}.${cap}`);
   }
   if (/"terminal\.(send|keys|type)|"(keys|send)"/.test(code)) issues.push("send/keys action");
-  for (const m of code.matchAll(/setShared\(([^,]+),/g)) if (m[1].trim() !== "SELECTED_KEY") issues.push("setShared " + m[1].trim());
+  for (const m of code.matchAll(/setShared\(([^,]+),/g)) if (!["SELECTED_KEY", "PICK_KEY", "w.key"].includes(m[1].trim())) issues.push("setShared " + m[1].trim());
   return issues;
 }
 
@@ -228,6 +228,9 @@ test("AC-23/AC-30 heuristic scan: tp-* mods and amw.js import no write capabilit
   for (const f of files) assert.deepEqual(capabilityIssues(readFileSync(f, "utf8")), [], f.pathname);
   const amw = readFileSync(new URL("../herdr-app/shared/amw.js", import.meta.url), "utf8");
   assert.match(amw, /export const SELECTED_KEY = "amw\.selected";/);
+  assert.match(amw, /export const PICK_KEY = "amw\.attention\.pick";/);
+  // `w.key` comes only from selectMissionWrite() / pickDecisionWrite(), which return one of the two keys.
+  assert.deepEqual([...amw.matchAll(/return \{key: (\w+),/g)].map(m => m[1]).sort(), ["PICK_KEY", "SELECTED_KEY"]);
 });
 
 test("heuristic scan catches aliases, dynamic imports, namespace and bracket access", () => {

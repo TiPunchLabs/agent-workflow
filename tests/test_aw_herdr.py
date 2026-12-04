@@ -768,3 +768,78 @@ def test_messages_file_is_gitignored() -> None:
         ["git", "-C", str(repo), "check-ignore", "-q", "state/messages.local.json"], check=False
     )
     assert res.returncode == 0
+
+
+DECISION_FIELDS = """
+[[missions]]
+id = "site/m5"
+project = "site"
+dir = "missions/m5"
+title = "Structured decision"
+status = "awaiting_decision"
+[[missions.decisions]]
+id = "S1"
+question = "Ship it?"
+recommendation = "Yes"
+alternative = "Wait a week"
+consequences = "Yes: live today. Wait: no risk, a week late."
+evidence = "missions/m5/report.md"
+opened_at = {opened}
+status = "open"
+"""
+
+
+def with_structured_decision(root: Path, opened: object) -> None:
+    """Add mission site/m5 with a fully filled open decision; `opened` is written as a TOML value."""
+    (root / "site" / "missions" / "m5").mkdir(parents=True, exist_ok=True)
+    text = (root / "missions.local.toml").read_text()
+    (root / "missions.local.toml").write_text(
+        text + DECISION_FIELDS.format(opened=json.dumps(opened))
+    )
+
+
+def test_consequences_and_opened_at_are_published(
+    two_projects: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_structured_decision(two_projects, "2026-12-04T13:30:52Z")
+    aw = load_aw(two_projects, monkeypatch)
+    data = aw.herdr_payload(aw.missions(), aw.projects_by_id())
+    d = data["missions"]["site/m5"]["decisions"][0]
+    assert d["consequences"] == "Yes: live today. Wait: no risk, a week late."
+    assert d["opened_at"] == "2026-12-04T13:30:52Z"
+    assert d["alternative"] == "Wait a week"
+    assert "status" not in d
+    item = next(i for i in data["attention"] if i.get("id") == "S1")
+    assert item["opened_at"] == "2026-12-04T13:30:52Z"
+    old = data["missions"]["site/m2"]["decisions"][0]
+    assert old["consequences"] == "" and old["opened_at"] == ""
+    assert next(i for i in data["attention"] if i.get("id") == "P1")["opened_at"] == ""
+
+
+OPENED_AT_CASES = json.loads(
+    (Path(__file__).parent / "fixtures" / "opened-at-cases.json").read_text()
+)
+
+
+@pytest.mark.parametrize("opened", OPENED_AT_CASES["valid"])
+def test_check_accepts_valid_opened_at(two_projects: Path, opened: str) -> None:
+    with_structured_decision(two_projects, opened)
+    res = run_aw(two_projects, "check")
+    assert res.returncode == 0, res.stdout
+
+
+@pytest.mark.parametrize("opened", OPENED_AT_CASES["invalid"])
+def test_check_rejects_bad_opened_at(two_projects: Path, opened: object) -> None:
+    with_structured_decision(two_projects, opened)
+    res = run_aw(two_projects, "check")
+    assert res.returncode == 1
+    assert "decision S1: bad opened_at" in res.stdout
+    assert (
+        not (two_projects / ".amw-herdr.json").exists()
+        or "S1" not in (two_projects / ".amw-herdr.json").read_text()
+    )
+
+
+def test_check_accepts_decisions_without_opened_at(two_projects: Path) -> None:
+    res = run_aw(two_projects, "check")
+    assert res.returncode == 0, res.stdout

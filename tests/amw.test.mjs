@@ -129,7 +129,9 @@ test("liveWaiting: the one rule for live agents — blocked only", () => {
   const missions = {"app/m1": {project: "app"}};
   const item = liveWaiting({address: "t7", status: "blocked", name: "review", mission: "app/m1"}, missions, {dialog: "Dialogue bloqué"});
   assert.deepEqual(item, {kind: "dialog", label: "Dialogue bloqué", mission: "app/m1", project: "app",
-    text: "Réponse attendue · review", address: "t7"});
+    text: "Réponse attendue · review", address: "t7", since: null});
+  // S3: the agent's own state time travels with the item (shown labelled, never as a human wait)
+  assert.equal(liveWaiting({address: "t7", status: "blocked", agent: {since: 1700000000000}}, missions, {}).since, 1700000000000);
   for (const status of ["idle", "working", "done", "offline"])
     assert.equal(liveWaiting({address: "t1", status, mission: "app/m1"}, missions, {}), null, status);
   assert.equal(liveWaiting({address: "t1", status: "mystery"}, missions, {}), null, "unknown state is explicitly not waiting");

@@ -31,6 +31,7 @@ terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` génér
 | `mods/tp-missions` | 04 — Missions (tipunch-native) : missions ouvertes par projet ; un clic sélectionne la mission que montrent les panneaux |
 | `mods/tp-context` | 05 — Contexte (tipunch-native) : mission sélectionnée, dossier montré par Files/Changes, ligne d'écart et « Voir l'exécuteur » |
 | `mods/tp-tabs` | bande d'onglets de la pile de contexte (Validation, Files, Changes, Report) |
+| `mods/tp-attention` | centre d'attention (S3) : dialogue ouvert depuis le compteur de l'en-tête ou un toast ; tout ce qui attend, par projet et mission, détail de décision, navigation ; n'enregistre rien |
 | `mods/tp-report` | onglet Report (tipunch-native) : `report.md`, revues et `mission.md` de la mission, Markdown en lecture seule |
 | `shared/amw.js` | liaison des rôles et lecture des données, copié dans chaque mod par l'installeur |
 | `install.sh` | installeur idempotent |
@@ -59,7 +60,7 @@ une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a
 
 ```
 ┌ ◧ TiPunch Labs / AMW  pilote t2 · espace   ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
-│ Spaces        │ 02 — ATTENTION (complète ou compacte)   │ 05 — CONTEXTE mission · ligne dossier  │
+│ Spaces        │ 02 — ATTENTION (masquée par défaut)     │ 05 — CONTEXTE mission · ligne dossier  │
 │ 04 — MISSIONS │ onglets + terminal du pilote            │ Validation | Files | Changes | Report  │
 │ 01 — ÉQUIPE   │                                         │ (files / changes natifs, bare)         │
 └───────────────┴─────────────────────────────────────────┴────────────────────────────────────────┘
@@ -77,7 +78,7 @@ une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a
   worktree. Le panneau Changes a une zone de commit (`git add -A` + `git commit`) : un clic là
   commite dans le dépôt affiché.
 - **Compteurs de l'en-tête** : `.amw-herdr.json` (`missions`, `counts.done`) et agents vivants ;
-  un champ absent s'affiche « — », jamais 0. Le compteur d'attention est la liste de 02 — Attention.
+  un champ absent s'affiche « — », jamais 0. Le compteur d'attention est la liste du centre d'attention (et de 02 — Attention si affichée).
 - **Onglet Report** : lit `report.md`, `review-N.md`, `review-N-claude.md` et `mission.md` dans le
   dossier de mission (`missions[].dir`) ; un lien vers l'un d'eux l'ouvre dans l'onglet, les autres liens ne s'ouvrent pas.
 - **Rafraîchissement.** Toutes les 3 s tant que la fenêtre est visible, chaque panneau relit
@@ -86,10 +87,12 @@ une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a
   attente était signalé comme tâche bloquée à chaque rechargement, changement de layout et
   fermeture, et restait muet après `install.sh` dans le bac à sable. Chaque panneau libère ses
   minuteurs quand il se ferme ou est rechargé.
-- **Options** (Réglages › Look, quand tipunch-native est affiché) : « Zone Attention » complète
-  (défaut : la zone suit son contenu, du seul résumé quand rien n'attend jusqu'à ta hauteur
+- **Options** (Réglages › Look, quand tipunch-native est affiché) : « Zone Attention » masquée
+  (défaut depuis S3 : zone 02 retirée, le centre d'attention ouvert depuis « ATTENTION · N » la
+  remplace et le terminal du pilote récupère sa hauteur) ou complète (la zone suit son contenu, du seul résumé quand rien n'attend jusqu'à ta hauteur
   enregistrée, et « +N en dessous ↓ » signale les lignes hors champ) ou
-  compacte (96 px) ; « Métriques dans l'en-tête » ; « Workers
+  compacte (96 px) ;
+  « Notifications d'attention » (actives par défaut) ; « Métriques dans l'en-tête » ; « Workers
   inactifs » (désactivé : workers et relecteurs inactifs, terminés ou hors ligne comptés mais non
   listés). Le panneau règle lui-même ces hauteurs ; une hauteur tirée à la main en « Complète » devient la
   hauteur complète.
@@ -133,6 +136,52 @@ bin/aw herdr say "text" [--mission <id>]   # message to the owner; --clear when 
 Labels : `amw.role` (`pilot` | `worker` | `reviewer`), `amw.name`, `amw.mission`, et sur le
 pilote `amw.root` (le dossier qui contient `.amw-herdr.json`). Règles complètes : `CLAUDE.fr.md` §4c.
 
+## Le centre d'attention et les notifications (S3)
+
+`ATTENTION · N` dans l'en-tête (tipunch-native) est un bouton : il ouvre le centre d'attention,
+un dialogue au-dessus de la fenêtre, de 760 px de large et aussi haut que son contenu (une liste
+courte reste petite ; une longue est plafonnée par Herdr près de la hauteur de la fenêtre et défile). Un second clic, le « × » ou
+Échap le ferme, et le clavier revient au terminal qui l'avait.
+
+- **Le même compte partout.** L'en-tête, le centre, les marqueurs « ● N en attente » de
+  04 — Missions, les métriques et la zone 02 lisent la même liste (`attentionView()` puis
+  `attentionCounts()` dans `shared/amw.js`). Des données illisibles ou périmées affichent
+  « ATTENTION — », jamais 0.
+- **Ordre.** Les éléments généraux (messages du pilote sans mission) d'abord, puis par projet,
+  puis par mission, dans l'ordre publié. Sélectionner une mission ne réordonne jamais le centre.
+- **Vue de décision.** « Voir la décision → » montre, dans cet ordre : question, recommandation
+  du pilote, action attendue (répondre dans le terminal du pilote), puis alternative,
+  conséquences et preuves. Les champs absents sont nommés (« Non enregistrées : … »), jamais
+  inventés. Les champs viennent de `[[missions.decisions]]` (`question`, `recommendation`,
+  `alternative`, `consequences`, `evidence`, `opened_at`).
+- **Durée d'attente.** « en attente depuis … » uniquement depuis le `at` d'un message ou
+  l'`opened_at` d'une décision. Le reste n'affiche aucune durée. Un agent bloqué affiche « agent
+  bloqué depuis … (état Herdr) », l'heure de son état, pas l'attente du propriétaire.
+- **Navigation.** « Répondre au pilote ↗ » donne le focus au terminal du pilote ; « Voir l'agent ↗ »
+  à l'agent bloqué ; « Mission » la sélectionne (`amw.selected`) ; « Rapport » / « Validation » la
+  sélectionnent et ouvrent cet onglet de contexte. Tous ferment le centre sauf « Mission ».
+- **« nouveau ».** Éléments absents de l'écran à la dernière fermeture du centre (mémorisés par
+  racine de données, sur cette machine).
+- **Notifications.** `tp-brand` est le seul émetteur. À l'apparition d'une nouvelle décision,
+  mission bloquée, mission en attente de décision, mission « à toi » ou message du pilote, il
+  lève un toast dans l'app (plusieurs nouveautés : un toast groupé). Décisions et missions
+  bloquées ou « à toi » : point lime, 60 s ; messages : point neutre, durée par défaut (le toast
+  livré colore son point selon le niveau : AMW utilise le niveau `error` pour le lime « blocked »
+  et `success` pour le neutre ; le niveau n'a pas d'autre sens). Un
+  clic sur le toast ouvre le centre. Chaque élément n'est notifié qu'une fois (clés mémorisées
+  par racine de données, conservées au redémarrage) : après un redémarrage, les éléments déjà
+  notifiés restent silencieux et seuls ceux ouverts pendant l'arrêt de l'app lèvent un toast
+  (groupé s'il y en a plusieurs). La toute première lecture sur une machine enregistre l'arriéré
+  sans toast. Si les clés mémorisées sont illisibles, la lecture suivante les réenregistre sans
+  toast. Les dialogues d'agent bloqué sont notifiés par Herdr lui-même, pas par
+  AMW. Désactiver avec « Notifications d'attention ». Seul `tipunch-native` notifie :
+  `tipunch-mission` ne lève aucun toast AMW, comme avant S3. Les toasts restent dans l'app : un toast
+  peut expirer pendant que la fenêtre est cachée derrière une autre ; le compteur reste.
+- **Limites.** Un toast cliqué alors que le centre est déjà ouvert le ferme (`mod.open` bascule) ;
+  un nouveau clic le rouvre. Les toasts s'affichent en bas à droite, où Herdr les place : en
+  1280×720, un toast de décision de 60 s recouvre le bas (environ 100 px) de 03 — Validation
+  jusqu'à son expiration ou un clic.
+
 ## Ce que montre la zone Attention
 
 Une ligne par élément : la mission suivie d'abord, puis les éléments sans mission, puis les
@@ -174,6 +223,14 @@ mod pour `keys.json` : `tp-evidence.filter`.
 
 ## Ce que les panneaux ne font pas
 
+- Le centre d'attention n'enregistre aucune réponse et ne change aucune décision : le
+  propriétaire répond dans le terminal du pilote, le pilote met le registre à jour. Ses seules
+  commandes sont `agent.focus`, `layout.show`, `layout.select`, `closeOverlay`, la sélection
+  `amw.selected` et l'effacement de `amw.attention.pick` (la décision qu'un autre appelant lui a
+  demandé de montrer). Ces étapes de navigation sont exportées par `shared/amw.js`
+  (`focusPilotCommand`, `focusAgentCommand`, `contextCommands`, `selectMissionWrite`,
+  `pickDecisionWrite`, `runCommands`) pour être réutilisées ; un test vérifie que chaque `run()` des `tp-*` est une commande de navigation
+  et que seul `tp-brand` notifie.
 - Sélectionner une mission (tipunch-native) ne change que l'état d'interface de Herdr (`amw.selected`), jamais un label, un fichier ni le registre. Aucun mod `tp-*` n'exécute `exec`, `hc`, `send` ni `keys`.
 - Connu, préexistant : la bande `tabs` livrée affiche des boutons « Files » / « Changes » quand `workspace.panels` les active ; ces layouts n'ont pas de nœud `panel`, un clic ne fait que deux toasts d'erreur.
 - Ils ne déduisent jamais un rôle d'un nom de modèle, d'un nombre d'agents, d'un nom d'onglet

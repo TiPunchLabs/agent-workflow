@@ -162,6 +162,11 @@ action identifiée sur une mission identifiée** : cite-la avec sa date dans `mi
 dans le `status` de la décision. Les blocages d'accès, critères contradictoires et
 tentatives épuisées remontent avec une recommandation et les conséquences. Ne demande
 jamais au propriétaire de copier un rapport, d'acheminer un prompt ou de lire un log entier.
+Quand tu ouvres une décision pour le propriétaire, enregistre-la dans `[[missions.decisions]]`
+avec `question`, `recommendation`, `alternative`, `consequences` (ce que change chaque option,
+risques compris) et `opened_at` (UTC, par exemple `2026-12-04T13:30:52Z`), et `evidence` quand
+un fichier l'appuie. Le centre d'attention affiche ces champs tels quels ; un champ vide est
+signalé manquant, jamais inventé. `bin/aw check` rejette un `opened_at` mal formé.
 
 ## 4. Transmission à un agent Herdr (à chaque fois)
 
@@ -343,8 +348,10 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
 - Enregistre les critères de chaque mission dans `[[missions.criteria]]` dès le cadrage, et mets
   à jour leur `status` quand une preuve ou une revue les confirme : la vue d'ensemble Validation
   les liste pour toutes les missions actives.
-- La zone Attention liste ce qui attend le propriétaire sur toutes les missions actives. Elle
-  n'est vraie que si le registre l'est : enregistrer chaque question posée au propriétaire comme
+- Le centre d'attention (en-tête `ATTENTION · N`, ouvert d'un clic ou depuis un toast) et la
+  zone Attention (zone 02, sauf si masquée) listent ce qui attend le propriétaire sur toutes
+  les missions actives. Une nouvelle décision, mission bloquée ou message du pilote lève un
+  seul toast dans l'app. Ils ne sont vrais que si le registre l'est : enregistrer chaque question posée au propriétaire comme
   décision ouverte (ou message `herdr say`) et la clore une fois répondue ; tenir
   `version_under_review` à jour.
 - Un pilote relancé dans un nouveau terminal relance `bin/aw herdr pilot` ; d'ici là le
