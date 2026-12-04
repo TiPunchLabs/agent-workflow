@@ -94,6 +94,9 @@ ayant leur propre `workflow_doc` conservent ses règles spécifiques (isolation,
    limite de coût. Ambiguïté réversible → hypothèse explicite. Décision importante → une
    seule demande groupée : recommandation + une alternative concrète + conséquence ; le
    travail commun continue.
+   Évolution d'AMW lui-même : **Native First — Extend Second — Build Last**. Vérifie d'abord la
+   capacité native réelle, réutilise-la ou adapte-la légèrement, ne construis que ce qui manque,
+   et consigne l'arbitrage dans `mission.md` ([ADR 0016](docs/adr/0016-native-first.fr.md)).
 2. **Découpage** — étapes vérifiables : but, entrées, dépendances, livrable, vérification.
    Sujet incertain → d'abord une courte exploration ou un prototype. Parallèle seulement
    quand les fichiers et les effets sont isolés (worktrees séparés). Consigne les étapes

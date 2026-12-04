@@ -89,6 +89,9 @@ with their own `workflow_doc` keep its specific rules (isolation, snapshots).
    authorized, iteration cap (`max_reviews`; default 2 correction cycles) and cost limit.
    Reversible ambiguity → explicit assumption. Material decision → one grouped request:
    recommendation + one concrete alternative + consequence; common work continues.
+   Evolution of AMW itself: **Native First — Extend Second — Build Last**. Check the real native
+   capability first, reuse or lightly adapt it, build only what is missing, and record the
+   trade-off in `mission.md` ([ADR 0016](docs/adr/0016-native-first.md)).
 2. **Split** — verifiable steps: goal, inputs, dependencies, deliverable, verification.
    Uncertain subject → short exploration or prototype first. Parallel only when files and
    effects are isolated (separate worktrees). Record steps in `missions.local.toml`.

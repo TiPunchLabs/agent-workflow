@@ -23,6 +23,7 @@ The operating rules themselves are in [`../../CLAUDE.md`](../../CLAUDE.md) and [
 | [0013](0013-herdr-app-default-window-label-roles.md) | Herdr App is the default pilot window; roles come from terminal labels | Accepted | 2026-11-28 |
 | [0014](0014-pre-approved-reviewer-wrappers.md) | Pre-approved wrappers for the Codex reviewer | Superseded by 0015 | 2026-11-28 |
 | [0015](0015-installed-trusted-reviewer-wrappers.md) | Reviewer wrappers run as installed trusted copies | Accepted | 2026-12-02 |
+| [0016](0016-native-first.md) | Native First — Extend Second — Build Last for AMW evolutions | Accepted | 2026-12-04 |
 
 Dates of 0004–0009 are those of the first commit that records the decision (`35357f4`); see each
 record.
