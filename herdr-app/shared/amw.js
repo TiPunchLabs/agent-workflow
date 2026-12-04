@@ -285,3 +285,221 @@ export function criteriaOverview(data, focusId, todoOnly) {
 export function criteriaRatio(counts) {
   return counts.passed + "/" + counts.total + " OK" + (counts.failed ? " · " + counts.failed + " en échec" : "");
 }
+
+// ---------------------------------------------------------------------------
+// S2 — native layout (tipunch-native). Everything below is pure or takes the host
+// functions as arguments, so it runs under node --test. Mods opt in with props.native.
+
+/** True when the mod copy belongs to the S2 layout (tipunch-native sets props.native). */
+export function isNative(props) {
+  return !!props && props.native === true;
+}
+
+/** Strip trailing slashes ("/" stays "/"). */
+function trimPath(p) {
+  const s = String(p || "");
+  return s.length > 1 ? s.replace(/\/+$/, "") : s;
+}
+
+/** True when `path` is `root` or inside it, on path-segment boundaries ("/a" does not hold "/a-b"). */
+export function withinFolder(path, root) {
+  const p = trimPath(path), r = trimPath(root);
+  if (!p || !r || !p.startsWith("/") || !r.startsWith("/")) return false;
+  return p === r || p.startsWith(r === "/" ? "/" : r + "/");
+}
+
+export const SELECTED_KEY = "amw.selected";
+
+/**
+ * The mission the panels show. A click stores {id, base} in shared state (UI state only);
+ * it wins while `base` is still the pilot's amw.mission and the mission is still published.
+ * A later `bin/aw herdr focus` (another pilot mission) or a closed mission falls back to the
+ * pilot's mission, without writing anything. Returns {id, source: "click"|"pilot"|"none"}.
+ */
+export function selectedMission(value, pilotMission, data) {
+  const missions = data && typeof data.missions === "object" && data.missions || {};
+  const pilot = typeof pilotMission === "string" ? pilotMission : "";
+  if (value && typeof value === "object" && typeof value.id === "string" && value.id
+    && (value.base || "") === pilot && missions[value.id]) return {id: value.id, source: "click"};
+  if (pilot && missions[pilot]) return {id: pilot, source: "pilot"};
+  if (pilot && !data) return {id: pilot, source: "pilot"};
+  return {id: "", source: "none"};
+}
+
+/** The shared value a click on mission `id` stores. */
+export function selectionValue(id, pilotMission) {
+  return {id: String(id || ""), base: typeof pilotMission === "string" ? pilotMission : ""};
+}
+
+/** Folder a mission's work happens in: its worktree, else its project's path, else "". */
+export function expectedFolder(data, id) {
+  const m = data?.missions?.[id];
+  if (!m) return "";
+  if (typeof m.worktree === "string" && m.worktree.startsWith("/")) return trimPath(m.worktree);
+  const p = data?.projects?.[m.project]?.path;
+  return typeof p === "string" && p.startsWith("/") ? trimPath(p) : "";
+}
+
+/**
+ * What the native Files and Changes tabs show compared with the selected mission.
+ * `where` = {folder, on}: the folder those mods resolve (pane cwd, else focused cwd, else
+ * space folder) and its machine. The most specific published mission folder holding `folder`
+ * owns it. Returns {state, folder, expected, executors, sharedWith}; state is one of
+ * none | remote | unknown | match | shared | mismatch.
+ */
+export function nativeContext(where, selectedId, data, members) {
+  const folder = trimPath(where?.folder);
+  const base = {folder, expected: "", executors: [], sharedWith: 0};
+  if (!selectedId) return {...base, state: "none"};
+  const executors = (members || []).filter(m => m.role === "worker" && m.mission === selectedId && m.status !== "offline")
+    .map(m => ({address: m.address, name: m.name || m.address}));
+  if (where?.on) return {...base, executors, state: "remote"};
+  const expected = expectedFolder(data, selectedId);
+  if (!expected || !folder) return {...base, expected, executors, state: "unknown"};
+  const ids = Object.keys(data?.missions || {});
+  const owners = ids.map(id => [id, expectedFolder(data, id)]).filter(([, f]) => f && withinFolder(folder, f));
+  const longest = Math.max(-1, ...owners.map(([, f]) => f.length));
+  const best = owners.filter(([, f]) => f.length === longest);
+  if (best.some(([id]) => id === selectedId)) {
+    const sharedWith = best.length - 1;
+    return {...base, expected, executors, sharedWith, state: sharedWith ? "shared" : "match"};
+  }
+  return {...base, expected, executors, state: "mismatch"};
+}
+
+/** The French line tp-context shows for a nativeContext() result (never names the mission on a mismatch). */
+export function nativeContextLine(c) {
+  const f = c.folder || "?";
+  switch (c.state) {
+    case "none": return "Files/Changes montrent " + f + " (aucune mission sélectionnée)";
+    case "remote": return "Files/Changes montrent un dossier distant (" + f + ") : comparaison impossible";
+    case "unknown": return "Dossier de la mission inconnu ; Files/Changes montrent " + f;
+    case "match": return "Files/Changes : " + f + " = dossier de la mission";
+    case "shared": return "Files/Changes : " + f + " = dossier du projet, partagé avec " + plural(c.sharedWith, "autre mission");
+    default: return c.executors.length
+      ? "Files/Changes montrent " + f + ", pas " + c.expected
+      : "Aucun terminal pour cette mission : Files/Changes montrent " + f;
+  }
+}
+
+const ACTIVE_STATUSES = new Set(["in_progress", "in_review", "correcting"]);
+
+/**
+ * Header counters, each from one explicit field (s2a-design.md §6). A field missing from the
+ * data gives null (shown "—"), never 0. `view` is attentionView(); `members` roster().members.
+ */
+export function metricsView(data, view, members) {
+  const missions = data && typeof data.missions === "object" && data.missions ? Object.values(data.missions).filter(m => m && typeof m === "object") : null;
+  const workers = (members || []).filter(m => m.role === "worker");
+  const items = view?.items || [];
+  return {
+    open: missions ? missions.length : null,
+    active: missions ? missions.filter(m => ACTIVE_STATUSES.has(m.status)).length : null,
+    blocked: missions ? missions.filter(m => m.status === "blocked").length : null,
+    attention: data && !view?.outdated ? items.length : null,
+    waitingMissions: data && !view?.outdated ? new Set(items.map(i => i.mission).filter(Boolean)).size : null,
+    decisions: missions ? missions.reduce((n, m) => n + (Array.isArray(m.decisions) ? m.decisions.length : 0), 0) : null,
+    workers: workers.length,
+    working: workers.filter(m => m.status === "working").length,
+    done: Number.isInteger(data?.counts?.done) ? data.counts.done : null,
+  };
+}
+
+/** Short header pieces for metricsView(): [[text, emphasis]]; null counts read "—". */
+export function metricsParts(m) {
+  const n = v => v == null ? "—" : String(v);
+  return [
+    [n(m.open) + " ouvertes", false],
+    [n(m.blocked) + " bloquée" + (m.blocked > 1 ? "s" : ""), !!m.blocked],
+    [m.working + "/" + m.workers + " workers actifs", false],
+    [n(m.done) + " terminées", false],
+  ];
+}
+
+/**
+ * Left-column list: projects that have open missions, their missions (selected and waiting
+ * ones flagged), and how many other onboarded projects have none. Order: project id, then
+ * mission id. Returns {groups: [{project, missions: [{id, title, status, decisions, waiting,
+ * selected}]}], idleProjects}.
+ */
+export function missionList(data, selectedId, items) {
+  const missions = data && typeof data.missions === "object" && data.missions || {};
+  const waiting = new Set((items || []).map(i => i.mission).filter(Boolean));
+  const byProject = new Map();
+  for (const [id, m] of Object.entries(missions)) {
+    if (!m || typeof m !== "object") continue;
+    const p = typeof m.project === "string" ? m.project : "";
+    if (!byProject.has(p)) byProject.set(p, []);
+    byProject.get(p).push({
+      id, title: typeof m.title === "string" && m.title ? m.title : id, status: typeof m.status === "string" ? m.status : "",
+      decisions: Array.isArray(m.decisions) ? m.decisions.length : 0, waiting: waiting.has(id), selected: id === selectedId,
+    });
+  }
+  const groups = [...byProject.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([project, list]) => ({project, missions: list.sort((a, b) => a.id.localeCompare(b.id))}));
+  const known = data && typeof data.projects === "object" && data.projects ? Object.keys(data.projects) : null;
+  return {groups, idleProjects: known ? known.filter(p => !byProject.has(p)).length : null};
+}
+
+/** True when a watchFolder batch may concern `file` (in folder `root`): the root itself (overflow) or that file. */
+export function batchTouches(batch, root, file) {
+  const r = trimPath(root);
+  return (batch || []).some(p => trimPath(p) === r || p === r + "/" + file);
+}
+
+/**
+ * Reloads on writes instead of polling. Loops `watchFolder(root())` and calls `onChange()` when
+ * a batch touches `file`; a new root is picked up at the next batch (call the returned cancel()
+ * to wake it). If a watch is rejected (tree too big, remote), calls `onFail(error)` once and ends:
+ * the mod then falls back to a slow timer. `alive()` false ends the loop.
+ */
+export function watchData(watchFolder, root, file, onChange, onFail, alive = () => true) {
+  let current = null, stopped = false;
+  const loop = (async () => {
+    while (!stopped && alive()) {
+      const dir = root();
+      if (!dir) return;
+      try {
+        current = watchFolder(dir);
+        const batch = await current;
+        if (stopped || !alive()) return;
+        if (!batch.length || batchTouches(batch, dir, file)) onChange();
+      } catch (e) {
+        onFail(e);
+        return;
+      }
+    }
+  })();
+  return {
+    loop,
+    wake() { current?.cancel?.(); },
+    stop() { stopped = true; current?.cancel?.(); },
+  };
+}
+
+/**
+ * Artifacts the Report tab can show for a mission folder, probed with readTextFile (no folder
+ * listing exists): report.md, then review-N.md / review-N-claude.md for N = 1.. until both are
+ * missing (at most 9), latest first, then mission.md. Resolves [{key, label, path, text}].
+ */
+export async function reportSources(read, dir) {
+  const d = trimPath(dir);
+  if (!d.startsWith("/")) return [];
+  const get = async name => {
+    try { const text = await read(d + "/" + name); return typeof text === "string" ? text : null; } catch { return null; }
+  };
+  const out = [];
+  const report = await get("report.md");
+  if (report != null) out.push({key: "report", label: "Rapport", path: d + "/report.md", text: report});
+  const reviews = [];
+  for (let n = 1; n <= 9; n++) {
+    const codex = await get("review-" + n + ".md"), claude = await get("review-" + n + "-claude.md");
+    if (codex == null && claude == null) break;
+    if (codex != null) reviews.push({key: "review-" + n, label: "Revue " + n, path: d + "/review-" + n + ".md", text: codex});
+    if (claude != null) reviews.push({key: "review-" + n + "-claude", label: "Revue " + n + " (Claude)", path: d + "/review-" + n + "-claude.md", text: claude});
+  }
+  out.push(...reviews.reverse());
+  const mission = await get("mission.md");
+  if (mission != null) out.push({key: "mission", label: "Mission", path: d + "/mission.md", text: mission});
+  return out;
+}
