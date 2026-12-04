@@ -512,20 +512,27 @@ export const SLOW_MS = 15000;
  * Keeps a panel's data current without a 3 s poll: calls `changed(cx)` on every write of
  * <root>/.amw-herdr.json seen by watchFolder; the mod then marks itself dirty and re-renders, and
  * its render loads (round 2 of the sandbox: loads started from this async task never settled, so
- * every load starts from render, which also covers start-up and relabels). If the watch is rejected or there is no root yet,
- * falls back to a slow loop (SLOW_MS) that skips work while the window is hidden. Uses only
+ * every load starts from render, which also covers start-up and relabels). A watch that ends is
+ * re-armed after 2 s with a reload; after 3 failures in a row it waits SLOW_MS once. Uses only
  * cx.spawn / cx.sleep (no cx.timer task left behind on reload).
  */
 export function followData(host, cx, rootOf, changed) {
   if (host.checking?.()) return;
   cx.spawn(async cx => {
     // No root yet (terminal labels not read at first render): wait for it before watching.
-    while (!rootOf()) await cx.sleep(1000);
-    const w = watchData(host.watchFolder, rootOf, DATA_FILE, () => changed(cx), () => {});
-    await w.loop;
+    // A watch that fails (final sandbox pass: the data file moved out and back) is re-armed after
+    // a short pause, with a reload, instead of leaving the panel on the 15 s loop. Three quick
+    // failures in a row switch to the slow loop for one period before trying again.
+    let failures = 0;
     for (;;) {
-      await cx.sleep(SLOW_MS);
-      if (host.window?.()?.visible !== false) changed(cx);
+      while (!rootOf()) await cx.sleep(1000);
+      let failed = false;
+      const w = watchData(host.watchFolder, rootOf, DATA_FILE, () => { failures = 0; changed(cx); }, () => { failed = true; });
+      await w.loop;
+      changed(cx);
+      failures = failed ? failures + 1 : 0;
+      await cx.sleep(failures >= 3 ? SLOW_MS : 2000);
+      if (failures >= 3) failures = 0;
     }
   });
 }
