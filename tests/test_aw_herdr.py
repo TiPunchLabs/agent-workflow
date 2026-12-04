@@ -123,6 +123,37 @@ def test_payload_has_open_missions_criteria_and_open_decisions(
     assert "audit" not in m
 
 
+def test_payload_publishes_paths_and_done_count(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S2 fields: project paths, mission worktree and absolute dir, count of done missions."""
+    aw = load_aw(registry, monkeypatch)
+    data = aw.herdr_payload(aw.missions(), aw.projects_by_id())
+    assert data["schema"] == 3
+    assert data["projects"] == {"app": {"path": f"{registry}/app"}}
+    m = data["missions"]["app/m1"]
+    assert m["worktree"] == f"{registry}/wt"
+    assert m["dir"] == f"{registry}/app/missions/m1"
+    assert data["counts"] == {"done": 1}
+
+
+def test_payload_keeps_absolute_dir_and_empty_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An absolute dir is kept as is; a missing worktree is published as ""; unknown projects are not counted."""
+    (tmp_path / "projects.local.toml").write_text(PROJECTS.format(root=tmp_path))
+    (tmp_path / "missions.local.toml").write_text(
+        "schema = 1\n"
+        f'[[missions]]\nid = "app/a"\nproject = "app"\ndir = "{tmp_path}/abs"\ntitle = "A"\nstatus = "planned"\n'
+        '[[missions]]\nid = "gone/x"\nproject = "gone"\ndir = "x"\ntitle = "X"\nstatus = "done"\n'
+    )
+    aw = load_aw(tmp_path, monkeypatch)
+    data = aw.herdr_payload(aw.missions(), aw.projects_by_id())
+    assert data["missions"]["app/a"]["dir"] == f"{tmp_path}/abs"
+    assert data["missions"]["app/a"]["worktree"] == ""
+    assert data["counts"] == {"done": 0}
+
+
 def test_publish_is_idempotent_and_tracks_registry(
     registry: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

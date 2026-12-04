@@ -73,4 +73,4 @@ for m in "$stage"/mods/*/; do
 	herdr-app check "$dest/mods/$(basename "$m")" >/dev/null
 done
 echo "installed into $dest: $added added, $updated updated, $unchanged unchanged; backup: ${backup:-none}"
-echo "show it: herdr-app do layout.switch --name tipunch-mission"
+echo "show it: herdr-app do layout.switch --name tipunch-native   (previous layout: --name tipunch-mission)"

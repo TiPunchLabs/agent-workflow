@@ -1,0 +1,25 @@
+// Recording stand-ins for gpui-kit, gpui-base and herdr: every element keeps its text children,
+// and any styling call is accepted and ignored. Only what the tested renderers touch is real.
+export const state = {props: {native: true}, shared: {}};
+
+function el() {
+  const node = {kids: []};
+  const proxy = new Proxy(node, {
+    get: (o, k) => k === "kids" ? o.kids : k === "then" ? undefined
+      : k === "child" ? c => (o.kids.push(c), proxy) : () => proxy,
+  });
+  return proxy;
+}
+/** Text lines of an element tree, depth first. */
+export function texts(n) {
+  if (typeof n === "string") return [n];
+  return (n?.kids ?? []).flatMap(texts);
+}
+export class View {}
+export const div = el, v_flex = el, h_flex = el;
+export const theme = () => new Proxy({}, {get: (_o, k) => String(k)});
+export const props = () => state.props;
+export const shared = k => state.shared[k];
+export const agents = () => [], spaces = () => [], terminals = () => [];
+export const readTextFile = async () => "", nextCommand = () => new Promise(() => {});
+export const checking = () => true;

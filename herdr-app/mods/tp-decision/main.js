@@ -1,8 +1,9 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, run, theme} from "herdr";
+import {agents, spaces, terminals, readTextFile, run, theme, props, shared, layout, layoutOptions} from "herdr";
 import * as host from "herdr";
-import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionLine} from "./amw.js";
+import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionLine, activeMission,
+  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE} from "./amw.js";
 
 function line(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
@@ -19,10 +20,45 @@ function button(label, id, action) {
     .hover(s => s.bg(t.hover)).on_click(action).child(label);
 }
 
+/**
+ * Space, roster, data root and the mission shown. Outside tipunch-native (no props.native) the
+ * mission is the pilot's amw.mission and the load key includes it, as before S2. In tipunch-native
+ * the load key is the root only and the mission is resolved at render by selectedMission().
+ */
 function current() {
   const space = spaces().find(s => s.active);
   const r = space ? roster(terminals(), agents(), space.id) : null;
-  return {space, r, root: r ? dataRoot(r, space) : "", mission: r?.mission || ""};
+  const native = isNative(props());
+  const pilotMission = r?.mission || "";
+  return {space, r, native, root: r ? dataRoot(r, space) : "", mission: native ? "" : pilotMission, pilotMission};
+}
+
+// tipunch-native only. The panel sets the 02 block height itself (layout.resize, a UI click):
+// « compact » = 96 px; « full » = the content's height, between the summary and the owner's height
+// (layout default or drag): shrunk to the summary while nothing waits (visual review 1 F2), and no
+// taller than its rows when a few wait (visual review 2 F1). The layout option carries no `set`: a set field refuses layout.resize,
+// which is why the c1 pass saw no collapse.
+const EMPTY_MIN = 56, COMPACT_PX = 96, FULL_DEFAULT = 200;
+const FULL_KEY = "tp-decision.fullPx", APPLIED_KEY = "tp-decision.appliedPx";
+
+/** Finds a layout node by id. */
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** A stored positive number, or `fallback`. */
+function storedNum(key, fallback) {
+  try { const n = Number(localStorage.getItem(key)); return n > 0 ? n : fallback; } catch { return fallback; }
+}
+
+/** Stores a number, or removes the key for null. */
+function storeNum(key, n) {
+  try { n == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(n)); } catch {}
 }
 
 /** "HH:MM" of an ISO time, else "". */
@@ -35,11 +71,38 @@ export default class AttentionPanel extends View {
   init(_props, cx) {
     this.state = null;
     this.guard = loadGuard();
-    if (host.checking?.()) return;
+    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-decision");
+  }
+
+  /** Releases every pending wait of this copy (AC-29). */
+  async close() {
+    this.life?.end();
+  }
+
+  /** Load when the shown key changed (start, relabel, new root) or the poll saw a change. */
+  sync(cx) {
+    const {root, mission} = current();
+    if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;
+    this.dirty = false;
     this.refresh(cx);
-    cx.timer.every(3000, cx => {
-      if (host.window?.()?.visible !== false) this.refresh(cx);
-    });
+  }
+
+  /** Height of attention row n, for the overflow cue. */
+  rowSize(n, h) {
+    (this.rowH ??= [])[n] = h;
+  }
+
+  /** How many of `count` rows end below the visible block (needs the measured heights). */
+  hiddenRows(count) {
+    if (!count || !this.rootH || !this.colH || !this.rowH) return 0;
+    const rows = this.rowH.slice(0, count).reduce((a, h) => a + (h || 0) + 4, 0);
+    let y = this.colH - rows + 10;
+    let shown = 0;
+    for (let n = 0; n < count; n++) {
+      y += (this.rowH[n] || 0) + 4;
+      if (y - 4 <= this.rootH - 10) shown++;
+    }
+    return count - shown;
   }
 
   refresh(cx) {
@@ -54,6 +117,26 @@ export default class AttentionPanel extends View {
       fn => cx.spawn(fn));
   }
 
+  /**
+   * Native layout: sets the 02 height for the option and the content. A height this panel did not
+   * set (layout default or the owner's drag) becomes the « full » height. Called from a host event
+   * (the column's on_size_change) or a task, never from render.
+   */
+  fit(height, empty) {
+    const px = find(layout(), "decision")?.size?.px;
+    if (typeof px !== "number" || !(height > 0)) return;
+    const applied = storedNum(APPLIED_KEY, 0);
+    if (px !== applied && px > EMPTY_MIN) storeNum(FULL_KEY, px);
+    const compact = layoutOptions()?.attention_zone === "compact";
+    const full = storedNum(FULL_KEY, FULL_DEFAULT);
+    const content = Math.max(EMPTY_MIN, Math.round(height) + 20);
+    const want = compact ? COMPACT_PX : empty ? content : Math.min(full, content);
+    this.mode = compact;
+    if (Math.abs(px - want) <= 4) return;
+    storeNum(APPLIED_KEY, want === full ? null : want);
+    run("layout.resize", {id: "decision", px: want});
+  }
+
   /*
    * The block is 200 px high (layouts/tipunch-mission.json) and scrolls: a one-line summary,
    * the focused mission on one line, then one row per waiting item across every published
@@ -61,34 +144,60 @@ export default class AttentionPanel extends View {
    * the rows below are one scroll away, never dropped. Waiting = bin/aw attention_items()
    * for published items + amw.js liveWaiting() for live agents (R2), nothing decided here.
    */
-  render() {
+  render(cx) {
+    this.sync(cx);
     const t = theme();
-    const {space, r, root, mission: missionId} = current();
-    const state = this.state?.key === JSON.stringify([root, missionId]) ? this.state : null;
-    const m = state?.mission;
+    const {space, r, root, mission: loadId, native, pilotMission} = current();
+    const state = this.state?.key === JSON.stringify([root, loadId]) ? this.state : null;
+    const missionId = native ? selectedMission(shared(SELECTED_KEY), pilotMission, state?.data).id : loadId;
+    const m = native ? activeMission(state?.data, missionId) : state?.mission;
     const ui = v_flex().size_full().bg(t.chrome).px(16).py(10).gap(4).overflow_y_scrollbar();
+    // Native: everything goes in one measured column (fit, overflow cue).
+    const col = native ? v_flex().id("att-col").flex_none().gap(4) : ui;
     if (!space) return ui.child(line("02 — ATTENTION", 12, t.muted)).child(line("Ouvrir un espace.", 13, t.muted));
     const view = attentionView(state?.data, missionId, r ? r.members : []);
     const header = h_flex().gap(10).items_center()
       .child(line("02 — ATTENTION", 12, t.muted).flex_none())
-      .child(oneLine(state ? view.summary : "Lecture…", 13, view.items.length || view.outdated ? t.blocked : t.muted).flex_1());
+      .child(oneLine(state ? view.summary : "Lecture…", 13, native ? t.muted : view.items.length || view.outdated ? t.blocked : t.muted).flex_1());
+    // Native: rows below the visible height are announced (visual review 1 F3).
+    const hidden = native ? this.hiddenRows(view.items.length) : 0;
+    if (hidden) header.child(line("+" + hidden + " en dessous ↓", 12, t.foreground).flex_none());
     if (r?.pilot) header.child(button("OUVRIR LE PILOTE ↗", "open-pilot", () => run("agent.focus", {terminal: r.pilot.address})).flex_none());
-    ui.child(header);
-    if (state?.error) ui.child(oneLine(state.error, 12, t.blocked));
+    col.child(header);
+    if (state?.error) col.child(oneLine(state.error, 12, t.blocked));
     if (m) {
       const meta = [m.status, m.version_under_review ? "version " + m.version_under_review.slice(0, 7) : ""].filter(Boolean);
-      ui.child(oneLine("Mission suivie : " + (typeof m.title === "string" ? m.title : missionId) + (meta.length ? " · " + meta.join(" · ") : ""), 12, t.muted));
-    } else if (!missionId) ui.child(oneLine("Aucune mission suivie : « bin/aw herdr focus <mission> ».", 12, t.muted));
-    else if (state && !state.error) ui.child(oneLine("Mission suivie " + missionId + " absente de " + root + "/.amw-herdr.json (close ou non publiée).", 12, t.muted));
+      col.child(oneLine("Mission suivie : " + (typeof m.title === "string" ? m.title : missionId) + (meta.length ? " · " + meta.join(" · ") : ""), 12, t.muted));
+    } else if (!missionId) col.child(oneLine("Aucune mission suivie : « bin/aw herdr focus <mission> ».", 12, t.muted));
+    // Native: a short path, so the reason still fits at 1920 (visual review 2 F4).
+    else if (state && !state.error) col.child(oneLine("Mission suivie " + missionId + " absente de " + (native ? shortPath(root + "/" + DATA_FILE, "", 2) : root + "/.amw-herdr.json") + " (close ou non publiée).", 12, t.muted));
     view.items.forEach((i, n) => {
       const strong = i.kind === "decision" || i.kind === "dialog";
-      const row = h_flex().id("att-" + n).gap(8).items_start().px(6).py(2).border(1).border_color(strong ? t.blocked : t.border)
+      const row = h_flex().id("att-" + n).when(native, el => el.on_size_change(size => this.rowSize(n, size.height))).gap(8).items_start().px(6).py(2).border(1).border_color(strong ? t.blocked : t.border)
         .child(line(i.label + (clock(i.at) ? " " + clock(i.at) : ""), 12, strong ? t.blocked : t.muted).flex_none())
         .child(line(attentionLine(i), 13, t.foreground).flex_1().min_w_0());
       const target = i.kind === "dialog" ? i.address : r?.pilot?.address;
       if (target) row.hover(s => s.bg(t.hover)).on_click(() => run("agent.focus", {terminal: target}));
-      ui.child(row);
+      col.child(row);
     });
-    return ui;
+    if (!native) return ui;
+    const loaded = !!state && !state.error;
+    const empty = loaded && !view.items.length;
+    this.rows = view.items.length;
+    // An option change does not resize the column: re-fit from a task when the mode flips.
+    const compact = layoutOptions()?.attention_zone === "compact";
+    if (loaded && cx && this.colH && this.mode !== undefined && this.mode !== compact) {
+      this.mode = compact;
+      try { cx.spawn(async () => this.fit(this.colH, empty)); } catch {}
+    }
+    col.on_size_change((size, c) => {
+      const changed = this.colH !== size.height;
+      this.colH = size.height;
+      if (loaded) this.fit(size.height, empty);
+      if (changed) c?.notify?.();
+    });
+    return ui.id("att-root").on_size_change((size, c) => {
+      if (this.rootH !== size.height) { this.rootH = size.height; c?.notify?.(); }
+    }).child(col);
   }
 }

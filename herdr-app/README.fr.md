@@ -27,6 +27,11 @@ terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` génér
 | `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal |
 | `mods/tp-decision` | 02 — Attention : tout ce qui attend le propriétaire, toutes missions actives (mission suivie d'abord) ; un clic sur une ligne ouvre le pilote ou l'agent bloqué |
 | `mods/tp-evidence` | 03 — Validation : critères de toutes les missions actives (mission suivie d'abord) |
+| `layouts/tipunch-native.json` | le layout S2 (à essayer) : compteurs dans l'en-tête, liste des missions, colonne de contexte à onglets ; voir « Le layout natif » |
+| `mods/tp-missions` | 04 — Missions (tipunch-native) : missions ouvertes par projet ; un clic sélectionne la mission que montrent les panneaux |
+| `mods/tp-context` | 05 — Contexte (tipunch-native) : mission sélectionnée, dossier montré par Files/Changes, ligne d'écart et « Voir l'exécuteur » |
+| `mods/tp-tabs` | bande d'onglets de la pile de contexte (Validation, Files, Changes, Report) |
+| `mods/tp-report` | onglet Report (tipunch-native) : `report.md`, revues et `mission.md` de la mission, Markdown en lecture seule |
 | `shared/amw.js` | liaison des rôles et lecture des données, copié dans chaque mod par l'installeur |
 | `install.sh` | installeur idempotent |
 
@@ -35,7 +40,7 @@ terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` génér
 ```bash
 herdr-app/install.sh            # checks every mod, then copies what changed
 herdr-app/install.sh --check    # drift report only; exit 1 if the installed copy differs
-herdr-app do layout.switch --name tipunch-mission
+herdr-app do layout.switch --name tipunch-native    # ou tipunch-mission (layout précédent)
 ```
 
 - Cible : `$HERDR_APP_HOME`, sinon `~/.config/herdr-app`.
@@ -43,6 +48,56 @@ herdr-app do layout.switch --name tipunch-mission
 - Les fichiers différents sont sauvegardés dans `<home>/backups/tipunch-<heure>/` avant
   remplacement ; rien n'est jamais supprimé. Un second passage affiche `0 added, 0 updated`.
 - L'application recharge les mods à chaud ; aucun redémarrage n'est nécessaire.
+
+## Le layout natif (tipunch-native)
+
+`tipunch-native` est un second layout à côté de `tipunch-mission` (S2 d'AMW Native Herdr Evolution).
+Les mods `tp-*` sont partagés : tout ce qui est nouveau ne s'active qu'avec `"props": {"native": true}`,
+que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et son comportement, à
+une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a vraiment changé
+(Rafraîchissement).
+
+```
+┌ ◧ TiPunch Labs / AMW  pilote t2 · espace   ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
+│ Spaces        │ 02 — ATTENTION (complète ou compacte)   │ 05 — CONTEXTE mission · ligne dossier  │
+│ 04 — MISSIONS │ onglets + terminal du pilote            │ Validation | Files | Changes | Report  │
+│ 01 — ÉQUIPE   │                                         │ (files / changes natifs, bare)         │
+└───────────────┴─────────────────────────────────────────┴────────────────────────────────────────┘
+```
+
+- **Sélection.** Un clic sur une mission dans 04 — Missions enregistre `amw.selected` par le
+  `setShared` de Herdr (état d'interface, conservé au redémarrage). Les panneaux la montrent tant
+  que l'`amw.mission` du pilote ne change pas ; après `bin/aw herdr focus <autre>`, ils suivent
+  de nouveau le pilote. « ← pilote » (titre de 04 — Missions) l'efface. Sélectionner n'écrit
+  jamais de label, de fichier ni le registre.
+- **Files et Changes sont les panneaux de Herdr.** Ils montrent le dossier du terminal qui a le
+  focus, pas la mission sélectionnée. 05 — Contexte nomme toujours ce dossier et le compare au
+  worktree de la mission ou au chemin du projet (`missions[].worktree`, `projects[].path` dans `.amw-herdr.json`) : en cas d'écart il le dit et propose « Voir
+  l'exécuteur », qui donne le focus au worker de la mission pour que Files/Changes suivent son
+  worktree. Le panneau Changes a une zone de commit (`git add -A` + `git commit`) : un clic là
+  commite dans le dépôt affiché.
+- **Compteurs de l'en-tête** : `.amw-herdr.json` (`missions`, `counts.done`) et agents vivants ;
+  un champ absent s'affiche « — », jamais 0. Le compteur d'attention est la liste de 02 — Attention.
+- **Onglet Report** : lit `report.md`, `review-N.md`, `review-N-claude.md` et `mission.md` dans le
+  dossier de mission (`missions[].dir`) ; un lien vers l'un d'eux l'ouvre dans l'onglet, les autres liens ne s'ouvrent pas.
+- **Rafraîchissement.** Toutes les 3 s tant que la fenêtre est visible, chaque panneau relit
+  `.amw-herdr.json` et ne redessine que si son texte a changé ; l'onglet Report relit ses fichiers
+  de la même façon tant qu'il est affiché. Pas de surveillance de dossier : un `watchFolder` en
+  attente était signalé comme tâche bloquée à chaque rechargement, changement de layout et
+  fermeture, et restait muet après `install.sh` dans le bac à sable. Chaque panneau libère ses
+  minuteurs quand il se ferme ou est rechargé.
+- **Options** (Réglages › Look, quand tipunch-native est affiché) : « Zone Attention » complète
+  (défaut : la zone suit son contenu, du seul résumé quand rien n'attend jusqu'à ta hauteur
+  enregistrée, et « +N en dessous ↓ » signale les lignes hors champ) ou
+  compacte (96 px) ; « Métriques dans l'en-tête » ; « Workers
+  inactifs » (désactivé : workers et relecteurs inactifs, terminés ou hors ligne comptés mais non
+  listés). Le panneau règle lui-même ces hauteurs ; une hauteur tirée à la main en « Complète » devient la
+  hauteur complète.
+- **Revenir ou retirer.** `herdr-app do layout.switch --name tipunch-mission` revient tout de
+  suite au layout précédent. Pour défaire le code : `git revert` des commits S2, puis
+  `herdr-app/install.sh` (l'installeur ne supprime rien : `tipunch-native.json` et les nouveaux
+  dossiers de mods restent inutilisés jusqu'à suppression à la main). Pour retirer seulement
+  l'onglet Changes : supprimer le bloc `ctx-changes` de `layouts/tipunch-native.json` (la bande d'onglets liste les enfants de la pile).
 
 ## Replier les colonnes latérales
 
@@ -119,6 +174,8 @@ mod pour `keys.json` : `tp-evidence.filter`.
 
 ## Ce que les panneaux ne font pas
 
+- Sélectionner une mission (tipunch-native) ne change que l'état d'interface de Herdr (`amw.selected`), jamais un label, un fichier ni le registre. Aucun mod `tp-*` n'exécute `exec`, `hc`, `send` ni `keys`.
+- Connu, préexistant : la bande `tabs` livrée affiche des boutons « Files » / « Changes » quand `workspace.panels` les active ; ces layouts n'ont pas de nœud `panel`, un clic ne fait que deux toasts d'erreur.
 - Ils ne déduisent jamais un rôle d'un nom de modèle, d'un nombre d'agents, d'un nom d'onglet
   ou du dossier de l'espace. Sans label → « À affecter ». Aucun pilote vivant, ou plusieurs →
   « Pilote · 0 » et une consigne de reprise.

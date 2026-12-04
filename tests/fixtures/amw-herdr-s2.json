@@ -1,0 +1,192 @@
+{
+ "schema": 3,
+ "generator": "bin/aw herdr publish",
+ "projects": {
+  "agent-workflow": {
+   "path": "/fx/agent-workflow"
+  },
+  "contes-creole": {
+   "path": "/fx/contes-creole"
+  },
+  "homelab": {
+   "path": "/fx/homelab"
+  }
+ },
+ "counts": {
+  "done": 1
+ },
+ "missions": {
+  "agent-workflow/2026-12-03-fx-native-layout": {
+   "id": "agent-workflow/2026-12-03-fx-native-layout",
+   "project": "agent-workflow",
+   "worktree": "/fx/agent-workflow-wt-layout",
+   "dir": "/fx/agent-workflow/evidence/missions/2026-12-03-fx-native-layout",
+   "title": "Fixture: native layout",
+   "status": "in_progress",
+   "objective": "Fixture mission with a worktree and mixed criteria.",
+   "next_action": "Wait for report.md.",
+   "owner_current": "claude:exec-fx-layout",
+   "version_under_review": "abc1234def5678",
+   "decisions": [
+    {
+     "id": "D-FX-1",
+     "question": "Keep the Changes tab in the mission context column?",
+     "recommendation": "keep, with the risk documented",
+     "alternative": "drop the tab",
+     "evidence": "report.md"
+    }
+   ],
+   "criteria": [
+    {
+     "id": "AC-01",
+     "label": "Layout loads",
+     "status": "passed",
+     "evidence": "evidence/after/sc-01.png"
+    },
+    {
+     "id": "AC-02",
+     "label": "Selection follows the click",
+     "status": "passed",
+     "evidence": "tests/amw.test.mjs"
+    },
+    {
+     "id": "AC-03",
+     "label": "Counters match fixtures",
+     "status": "failed",
+     "evidence": "report.md §D"
+    },
+    {
+     "id": "AC-04",
+     "label": "Files shows the worktree",
+     "status": "pending",
+     "evidence": ""
+    },
+    {
+     "id": "AC-05",
+     "label": "Report tab renders markdown",
+     "status": "pending",
+     "evidence": ""
+    }
+   ]
+  },
+  "contes-creole/2026-12-02-fx-veillee": {
+   "id": "contes-creole/2026-12-02-fx-veillee",
+   "project": "contes-creole",
+   "worktree": "/fx/contes-creole-wt-veillee",
+   "dir": "/fx/contes-creole/docs/missions/2026-12-02-fx-veillee",
+   "title": "Fixture: veillée scene",
+   "status": "in_review",
+   "objective": "Fixture mission in review, with a worktree.",
+   "next_action": "Wait for review-1.md.",
+   "owner_current": "codex:review",
+   "version_under_review": "fedcba9876543",
+   "decisions": [],
+   "criteria": [
+    {
+     "id": "AC1",
+     "label": "Scene renders",
+     "status": "passed",
+     "evidence": ""
+    },
+    {
+     "id": "AC2",
+     "label": "Audio checked",
+     "status": "pending",
+     "evidence": ""
+    },
+    {
+     "id": "AC3",
+     "label": "Mobile check",
+     "status": "pending",
+     "evidence": ""
+    }
+   ]
+  },
+  "homelab/2026-12-01-fx-scout": {
+   "id": "homelab/2026-12-01-fx-scout",
+   "project": "homelab",
+   "worktree": "",
+   "dir": "/fx/homelab/docs/missions/2026-12-01-fx-scout",
+   "title": "Fixture: blocked scout mission",
+   "status": "blocked",
+   "objective": "Fixture mission without worktree, blocked.",
+   "next_action": "Owner must unlock the SSH key.",
+   "owner_current": "owner",
+   "version_under_review": "",
+   "decisions": [
+    {
+     "id": "D-FX-2",
+     "question": "Rotate the scout SSH key now?",
+     "recommendation": "yes, tonight",
+     "alternative": "next week",
+     "evidence": ""
+    }
+   ],
+   "criteria": [
+    {
+     "id": "AC1",
+     "label": "Scout runs",
+     "status": "pending",
+     "evidence": ""
+    }
+   ]
+  },
+  "agent-workflow/2026-12-02-fx-planned": {
+   "id": "agent-workflow/2026-12-02-fx-planned",
+   "project": "agent-workflow",
+   "worktree": "",
+   "dir": "/fx/agent-workflow/evidence/missions/2026-12-02-fx-planned",
+   "title": "Fixture: planned, no criteria, main checkout",
+   "status": "planned",
+   "objective": "Fixture mission without criteria nor worktree.",
+   "next_action": "Frame on owner order.",
+   "owner_current": "pilot",
+   "version_under_review": "",
+   "decisions": [],
+   "criteria": []
+  }
+ },
+ "attention_labels": {
+  "dialog": "Dialogue bloqué",
+  "message": "Message du pilote",
+  "decision": "Décision",
+  "blocked": "Mission bloquée",
+  "awaiting_decision": "Décision attendue",
+  "owner": "À toi"
+ },
+ "attention": [
+  {
+   "kind": "message",
+   "mission": "contes-creole/2026-12-02-fx-veillee",
+   "project": "contes-creole",
+   "text": "Fixture: preview ready, test it on the phone",
+   "at": "2026-12-03T21:05:00Z",
+   "label": "Message du pilote"
+  },
+  {
+   "mission": "agent-workflow/2026-12-03-fx-native-layout",
+   "project": "agent-workflow",
+   "kind": "decision",
+   "id": "D-FX-1",
+   "text": "Keep the Changes tab in the mission context column?",
+   "recommendation": "keep, with the risk documented",
+   "label": "Décision"
+  },
+  {
+   "mission": "homelab/2026-12-01-fx-scout",
+   "project": "homelab",
+   "kind": "decision",
+   "id": "D-FX-2",
+   "text": "Rotate the scout SSH key now?",
+   "recommendation": "yes, tonight",
+   "label": "Décision"
+  },
+  {
+   "mission": "homelab/2026-12-01-fx-scout",
+   "project": "homelab",
+   "kind": "blocked",
+   "text": "Owner must unlock the SSH key.",
+   "label": "Mission bloquée"
+  }
+ ]
+}

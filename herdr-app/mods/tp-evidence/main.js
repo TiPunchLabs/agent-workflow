@@ -1,8 +1,9 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, nextCommand, theme} from "herdr";
+import {agents, spaces, terminals, readTextFile, nextCommand, theme, props, shared} from "herdr";
 import * as host from "herdr";
-import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, criteriaOverview, criteriaRatio} from "./amw.js";
+import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, criteriaOverview, criteriaRatio,
+  followData, isNative, selectedMission, SELECTED_KEY} from "./amw.js";
 
 const BAR_WIDTH = 72;
 
@@ -37,10 +38,13 @@ function stored(key, fallback) {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
 }
 
+/** As in tp-decision: tipunch-native loads by root and resolves the selected mission at render. */
 function current() {
   const space = spaces().find(s => s.active);
   const r = space ? roster(terminals(), agents(), space.id) : null;
-  return {space, root: r ? dataRoot(r, space) : "", mission: r?.mission || ""};
+  const native = isNative(props());
+  const pilotMission = r?.mission || "";
+  return {space, native, root: r ? dataRoot(r, space) : "", mission: native ? "" : pilotMission, pilotMission};
 }
 
 export default class EvidencePanel extends View {
@@ -50,16 +54,30 @@ export default class EvidencePanel extends View {
     this.filter = "todo";
     if (host.checking?.()) return;
     this.filter = stored("filter", "todo") === "all" ? "all" : "todo";
-    // tp-evidence.filter (keys.json, `herdr-app do`) switches like the buttons.
+    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-evidence");
+    // tp-evidence.filter (keys.json, `herdr-app do`) switches like the buttons. The lifetime wrapper
+    // only releases this script loop on close; the host-side nextCommand() wait itself is still
+    // reported "stranded" on reload, layout switch and close (AC-29 under D4, report §E R1).
     cx.spawn(async cx => {
       for (;;) {
-        if (await nextCommand() === "filter") this.setFilter(this.filter === "todo" ? "all" : "todo", cx);
+        const command = await this.life.wait(nextCommand(), null);
+        if (this.life.dead) return;
+        if (command === "filter") this.setFilter(this.filter === "todo" ? "all" : "todo", cx);
       }
     });
+  }
+
+  /** Releases every pending wait of this copy (AC-29). */
+  async close() {
+    this.life?.end();
+  }
+
+  /** Load when the shown key changed (start, relabel, new root) or the poll saw a change. */
+  sync(cx) {
+    const {root, mission} = current();
+    if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;
+    this.dirty = false;
     this.refresh(cx);
-    cx.timer.every(3000, cx => {
-      if (host.window?.()?.visible !== false) this.refresh(cx);
-    });
   }
 
   refresh(cx) {
@@ -85,7 +103,9 @@ export default class EvidencePanel extends View {
   overview(ui, t, data, missionId) {
     const todo = this.filter === "todo";
     const view = criteriaOverview(data, missionId, todo);
-    ui.child(line(view.summary, 13, view.totals.failed ? t.blocked : t.foreground));
+    const native = isNative(props());
+    // Native: the summary is routine (muted); lime stays on failed criteria (visual review 1 F1).
+    ui.child(line(view.summary, 13, native ? t.muted : view.totals.failed ? t.blocked : t.foreground));
     ui.child(h_flex().gap(6)
       .child(choice("À faire", "filter-todo", todo, (_e, cx) => this.setFilter("todo", cx)))
       .child(choice("Tout", "filter-all", !todo, (_e, cx) => this.setFilter("all", cx))));
@@ -95,9 +115,13 @@ export default class EvidencePanel extends View {
         ui.child(line(name + " — aucun critère publié" + (g.onHold ? " · en pause" : ""), 12, t.muted));
         continue;
       }
-      const meta = [criteriaRatio(g.counts), g.focused ? "suivie" : "", g.onHold ? "en pause" : ""].filter(Boolean).join(" · ");
-      const box = v_flex().p(8).gap(4).border(1).border_color(g.focused ? t.foreground : t.border)
-        .child(line(name, 13, g.onHold ? t.muted : t.foreground))
+      const meta = [criteriaRatio(g.counts), g.focused ? (native ? "sélectionnée" : "suivie") : "", g.onHold ? "en pause" : ""].filter(Boolean).join(" · ");
+      // Native: only the selected mission is framed; the others are plain rows (visual review 1 F8).
+      const box = native && !g.focused
+        ? v_flex().px(8).py(6).gap(4).border_t(1).border_color(t.border)
+        : v_flex().p(8).gap(4).border(1).border_color(g.focused ? (native ? t.accent : t.foreground) : t.border);
+      // Every group keeps its heading and progress, framed or not (review 2 F4).
+      box.child(line(name, 13, g.onHold ? t.muted : t.foreground))
         .child(h_flex().gap(8).items_center().child(progress(g.counts, t)).child(line(meta, 12, t.muted)));
       for (const c of g.shown) {
         const [sign, color] = mark(c.status, t);
@@ -108,10 +132,12 @@ export default class EvidencePanel extends View {
     return ui;
   }
 
-  render() {
+  render(cx) {
+    this.sync(cx);
     const t = theme();
-    const {space, root, mission: missionId} = current();
-    const state = this.state?.key === JSON.stringify([root, missionId]) ? this.state : null;
+    const {space, root, mission: loadId, native, pilotMission} = current();
+    const state = this.state?.key === JSON.stringify([root, loadId]) ? this.state : null;
+    const missionId = native ? selectedMission(shared(SELECTED_KEY), pilotMission, state?.data).id : loadId;
     const ui = v_flex().size_full().bg(t.chrome).p(16).gap(7).overflow_y_scrollbar();
     ui.child(line("03 — VALIDATION", 12, t.foreground));
     if (!space) return ui.child("Ouvrir un espace projet.");
