@@ -235,7 +235,7 @@ groups, so search rather than scroll. There is no AMW palette, search engine or 
 
 The four `tp-brand.*` entries reach one listener in `tp-brand`, which maps them to the S3
 navigation commands (`paletteAction()` in `shared/amw.js`). In `tipunch-mission` they only show a
-toast « Commande AMW disponible dans le layout TiPunch natif ». Herdr's own layouts have no
+toast « Commande AMW disponible seulement dans le layout TiPunch natif (tipunch-native) ». Herdr's own layouts have no
 `tp-brand`: those four do nothing there (Herdr logs « unknown command »); the other three work.
 
 Not in the palette, on purpose: Files and Changes (the shipped views follow the focused terminal,
@@ -266,8 +266,10 @@ from `missions.local.toml` and the `state/` ledgers. No model call, no new file,
   prefix of the mission id, day precision) and the last recorded activity (latest instant in the
   ledgers), never a « duration »; missions per project.
 - Human attention from `state/attention.local.toml`: entries, minutes estimated and observed kept
-  apart (« aucune mesure observée » when none is observed), by kind, ISO week and project, entries
-  whose mission is not in the registry, and the ratio to a baseline when one names a mission.
+  apart (« aucune mesure observée » when none is observed), by kind, ISO week and project (bars
+  show estimated minutes; observed minutes are written beside them), entries whose mission is not
+  in the registry, and the ratio to a baseline when one names a mission. Attention comes before
+  the missions per project, so it is visible at 1366×768.
 - Open decisions, review attempts by reviewer kind, live workers (Herdr state).
 - Without a reliable source a metric reads « indisponible » with the reason: abandoned missions (no
   such status), mean duration of done missions (no open/close times), wait of closed decisions,

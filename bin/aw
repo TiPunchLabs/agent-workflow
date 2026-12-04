@@ -893,6 +893,17 @@ class StatsError(Exception):
         self.key = key
 
 
+def split_bucket(bucket: dict[str, Any]) -> dict[str, Any]:
+    """Attention bucket with its total and the estimated/observed split (visual review 1, F1)."""
+    return {
+        **bucket,
+        "entries": 0,
+        "minutes": 0.0,
+        "estimated_minutes": 0.0,
+        "observed_minutes": 0.0,
+    }
+
+
 def finite_number(value: Any) -> float | None:
     """A finite float from an int, float or numeric string; None for anything else (nan, inf, 10**400)."""
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
@@ -987,6 +998,8 @@ def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -
                 "done": 0,
                 "attention_entries": 0,
                 "attention_minutes": 0.0,
+                "attention_estimated_minutes": 0.0,
+                "attention_observed_minutes": 0.0,
             },
         )
         p["total"] += 1
@@ -1015,26 +1028,28 @@ def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -
         if mins is None:
             raise StatsError("attention.minutes")
         mid = str(e.get("mission", ""))
-        side = att["observed" if e.get("observed", True) else "estimated"]
+        split = "observed" if e.get("observed", True) else "estimated"
+        side = att[split]
         side["entries"] += 1
         side["minutes"] += mins
-        k = att["by_kind"].setdefault(str(e.get("kind", "")), {"entries": 0, "minutes": 0.0})
+        k = att["by_kind"].setdefault(str(e.get("kind", "")), split_bucket({}))
         k["entries"] += 1
         k["minutes"] += mins
+        k[f"{split}_minutes"] += mins
         t = instant(e.get("at"))
         if t is None:
             skipped["attention_at"] += 1
         else:
-            w = weeks.setdefault(
-                iso_week(t.date()), {"week": iso_week(t.date()), "entries": 0, "minutes": 0.0}
-            )
+            w = weeks.setdefault(iso_week(t.date()), split_bucket({"week": iso_week(t.date())}))
             w["entries"] += 1
             w["minutes"] += mins
+            w[f"{split}_minutes"] += mins
             if mid in ids and (mid not in last or t > last[mid][0]):
                 last[mid] = (t, e["at"])
         if mid in ids:
             per_project[ids[mid]["project"]]["attention_entries"] += 1
             per_project[ids[mid]["project"]]["attention_minutes"] += mins
+            per_project[ids[mid]["project"]][f"attention_{split}_minutes"] += mins
             minutes_of[mid] = minutes_of.get(mid, 0.0) + mins
         else:
             u = att["unattributed"]
@@ -1063,6 +1078,8 @@ def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -
     if not att["ratio"]:
         unavailable["attention_ratio"] = (
             f"{len(baselines)} baseline(s), aucune rattachée à une mission"
+            if baselines
+            else "aucune baseline enregistrée"
         )
 
     reviews: dict[str, Any] = {"attempts": 0, "by_kind": {"codex": 0, "claude": 0}, "by_status": {}}
@@ -1094,9 +1111,16 @@ def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -
         *att["by_kind"].values(),
         *att["by_week"],
     ):
-        side["minutes"] = tenth(side["minutes"])
+        for key in ("minutes", "estimated_minutes", "observed_minutes"):
+            if key in side:
+                side[key] = tenth(side[key])
     for p in per_project.values():
-        p["attention_minutes"] = tenth(p["attention_minutes"])
+        for key in (
+            "attention_minutes",
+            "attention_estimated_minutes",
+            "attention_observed_minutes",
+        ):
+            p[key] = tenth(p[key])
     block = {
         "version": 1,
         "missions": {

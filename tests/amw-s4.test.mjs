@@ -125,7 +125,10 @@ test("SC-16/17/18: statsView shows published numbers, ages not durations, estima
   assert.equal(v.attention.observedText, "aucune mesure observée");
   assert.equal(v.attention.observed, null, "0 observed entries is no measure, not 0 min");
   assert.equal(v.attention.estimated, 62.5);
-  assert.match(v.attention.ratioText, /indisponible : 1 baseline/);
+  assert.equal(v.attention.ratioText, "ratio sur baseline indisponible : 1 baseline(s), aucune rattachée à une mission");
+  assert.equal(v.attention.split, false, "a block without the split keeps totals, labelled as such");
+  assert.equal(v.attention.unit, "minutes, estimées + observées");
+  assert.deepEqual(v.attention.kinds.map(k => [k.label, k.value, k.extra]), [["decision", "50 min", "9 sollicitations"], ["review", "12.5 min", "3 sollicitations"]]);
   assert.equal(v.projects[0].share, 1);
   assert.equal(v.projects[1].share, 0.25);
 });
@@ -140,6 +143,34 @@ test("SC-19/AC-18: missing sources read « indisponible » with the reason, neve
   assert.deepEqual(statsView({stats: null, stats_error: "TypeError: x"}, NOW), {state: "error", reason: "TypeError: x"});
   const observed = statsView({stats: {...STATS, attention: {...STATS.attention, observed: {entries: 2, minutes: 7}}}}, NOW);
   assert.equal(observed.attention.observedText, "7 min observées");
+});
+
+test("visual review 1 F1: breakdowns bar estimated minutes only, observed minutes apart", () => {
+  const sp = (m, e, o) => ({entries: 2, minutes: m, estimated_minutes: e, observed_minutes: o});
+  const stats = {...STATS,
+    projects: [{...STATS.projects[0], attention_estimated_minutes: 40.5, attention_observed_minutes: 20}, {...STATS.projects[1], attention_estimated_minutes: 0, attention_observed_minutes: 0}],
+    attention: {...STATS.attention, by_kind: {decision: sp(30, 10, 20), review: sp(20, 20, 0)}, by_week: [{week: "2026-W49", ...sp(50, 30, 20)}]}};
+  const a = statsView({stats}, NOW).attention;
+  assert.equal(a.split, true);
+  assert.equal(a.unit, "minutes estimées ; observées à part");
+  assert.deepEqual(a.kinds.map(k => [k.label, k.share, k.value, k.extra]),
+    [["decision", 0.5, "10 min", "+ 20 min observées · 2 sollicitations"], ["review", 1, "20 min", "2 sollicitations"]]);
+  assert.deepEqual(a.weeks.map(w => w.value), ["30 min"]);
+  assert.deepEqual(a.projects.map(p => [p.label, p.value, p.extra]), [["a", "40.5 min", "+ 20 min observées · 10 sollicitations"]], "projects without entries are not listed");
+});
+
+test("visual review 1 F3/F4/F5: blocked flag, empty breakdowns, neutral not-native toast", () => {
+  const v = statsView({stats: {...STATS, projects: [], active: [{...STATS.active[0], status: "blocked"}],
+    attention: {...STATS.attention, by_kind: {}, by_week: []}, unavailable: {...STATS.unavailable, attention_ratio: "aucune baseline enregistrée"}}}, NOW);
+  assert.equal(v.active[0].blocked, true);
+  assert.equal(v.active[0].status, "bloquée");
+  assert.deepEqual([v.attention.kinds, v.attention.weeks, v.attention.projects, v.projects], [[], [], [], []]);
+  assert.equal(v.attention.ratioText, "ratio sur baseline indisponible : aucune baseline enregistrée");
+  assert.match(code("tp-stats"), /a\.blocked \? t\.blocked/);
+  assert.match(code("tp-stats"), /"aucune donnée"/);
+  assert.equal(paletteAction("pilot", {native: false, r: null}).toast.body,
+    "Commande AMW disponible seulement dans le layout TiPunch natif (tipunch-native).");
+  assert.match(code("tp-brand"), /notify\(\{\.\.\.action\.toast, level: MESSAGE_LEVEL/);
 });
 
 test("dayAge: whole days, empty in the future or for bad input", () => {

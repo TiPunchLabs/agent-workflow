@@ -4,7 +4,7 @@ import {layout,run,theme,props,layoutOptions,agents,spaces,terminals,readTextFil
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, metricsView, metricsParts,
   followData, copyLife, isNative, selectedMission, SELECTED_KEY, OPEN_CENTER, OPEN_STATS, notifyPlan, parseKeys, keysSlot,
-  paletteAction, runCommands} from "./amw.js";
+  paletteAction, runCommands, MESSAGE_LEVEL} from "./amw.js";
 
 const NOTIFIED_KEY = "tp-brand.notified";
 
@@ -72,7 +72,7 @@ export default class Brand extends View {
         const {r} = current();
         const action = paletteAction(command, {native, r, selected: shared(SELECTED_KEY), data: this.state?.data || null});
         runCommands(run, action.commands);
-        if (action.toast) notify({...action.toast, level: "info", timeout: 8000});
+        if (action.toast) notify({...action.toast, level: MESSAGE_LEVEL, timeout: 8000});
       }
     });
   }

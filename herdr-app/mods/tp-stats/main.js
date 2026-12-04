@@ -35,13 +35,19 @@ function title(t, label, aside = "") {
     .child(text(aside, 11, t.dim).flex_1());
 }
 
-/** One labelled bar: label, a filled share of BAR_W, then the written value. */
-function bar(t, label, share, value, strong = false) {
+/** One labelled bar: label, a filled share of BAR_W, the written value, then a muted aside. */
+function bar(t, label, share, value, extra = "") {
   const w = Math.max(2, Math.round(BAR_W * Math.min(1, Math.max(0, share))));
   return h_flex().gap(10).items_center().h(20)
     .child(text(label, 12, t.muted).w(170).flex_none().truncate())
-    .child(h_flex().w(BAR_W).flex_none().child(div().h(8).w(w).bg(strong ? t.accent : t.foreground)))
-    .child(num(value, 12, t.muted).flex_1());
+    .child(h_flex().w(BAR_W).flex_none().child(div().h(8).w(w).bg(t.foreground)))
+    .child(num(value, 12, t.muted).w(80).flex_none())
+    .child(text(extra, 12, t.dim).flex_1().min_w_0().truncate());
+}
+
+/** The muted line under a section with nothing to show (visual review 1, F4). */
+function empty(t, label = "aucune donnée") {
+  return text(label, 12, t.dim);
 }
 
 function action(t, id, label, fn) {
@@ -100,32 +106,32 @@ export default class Stats extends View {
       + " workers actifs maintenant (état Herdr)", 12, t.muted).mt(6));
 
     out.child(title(t, "MISSIONS OUVERTES"));
-    if (!v.active.length) out.child(text("Aucune mission ouverte.", 12, t.muted));
+    if (!v.active.length) out.child(empty(t, "Aucune mission ouverte."));
     for (const a of v.active) {
       out.child(h_flex().gap(10).items_center().min_h(20)
         .child(text(a.id, 12, t.foreground).flex_1().min_w_0().truncate())
-        .child(text(a.status, 12, t.muted).flex_none())
+        .child(text(a.status, 12, a.blocked ? t.blocked : t.muted).flex_none())
         .child(text(a.opened + " · " + a.activity, 12, t.dim).flex_none()));
     }
 
-    out.child(title(t, "MISSIONS PAR PROJET", "total (ouvertes)"));
-    for (const p of v.projects) out.child(bar(t, p.id, p.share, p.total + (p.active ? " (" + p.active + ")" : "")));
-
+    // Visual review 1 (F2): the owner's own metric comes before the lifetime project totals.
     const a = v.attention;
     out.child(title(t, "ATTENTION HUMAINE", "source : state/attention.local.toml"));
     out.child(text((a.entries ?? "—") + " sollicitations · " + (a.estimated ?? "—") + " min estimées · " + a.observedText, 13, t.foreground));
     out.child(text(a.ratioText, 12, t.dim).mb(4));
-    out.child(text("par type (minutes)", 11, t.dim).mt(4));
-    for (const k of a.kinds) out.child(bar(t, k.kind, (k.minutes || 0) / a.maxKind, k.minutes + " min · " + k.entries));
-    out.child(text("par semaine (minutes)", 11, t.dim).mt(6));
-    for (const w of a.weeks) out.child(bar(t, w.week, (w.minutes || 0) / a.maxWeek, w.minutes + " min · " + w.entries));
-    out.child(text("par projet (minutes)", 11, t.dim).mt(6));
-    const maxP = Math.max(1, ...v.projects.map(p => p.minutes || 0));
-    for (const p of v.projects.filter(p => p.entries)) out.child(bar(t, p.id, (p.minutes || 0) / maxP, p.minutes + " min · " + p.entries));
+    for (const [label, rows] of [["par type", a.kinds], ["par semaine", a.weeks], ["par projet", a.projects]]) {
+      out.child(text(label + " (" + a.unit + ")", 11, t.dim).mt(6));
+      if (!rows.length) out.child(empty(t));
+      for (const row of rows) out.child(bar(t, row.label, row.share, row.value, row.extra));
+    }
     if (a.unattributed.entries) {
       out.child(text("non rattachées à une mission du registre : " + a.unattributed.entries + " · " + a.unattributed.minutes
         + " min (" + a.unattributed.missions.join(", ") + ")", 12, t.dim).mt(2));
     }
+
+    out.child(title(t, "MISSIONS PAR PROJET", "total (ouvertes)"));
+    if (!v.projects.length) out.child(empty(t));
+    for (const p of v.projects) out.child(bar(t, p.id, p.share, p.total + (p.active ? " (" + p.active + ")" : "")));
 
     out.child(title(t, "DÉCISIONS"));
     out.child(text((v.decisions.open ?? "—") + " ouverte(s) · " + (v.decisions.withOpenedAt ?? "—") + " avec heure d'ouverture · "

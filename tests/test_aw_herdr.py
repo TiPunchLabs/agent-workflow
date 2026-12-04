@@ -923,7 +923,37 @@ def test_stats_block_counts_sources_and_gaps(
     assert att["estimated"] == {"entries": 2, "minutes": 3.0}
     assert att["unattributed"] == {"entries": 1, "minutes": 1.0, "missions": ["install"]}
     assert st["skipped"]["attention_at"] == 1, "a date without time is not an instant"
-    assert [w["week"] for w in att["by_week"]] == ["2026-W48", "2026-W49"]
+    assert att["by_week"] == [
+        {
+            "week": "2026-W48",
+            "entries": 1,
+            "minutes": 2.0,
+            "estimated_minutes": 2.0,
+            "observed_minutes": 0.0,
+        },
+        {
+            "week": "2026-W49",
+            "entries": 1,
+            "minutes": 3.5,
+            "estimated_minutes": 0.0,
+            "observed_minutes": 3.5,
+        },
+    ]
+    assert att["by_kind"] == {
+        "decision": {
+            "entries": 1,
+            "minutes": 2.0,
+            "estimated_minutes": 2.0,
+            "observed_minutes": 0.0,
+        },
+        "review": {"entries": 1, "minutes": 3.5, "estimated_minutes": 0.0, "observed_minutes": 3.5},
+        "install": {
+            "entries": 1,
+            "minutes": 1.0,
+            "estimated_minutes": 1.0,
+            "observed_minutes": 0.0,
+        },
+    }
     assert att["ratio"] == []
     assert "aucune rattachée" in st["unavailable"]["attention_ratio"]
     assert st["projects"] == [
@@ -934,6 +964,8 @@ def test_stats_block_counts_sources_and_gaps(
             "done": 1,
             "attention_entries": 2,
             "attention_minutes": 5.5,
+            "attention_estimated_minutes": 2.0,
+            "attention_observed_minutes": 3.5,
         }
     ]
     assert st["active"] == [
@@ -963,6 +995,18 @@ def test_stats_block_counts_sources_and_gaps(
         '"next_action":',
     ):
         assert private not in text
+
+
+def test_stats_ratio_reason_without_any_baseline(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    ledger = ATTENTION_LEDGER.split("[[entries]]", 1)
+    text = "schema = 1\n[[entries]]" + ledger[1]
+    (registry / "state" / "attention.local.toml").write_text(text)
+    aw = load_aw(registry, monkeypatch)
+    st = aw.stats_block(aw.missions(), aw.projects_by_id())
+    assert st["unavailable"]["attention_ratio"] == "aucune baseline enregistrée"
 
 
 def test_stats_opened_on_from_id_prefix_and_ratio(

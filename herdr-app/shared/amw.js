@@ -827,7 +827,7 @@ export function missingLine(names) {
 export const PALETTE_COMMANDS = ["pilot", "missions", "validation", "report"];
 export const STATS_MOD = "tp-stats";
 export const OPEN_STATS = {name: "mod.open", args: {name: STATS_MOD}};
-const NOT_NATIVE = {title: "AMW", body: "Commande AMW disponible dans le layout TiPunch natif (tipunch-native)."};
+const NOT_NATIVE = {title: "AMW", body: "Commande AMW disponible seulement dans le layout TiPunch natif (tipunch-native)."};
 
 /**
  * What a palette command does now: {commands, toast}. `native`: tipunch-native copy; `r`: roster();
@@ -859,6 +859,18 @@ export function dayAge(day, now) {
 const STATUS_WORDS = {in_progress: "en cours", planned: "prévue", in_review: "en revue", correcting: "en correction",
   on_hold: "en pause", blocked: "bloquée", awaiting_decision: "décision attendue"};
 
+/** Attention breakdown rows for tp-stats: bar on estimated minutes when split, observed apart. */
+function breakdownRows(rows, split) {
+  const bar = r => (split ? r.estimated_minutes : r.minutes) || 0;
+  const max = Math.max(1, ...rows.map(bar));
+  return rows.map(r => ({
+    label: r.label, share: bar(r) / max,
+    value: (split ? r.estimated_minutes : r.minutes) + " min",
+    extra: (split && r.observed_minutes ? "+ " + r.observed_minutes + " min observées · " : "")
+      + r.entries + " sollicitation" + (r.entries > 1 ? "s" : ""),
+  }));
+}
+
 /**
  * Display model of the published `stats` block (tp-stats). Pure: numbers only from the block,
  * null → {value: null, reason} shown « indisponible », never 0. Returns {state, ...}: state is
@@ -875,8 +887,15 @@ export function statsView(data, now) {
   const statusParts = Object.entries(m.by_status || {}).filter(([k]) => k !== "done")
     .map(([k, v]) => v + " " + (STATUS_WORDS[k] || k) + (v > 1 && STATUS_WORDS[k] && !STATUS_WORDS[k].includes(" ") ? "s" : ""));
   const maxProject = Math.max(1, ...(st.projects || []).map(p => p.total || 0));
-  const kinds = Object.entries(att.by_kind || {}).map(([kind, v]) => ({kind, entries: v.entries, minutes: v.minutes}))
+  const kinds = Object.entries(att.by_kind || {}).map(([kind, v]) => ({...v, kind}))
     .sort((a, b) => b.minutes - a.minutes || a.kind.localeCompare(b.kind));
+  const weeks = att.by_week || [];
+  const projectRows = (st.projects || []).filter(p => p.attention_entries)
+    .map(p => ({label: p.id, entries: p.attention_entries, minutes: p.attention_minutes,
+      estimated_minutes: p.attention_estimated_minutes, observed_minutes: p.attention_observed_minutes}));
+  // Visual review 1 (F1): estimated and observed minutes never share a bar. A bin/aw that
+  // publishes no split keeps the totals, labelled as such.
+  const split = [...kinds, ...weeks, ...projectRows].every(r => Number.isFinite(r.estimated_minutes) && Number.isFinite(r.observed_minutes));
   return {
     state: "ok",
     counters: [
@@ -885,7 +904,7 @@ export function statsView(data, now) {
       {label: "ABANDONNÉES", value: m.abandoned ?? null, note: m.abandoned == null ? "indisponible : " + (un.abandoned || "aucune source") : ""},
     ],
     active: (st.active || []).map(a => ({
-      id: a.id, project: a.project, status: STATUS_WORDS[a.status] || a.status,
+      id: a.id, project: a.project, status: STATUS_WORDS[a.status] || a.status, blocked: a.status === "blocked",
       opened: a.opened_on ? "ouverte le " + a.opened_on + (dayAge(a.opened_on, now) ? " (" + dayAge(a.opened_on, now) + ")" : "") : "date d'ouverture inconnue",
       activity: a.last_activity ? "dernière activité " + String(a.last_activity).slice(0, 16).replace("T", " ") : "aucune activité enregistrée",
     })),
@@ -897,9 +916,12 @@ export function statsView(data, now) {
       observed: att.observed?.entries ? att.observed.minutes : null,
       observedText: att.observed?.entries ? att.observed.minutes + " min observées" : "aucune mesure observée",
       ratioText: (att.ratio || []).length ? "ratio sur baseline : " + att.ratio.map(x => x.mission + " " + Math.round(x.ratio * 100) + " %").join(" · ")
-        : "ratio 20 % indisponible : " + (un.attention_ratio || "aucune baseline"),
-      kinds, maxKind: Math.max(1, ...kinds.map(k => k.minutes || 0)),
-      weeks: att.by_week || [], maxWeek: Math.max(1, ...(att.by_week || []).map(w => w.minutes || 0)),
+        : "ratio sur baseline indisponible : " + (un.attention_ratio || "aucune baseline"),
+      split,
+      unit: split ? "minutes estimées ; observées à part" : "minutes, estimées + observées",
+      kinds: breakdownRows(kinds.map(k => ({...k, label: k.kind})), split),
+      weeks: breakdownRows(weeks.map(w => ({...w, label: w.week})), split),
+      projects: breakdownRows(projectRows, split),
       unattributed: att.unattributed || {entries: 0, minutes: 0, missions: []},
     },
     decisions: {open: st.decisions?.open ?? null, withOpenedAt: st.decisions?.open_with_opened_at ?? null,

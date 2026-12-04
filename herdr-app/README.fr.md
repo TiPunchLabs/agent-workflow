@@ -243,7 +243,7 @@ de commandes.
 
 Les quatre entrées `tp-brand.*` arrivent à un seul écouteur dans `tp-brand`, qui les traduit en
 commandes de navigation S3 (`paletteAction()` dans `shared/amw.js`). Dans `tipunch-mission`, elles
-affichent seulement le toast « Commande AMW disponible dans le layout TiPunch natif ». Les layouts
+affichent seulement le toast « Commande AMW disponible seulement dans le layout TiPunch natif (tipunch-native) ». Les layouts
 livrés par Herdr n'ont pas `tp-brand` : ces quatre-là n'y font rien (Herdr journalise « unknown
 command ») ; les trois autres fonctionnent.
 
@@ -277,8 +277,9 @@ aucun collecteur.
   des ledgers), jamais une « durée » ; missions par projet.
 - Attention humaine depuis `state/attention.local.toml` : sollicitations, minutes estimées et
   observées séparées (« aucune mesure observée » s'il n'y en a pas), par type, semaine ISO et
-  projet, entrées dont la mission n'est pas au registre, et le ratio à une baseline quand elle
-  nomme une mission.
+  projet (les barres montrent les minutes estimées ; les minutes observées sont écrites à côté),
+  entrées dont la mission n'est pas au registre, et le ratio à une baseline quand elle nomme une
+  mission. L'attention passe avant les missions par projet, pour rester visible en 1366×768.
 - Décisions ouvertes, tentatives de revue par type de relecteur, workers vivants (état Herdr).
 - Sans source fiable, une métrique affiche « indisponible » et la raison : missions abandonnées
   (pas de tel statut), durée moyenne des missions terminées (pas d'horodatage d'ouverture ni de
