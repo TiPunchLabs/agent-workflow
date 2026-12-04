@@ -76,8 +76,10 @@ herdr-app do layout.switch --name tipunch-native    # or tipunch-mission (previo
 `tipunch-native` is the default layout (built in S2–S4 of AMW Native Herdr Evolution, live since
 2026-12-04); `tipunch-mission` stays next to it as fallback.
 The `tp-*` mods are shared: everything new is switched on only by `"props": {"native": true}`,
-which only `tipunch-native.json` sets, so `tipunch-mission` looks and behaves as before, with one
-exception: both layouts redraw only when `.amw-herdr.json` actually changed (Data refresh).
+which only `tipunch-native.json` sets, so `tipunch-mission` looks and behaves as before, with two
+exceptions: both layouts redraw only when `.amw-herdr.json` actually changed (Data refresh), and
+a followed mission among the 10 most recently closed is shown in zone 02 as « Mission suivie : …
+· done » instead of « … absente … (close ou non publiée) » (payload `closed`).
 
 ```
 ┌ ◧ TiPunch Labs / AMW  pilote t2 · space    ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐

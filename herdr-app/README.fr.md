@@ -76,8 +76,9 @@ herdr-app do layout.switch --name tipunch-native    # ou tipunch-mission (layout
 service depuis le 2026-12-04) ; `tipunch-mission` reste à côté comme repli.
 Les mods `tp-*` sont partagés : tout ce qui est nouveau ne s'active qu'avec `"props": {"native": true}`,
 que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et son comportement, à
-une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a vraiment changé
-(Rafraîchissement).
+deux exceptions près : les deux layouts ne redessinent que si `.amw-herdr.json` a vraiment changé
+(Rafraîchissement), et une mission suivie parmi les 10 dernières closes s'affiche dans la zone 02
+comme « Mission suivie : … · done » au lieu de « … absente … (close ou non publiée) » (table `closed`).
 
 ```
 ┌ ◧ TiPunch Labs / AMW  pilote t2 · espace   ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
