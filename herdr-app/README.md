@@ -101,6 +101,11 @@ exception: both layouts redraw only when `.amw-herdr.json` actually changed (Dat
   a missing field reads « — », never 0. The attention count is the same list as the Attention Center (and 02 — Attention when shown).
 - **Report tab** reads `report.md`, `review-N.md`, `review-N-claude.md` and `mission.md` in the
   mission folder (`missions[].dir`); links to those files open them in the tab, other links are not opened.
+  A closed mission stays readable while it is among the 10 most recently closed ones (`closed[].dir`,
+  newest first by the date that opens its `closed` text, else its latest decision `opened_at`, else
+  the date in its id): the pilot's followed mission or the last selection keeps showing its report,
+  read-only. 04 — Missions, the counters, the attention list and the Validation overview list open
+  missions only.
 - **Data refresh.** Every 3 s while the window is visible, each panel re-reads `.amw-herdr.json`
   and redraws only when its text changed; the Report tab re-reads its files the same way while it
   is shown. No folder watch: a pending `watchFolder` was reported as a stranded task on every
@@ -353,8 +358,10 @@ it, and write a new mod only for what is missing. A mod reads `.amw-herdr.json` 
 - The Changes tab is the shipped mod: it can stage and commit in the repository it shows
   (owner decision S2-D2: kept, risk documented). Remove the `ctx-changes` block to drop it.
 - Notifications are in-app toasts only; no desktop notification is sent by the mods.
-- Closed missions are not published in `.amw-herdr.json`: once a mission is `done`, its report
-  is no longer reachable from the Report tab or « AMW: Mission Report »; open the file directly.
+- Only the 10 most recently closed missions are published (`closed`): an older closed mission's
+  report is no longer reachable from the window; open the file directly. A closed mission is
+  reached through the pilot's followed mission or the last selection (04 lists open missions only).
+  05 — Contexte cannot compare Files/Changes with a closed mission's folder.
 - Reloads and layout switches log « stranded script tasks » warnings (shipped mods and the one
   `tp-brand` palette listener); they are harmless.
 - At 1366×768 and below, the bottom of 01 — Équipe is cut without a marker.
@@ -383,7 +390,7 @@ it, and write a new mod only for what is missing. A mod reads `.amw-herdr.json` 
 |---|---|---|
 | « Pilote · 0 » | `bin/aw herdr status` | in the pilot terminal: `bin/aw herdr pilot` |
 | « Aucune mission suivie » | `hc get <pilot> --json` → `amw.mission` | `bin/aw herdr focus <id>` |
-| « Mission suivie … absente » | mission `status = "done"` or not published | `bin/aw herdr publish` |
+| « Mission suivie … absente » | mission not published: closed and older than the 10 most recent (`closed`), or not yet published | `bin/aw herdr publish`; open an older report directly |
 | No criteria | `[[missions.criteria]]` missing | add them, then `bin/aw check` |
 | Panel shows an error | `herdr-app status` → `errors` | `herdr-app/install.sh --check`, then reinstall |
 | Panel blank or stale after an update | `herdr-app --version`; `journalctl --user -b \| grep -i herdr-app` (ERROR / panic lines) | « Herdr versions » above; roll back the layout with `layout.switch --name tipunch-mission` |

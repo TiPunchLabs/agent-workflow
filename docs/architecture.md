@@ -39,6 +39,7 @@
 | Mission artifacts | project folder, `missions_dir` | executor, reviewer, pilot |
 | Window data | `.amw-herdr.json` | `bin/aw` only (after a clean `check` and after `ack`, when content changes) |
 | Agent roles in Herdr App | herdr-core terminal labels | `bin/aw herdr pilot / launch / label` |
+| Recently closed missions (report access only) | `.amw-herdr.json` → `closed`: the 10 newest done missions (id, project, dir, title, status); lists and counters read `missions` (open) only | `bin/aw` only, with the window data |
 | Window UI state (selected mission, seen and notified items, panel sizes) | Herdr App `shared`, mod `localStorage`, `layouts/.state/` | the `tp-*` mods; never business data, never read by `bin/aw` |
 
 ## Design choices
@@ -46,7 +47,7 @@
 | Choice | Reason |
 |---|---|
 | Native first (Herdr palette, overlays, `files`/`changes` mods, layout options) | build only what Herdr does not offer ([ADR 0016](adr/0016-native-first.md)) |
-| The window only navigates | decisions are answered in the pilot's terminal; no mod writes a registry, a label or a file |
+| The AMW `tp-*` mods only navigate | decisions are answered in the pilot's terminal; no `tp-*` mod writes a registry, a label or a file. Owner-accepted exception (decision S2-D2-CHANGES): the shipped Herdr `changes` mod in the Changes tab can stage and commit in the repository it shows |
 | `bin/aw` uses the standard library only | it must run inside the Codex sandbox, without a package cache |
 | Registries are local and gitignored | they hold absolute paths, pane and session ids |
 | Ledgers are append-only | an artifact version is handled once (`ALREADY_HANDLED`) |

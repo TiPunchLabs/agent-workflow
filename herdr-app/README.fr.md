@@ -102,6 +102,11 @@ une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a
   un champ absent s'affiche « — », jamais 0. Le compteur d'attention est la liste du centre d'attention (et de 02 — Attention si affichée).
 - **Onglet Report** : lit `report.md`, `review-N.md`, `review-N-claude.md` et `mission.md` dans le
   dossier de mission (`missions[].dir`) ; un lien vers l'un d'eux l'ouvre dans l'onglet, les autres liens ne s'ouvrent pas.
+  Une mission close reste lisible tant qu'elle fait partie des 10 dernières closes (`closed[].dir`,
+  la plus récente d'abord selon la date qui ouvre son texte `closed`, sinon le dernier `opened_at`
+  de ses décisions, sinon la date de son id) : la mission suivie par le pilote ou la dernière
+  sélection continue d'afficher son rapport, en lecture seule. 04 — Missions, les compteurs, la
+  liste d'attention et la vue Validation ne listent que les missions ouvertes.
 - **Rafraîchissement.** Toutes les 3 s tant que la fenêtre est visible, chaque panneau relit
   `.amw-herdr.json` et ne redessine que si son texte a changé ; l'onglet Report relit ses fichiers
   de la même façon tant qu'il est affiché. Pas de surveillance de dossier : un `watchFolder` en
@@ -365,9 +370,11 @@ palette, l'ajouter à `tp-brand/mod.json` et à `paletteAction()`). Candidats no
 - L'onglet Changes est le mod livré : il peut indexer et commiter dans le dépôt affiché
   (décision du propriétaire S2-D2 : gardé, risque documenté). Retirer le bloc `ctx-changes` pour l'enlever.
 - Les notifications sont des toasts dans l'app ; les mods n'envoient aucune notification bureau.
-- Les missions closes ne sont pas publiées dans `.amw-herdr.json` : une fois une mission `done`,
-  son rapport n'est plus accessible par l'onglet Report ni par « AMW: Mission Report » ; ouvrir
-  le fichier directement.
+- Seules les 10 missions closes les plus récentes sont publiées (`closed`) : le rapport d'une
+  mission close plus ancienne n'est plus accessible depuis la fenêtre ; ouvrir le fichier
+  directement. On atteint une mission close par la mission suivie du pilote ou la dernière
+  sélection (04 ne liste que les missions ouvertes). 05 — Contexte ne peut pas comparer
+  Files/Changes au dossier d'une mission close.
 - Les rechargements et changements de layout journalisent des avertissements « stranded script
   tasks » (mods livrés et l'unique écouteur de palette de `tp-brand`) ; ils sont sans effet.
 - À 1366×768 et moins, le bas de 01 — Équipe est coupé sans repère.
@@ -399,7 +406,7 @@ palette, l'ajouter à `tp-brand/mod.json` et à `paletteAction()`). Candidats no
 |---|---|---|
 | « Pilote · 0 » | `bin/aw herdr status` | dans le terminal du pilote : `bin/aw herdr pilot` |
 | « Aucune mission suivie » | `hc get <pilote> --json` → `amw.mission` | `bin/aw herdr focus <id>` |
-| « Mission suivie … absente » | mission en `status = "done"` ou non publiée | `bin/aw herdr publish` |
+| « Mission suivie … absente » | mission non publiée : close et plus ancienne que les 10 dernières (`closed`), ou pas encore publiée | `bin/aw herdr publish` ; ouvrir directement un rapport plus ancien |
 | Aucun critère | `[[missions.criteria]]` absent | les ajouter, puis `bin/aw check` |
 | Erreur dans un panneau | `herdr-app status` → `errors` | `herdr-app/install.sh --check`, puis réinstaller |
 | Panneau vide ou figé après une mise à jour | `herdr-app --version` ; `journalctl --user -b \| grep -i herdr-app` (lignes ERROR / panic) | « Versions Herdr » ci-dessus ; revenir au layout avec `layout.switch --name tipunch-mission` |
