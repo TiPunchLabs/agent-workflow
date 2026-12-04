@@ -19,8 +19,9 @@ function nativeFolder(space) {
   return {folder: pane?.cwd || f?.cwd || space?.folder || "", on};
 }
 
+/** One row that keeps its height (the block is fixed: rows must not be squeezed onto each other). */
 function line(value, size, color) {
-  return div().text_size(size).text_color(color).child(value);
+  return div().flex_none().text_size(size).text_color(color).child(value);
 }
 
 /*
@@ -59,13 +60,13 @@ export default class Context extends View {
   render(cx) {
     this.sync(cx);
     const t = theme();
-    const ui = v_flex().size_full().bg(t.chrome).px(14).py(8).gap(3);
+    const ui = v_flex().size_full().bg(t.chrome).px(14).py(8).gap(3).overflow_y_scrollbar();
     const {space, r, root} = current();
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
     const data = state?.data || null;
     const sel = selectedMission(shared(SELECTED_KEY), r?.mission || "", data);
     const m = activeMission(data, sel.id);
-    const head = h_flex().gap(8).items_center().child(line("05 — CONTEXTE", 12, t.foreground).flex_none());
+    const head = h_flex().flex_none().gap(8).items_center().child(line("05 — CONTEXTE", 12, t.foreground).flex_none());
     if (m) head.child(line([m.project, MISSION_STATUS_TEXT[m.status] || m.status, sel.source === "click" ? "sélection" : "mission du pilote"].filter(Boolean).join(" · "), 11, t.dim).min_w_0().truncate());
     ui.child(head);
     ui.child(line(m ? (typeof m.title === "string" ? m.title : sel.id) : state?.error || (sel.id ? sel.id : "Aucune mission sélectionnée"), 13, m ? t.foreground : t.muted).min_w_0().truncate());
@@ -77,7 +78,7 @@ export default class Context extends View {
     ui.child(line(rows.shown, 11, t.dim).min_w_0().truncate().tooltip(c.folder || ""));
     if (rows.expected) ui.child(line(rows.expected, 11, t.dim).min_w_0().truncate().tooltip(c.expected));
     if (c.state === "mismatch" && c.executors.length) {
-      const row = h_flex().gap(6);
+      const row = h_flex().flex_none().gap(6).mt(2);
       for (const e of c.executors) {
         row.child(div().id("see-" + e.address).px(8).py(2).text_size(12).bg(t.raised).hover(s => s.bg(t.hover))
           .cursor_pointer().role("button").accessibility_label("Voir l'exécuteur " + e.name + " (" + e.address + ")")

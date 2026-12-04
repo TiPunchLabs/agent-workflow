@@ -65,7 +65,7 @@ export default class Missions extends View {
     // In the heading row, so selecting never shifts the list under the pointer.
     if (sel.source === "click") {
       head.child(div().flex_1()).child(div().id("back-to-pilot").flex_none().text_size(12).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
-        .role("button").on_click(() => setShared(SELECTED_KEY, null)).accessibility_label("Revenir à la mission du pilote").child("↩ mission du pilote"));
+        .role("button").on_click(() => setShared(SELECTED_KEY, null)).accessibility_label("Revenir à la mission du pilote").child("← pilote"));
     }
     ui.child(head);
     if (!list.groups.length) ui.child(line("Aucune mission ouverte.", 13, t.muted));

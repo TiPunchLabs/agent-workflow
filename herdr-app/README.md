@@ -67,7 +67,7 @@ which only `tipunch-native.json` sets, so `tipunch-mission` looks and behaves as
 - **Selection.** A click on a mission in 04 — Missions stores `amw.selected` with Herdr's
   `setShared` (UI state, kept across restarts). The panels show it while the pilot's
   `amw.mission` is unchanged; after `bin/aw herdr focus <other>` they follow the pilot again.
-  « ↩ Revenir à la mission du pilote » clears it. Selecting never writes a label, a file or the
+  « ← pilote » (04 — Missions heading) clears it. Selecting never writes a label, a file or the
   registry.
 - **Files and Changes are Herdr's own panels.** They show the folder of the focused terminal,
   not the selected mission. 05 — Contexte always names that folder and compares it with the

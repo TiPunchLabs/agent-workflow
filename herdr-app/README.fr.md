@@ -66,7 +66,7 @@ que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et s
 - **Sélection.** Un clic sur une mission dans 04 — Missions enregistre `amw.selected` par le
   `setShared` de Herdr (état d'interface, conservé au redémarrage). Les panneaux la montrent tant
   que l'`amw.mission` du pilote ne change pas ; après `bin/aw herdr focus <autre>`, ils suivent
-  de nouveau le pilote. « ↩ Revenir à la mission du pilote » l'efface. Sélectionner n'écrit
+  de nouveau le pilote. « ← pilote » (titre de 04 — Missions) l'efface. Sélectionner n'écrit
   jamais de label, de fichier ni le registre.
 - **Files et Changes sont les panneaux de Herdr.** Ils montrent le dossier du terminal qui a le
   focus, pas la mission sélectionnée. 05 — Contexte nomme toujours ce dossier et le compare au
