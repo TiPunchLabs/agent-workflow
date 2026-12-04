@@ -746,6 +746,14 @@ export function agentStateText(i, now) {
 /** Kinds that notify (s3a-design §8.2). Live dialogs do not: Herdr notifies them natively. */
 export const NOTIFY_KINDS = new Set(["decision", "blocked", "awaiting_decision", "owner", "message"]);
 export const NOTIFY_TIMEOUT_MS = 60000;
+/*
+ * The shipped toast mod colours its dot by level (error → blocked, warning → working, success → done,
+ * info → accent). In the TiPunch themes « blocked » is the lime of items waiting for the owner and
+ * « done » is neutral white: decisions, blocked and owner missions get the lime dot, messages a
+ * neutral one. The level is used for its colour only; AMW toasts carry no error or success meaning.
+ */
+export const URGENT_LEVEL = "error";
+export const MESSAGE_LEVEL = "success";
 const MESSAGE_KEYS_KEPT = 50;
 
 /**
@@ -771,7 +779,7 @@ export function notifyPlan(items, stored, enabled = true) {
   const toast = fresh.length === 1
     ? {title: "AMW · " + what(fresh[0]), body: fresh[0].text}
     : {title: "AMW · " + fresh.length + " nouvelles demandes", body: fresh.map(what).join(" · ")};
-  return {toast: {...toast, level: urgent ? "warning" : "info", ...(urgent ? {timeout: NOTIFY_TIMEOUT_MS} : {}), action: OPEN_CENTER}, known};
+  return {toast: {...toast, level: urgent ? URGENT_LEVEL : MESSAGE_LEVEL, ...(urgent ? {timeout: NOTIFY_TIMEOUT_MS} : {}), action: OPEN_CENTER}, known};
 }
 
 /** Parses a stored JSON key list; null when absent or unreadable (treated as never stored). */

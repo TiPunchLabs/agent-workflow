@@ -138,7 +138,8 @@ pilote `amw.root` (le dossier qui contient `.amw-herdr.json`). Règles complète
 ## Le centre d'attention et les notifications (S3)
 
 `ATTENTION · N` dans l'en-tête (tipunch-native) est un bouton : il ouvre le centre d'attention,
-un dialogue au-dessus de la fenêtre (760 px de large, 80 % de haut). Un second clic, le « × » ou
+un dialogue au-dessus de la fenêtre, de 760 px de large et aussi haut que son contenu (une liste
+courte reste petite ; une longue est plafonnée par Herdr près de la hauteur de la fenêtre et défile). Un second clic, le « × » ou
 Échap le ferme, et le clavier revient au terminal qui l'avait.
 
 - **Le même compte partout.** L'en-tête, le centre, les marqueurs « ● N en attente » de
@@ -163,7 +164,9 @@ un dialogue au-dessus de la fenêtre (760 px de large, 80 % de haut). Un second 
 - **Notifications.** `tp-brand` est le seul émetteur. À l'apparition d'une nouvelle décision,
   mission bloquée, mission en attente de décision, mission « à toi » ou message du pilote, il
   lève un toast dans l'app (plusieurs nouveautés : un toast groupé). Décisions et missions
-  bloquées ou « à toi » : avertissement, 60 s ; messages : information, durée par défaut. Un
+  bloquées ou « à toi » : point lime, 60 s ; messages : point neutre, durée par défaut (le toast
+  livré colore son point selon le niveau : AMW utilise le niveau `error` pour le lime « blocked »
+  et `success` pour le neutre ; le niveau n'a pas d'autre sens). Un
   clic sur le toast ouvre le centre. Chaque élément n'est notifié qu'une fois (clés mémorisées
   par racine de données, conservées au redémarrage) : après un redémarrage, les éléments déjà
   notifiés restent silencieux et seuls ceux ouverts pendant l'arrêt de l'app lèvent un toast
@@ -173,8 +176,10 @@ un dialogue au-dessus de la fenêtre (760 px de large, 80 % de haut). Un second 
   AMW. Désactiver avec « Notifications d'attention ». Seul `tipunch-native` notifie :
   `tipunch-mission` ne lève aucun toast AMW, comme avant S3. Les toasts restent dans l'app : un toast
   peut expirer pendant que la fenêtre est cachée derrière une autre ; le compteur reste.
-- **Limite.** Un toast cliqué alors que le centre est déjà ouvert le ferme (`mod.open` bascule) ;
-  un nouveau clic le rouvre.
+- **Limites.** Un toast cliqué alors que le centre est déjà ouvert le ferme (`mod.open` bascule) ;
+  un nouveau clic le rouvre. Les toasts s'affichent en bas à droite, où Herdr les place : en
+  1280×720, un toast de décision de 60 s recouvre le bas (environ 100 px) de 03 — Validation
+  jusqu'à son expiration ou un clic.
 
 ## Ce que montre la zone Attention
 

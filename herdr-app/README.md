@@ -134,7 +134,8 @@ pilot `amw.root` (the folder holding `.amw-herdr.json`). Full rules: `CLAUDE.md`
 ## The Attention Center and notifications (S3)
 
 `ATTENTION · N` in the header (tipunch-native) is a button: it opens the Attention Center, a
-dialog over the window (760 px wide, 80 % high). A second click, the « × » or Escape closes it,
+dialog over the window, 760 px wide and as tall as its content (a short list stays small; a long
+one is capped by Herdr near the window height and scrolls). A second click, the « × » or Escape closes it,
 and the keyboard goes back to the terminal that had it.
 
 - **Same count everywhere.** The header, the center, the « ● N en attente » markers of
@@ -158,8 +159,10 @@ and the keyboard goes back to the terminal that had it.
   root on this machine).
 - **Notifications.** `tp-brand` is the only notifier. When a new decision, blocked mission,
   decision-awaited mission, owner mission or pilot message appears, it raises one in-app toast
-  (several new items: one grouped toast). Decisions and blocked/owner missions: warning, 60 s;
-  messages: info, default duration. Clicking the toast opens the center. Each item is notified
+  (several new items: one grouped toast). Decisions and blocked/owner missions: lime dot, 60 s;
+  messages: neutral dot, default duration (the shipped toast colours its dot by level, so AMW
+  uses level `error` for the lime « blocked » colour and `success` for the neutral one; the level
+  carries no other meaning). Clicking the toast opens the center. Each item is notified
   once (keys stored per data root, kept across restarts): after a restart, items already
   notified stay silent and only items opened while the app was stopped raise a toast (grouped if
   several). The very first read on a machine only records the backlog, without a toast. If the
@@ -167,8 +170,10 @@ and the keyboard goes back to the terminal that had it.
   with « Notifications d'attention ». Only `tipunch-native` notifies: `tipunch-mission` raises
   no AMW toast, as before S3. Toasts are in the app only: a toast can expire while the
   window is hidden behind another one; the count stays.
-- **Limit.** A toast clicked while the center is already open closes it (`mod.open` toggles);
-  click again to reopen.
+- **Limits.** A toast clicked while the center is already open closes it (`mod.open` toggles);
+  click again to reopen. Toasts sit at the bottom right, where Herdr places them: at 1280×720 a
+  60 s decision toast covers the bottom (about 100 px) of 03 — Validation until it expires or is
+  clicked.
 
 ## What the Attention zone shows
 

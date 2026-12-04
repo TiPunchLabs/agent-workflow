@@ -189,18 +189,17 @@ export default class AttentionCenter extends View {
       .child(h_flex().gap(10).items_center().child(back).child(text(head, 12, t.muted).min_w_0()))
       .child(text(meta, 12, t.dim));
     v.child(field(t, "QUESTION", d.question) || text("Question non enregistrée.", 13, t.dim));
-    const rec = field(t, "RECOMMANDATION DU PILOTE", d.recommendation, true);
-    if (rec) v.child(rec);
-    v.child(v_flex().gap(6)
+    // Order (visual review F6): the choice and what each option changes, then evidence, the action last.
+    for (const f of [field(t, "RECOMMANDATION DU PILOTE", d.recommendation, true), field(t, "ALTERNATIVE", d.alternative),
+      field(t, "CONSÉQUENCES", d.consequences)]) if (f) v.child(f);
+    const missing = missingLine(d.missing);
+    if (missing) v.child(text(missing, 12, t.dim));
+    if (d.evidence) v.child(v_flex().gap(3)
+      .child(text("PREUVES", 11, t.dim).font_semibold()).child(text(d.evidence, 13, t.muted).w_full()));
+    v.child(v_flex().gap(6).pt(12).border_t(1).border_color(t.border)
       .child(text("ACTION ATTENDUE", 11, t.dim).font_semibold())
       .child(text("Répondre dans le terminal du pilote. Ce centre n'enregistre aucune réponse.", 14, t.foreground).w_full())
       .child(h_flex().gap(6).items_center().child(this.pilotButton(t, r, "dv-pilot") || div()).child(this.missionLinks(t, item.mission, r, "dv"))));
-    const extra = [field(t, "ALTERNATIVE", d.alternative), field(t, "CONSÉQUENCES", d.consequences)].filter(Boolean);
-    if (extra.length) v.child(v_flex().gap(14).pt(12).border_t(1).border_color(t.border).children(extra));
-    const missing = missingLine(d.missing);
-    if (missing) v.child(text(missing, 12, t.dim));
-    if (d.evidence) v.child(v_flex().gap(3).pt(12).border_t(1).border_color(t.border)
-      .child(text("PREUVES", 11, t.dim).font_semibold()).child(text(d.evidence, 13, t.muted).w_full()));
     return v;
   }
 
@@ -226,7 +225,7 @@ export default class AttentionCenter extends View {
     const n = counts ? counts.total : null;
     const projects = new Set(view.items.map(i => i.project).filter(Boolean)).size;
     const header = h_flex().gap(10).items_center().px(20).py(12).border_b(1).border_color(t.border)
-      .child(text(n == null ? "ATTENTION —" : "ATTENTION · " + n, 15, n ? t.blocked : t.foreground).font_semibold().flex_none())
+      .child(text(n == null ? "ATTENTION —" : n ? "ATTENTION · " + n : "ATTENTION", 15, n ? t.blocked : t.foreground).font_semibold().flex_none())
       .child(text(n ? projects + " projet" + (projects > 1 ? "s" : "") : "", 12, t.muted).flex_1());
     const pilot = this.pilotButton(t, r, "pilot");
     if (pilot) header.child(pilot);
@@ -234,9 +233,9 @@ export default class AttentionCenter extends View {
     let body;
     if (!space) body = text("Ouvrir un espace.", 14, t.muted);
     else if (!state) body = text(root ? "Lecture…" : "Aucun pilote : pas de données.", 14, t.muted);
-    else if (state.error) body = text(state.error, 13, t.blocked);
-    else if (!data) body = text("Aucune donnée publiée (" + root + "/.amw-herdr.json absent). Dans le terminal du pilote : bin/aw herdr publish.", 14, t.blocked);
-    else if (view.outdated) body = text(view.summary, 14, t.blocked);
+    else if (state.error) body = text(state.error, 13, t.muted);
+    else if (!data) body = text("Aucune donnée publiée (" + root + "/.amw-herdr.json absent). Dans le terminal du pilote : bin/aw herdr publish.", 14, t.muted);
+    else if (view.outdated) body = text(view.summary, 14, t.muted);
     else if (this.pick) body = this.decision(t, view.items.find(i => attentionKey(i) === this.pick), data, r, now);
     else body = this.list(t, view, data, r, now);
     const footer = h_flex().px(20).py(8).border_t(1).border_color(t.border)

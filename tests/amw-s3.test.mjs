@@ -121,7 +121,7 @@ test("AC-18/SC-17/SC-21: seed without toast, no repeat on refresh or restart, on
   assert.equal(notifyPlan(items, restored).toast, null, "restart reads the stored keys");
   const fresh = {kind: "decision", mission: SCOUT, project: "homelab", id: "D-FX-9", label: "Décision", text: "Rotate again?"};
   const p = notifyPlan([...items, fresh], known);
-  assert.deepEqual(p.toast, {title: "AMW · Décision — homelab", body: "Rotate again?", level: "warning", timeout: NOTIFY_TIMEOUT_MS, action: OPEN_CENTER});
+  assert.deepEqual(p.toast, {title: "AMW · Décision — homelab", body: "Rotate again?", level: "error", timeout: NOTIFY_TIMEOUT_MS, action: OPEN_CENTER});
   assert.equal(notifyPlan([...items, fresh], p.known).toast, null, "notified once");
   const two = notifyPlan([...items, fresh, {...fresh, id: "D-FX-10"}], known).toast;
   assert.equal(two.title, "AMW · 2 nouvelles demandes");
@@ -147,7 +147,7 @@ test("notifyPlan: a message alone is info with the default timeout; switch off k
   const known = notifyPlan(data.attention, null).known;
   const msg = {kind: "message", mission: "", at: "2026-12-04T13:16Z", label: "Message du pilote", text: "Hello"};
   const t = notifyPlan([...data.attention, msg], known).toast;
-  assert.equal(t.level, "info");
+  assert.equal(t.level, "success", "neutral dot for messages (visual review F3)");
   assert.equal("timeout" in t, false);
   const off = notifyPlan([...data.attention, msg], known, false);
   assert.equal(off.toast, null);

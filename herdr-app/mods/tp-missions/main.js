@@ -103,7 +103,8 @@ export default class Missions extends View {
     for (const g of list.groups) {
       content.child(line(g.project || "(sans projet)", 12, t.dim).mt(4));
       for (const m of g.missions) {
-        const status = (MISSION_STATUS_TEXT[m.status] || m.status) + (m.decisions ? " · " + m.decisions + " décision" + (m.decisions > 1 ? "s" : "") : "");
+        // One count per line: the marker « ● N en attente » (same count as the header) replaces « N décision(s) ».
+        const status = (MISSION_STATUS_TEXT[m.status] || m.status) + (m.decisions && !m.waiting ? " · " + m.decisions + " décision" + (m.decisions > 1 ? "s" : "") : "");
         // Lime only for what needs the owner (visual review 1 F1): the selection bar, « bloquée », « attend ».
         const row = v_flex().id("mission-" + m.id).px(8).py(4).gap(1).border_l(2)
           .border_color(m.selected ? t.accent : t.chrome).bg(m.selected ? t.raised : t.chrome)
