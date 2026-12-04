@@ -23,7 +23,7 @@ terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` génér
 | Chemin | Rôle |
 |---|---|
 | `layouts/tipunch-mission.json` | le layout (couleurs, interface Space Grotesk, terminaux JetBrains Mono 14) |
-| `mods/tp-brand` | barre du haut : logo, Space Grotesk (OFL), boutons pour replier les colonnes de gauche et de droite (icônes Lucide, ISC) |
+| `mods/tp-brand` | barre du haut et entrées AMW de la palette (S4, un seul écouteur) : logo, Space Grotesk (OFL), boutons pour replier les colonnes de gauche et de droite (icônes Lucide, ISC) |
 | `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal |
 | `mods/tp-decision` | 02 — Attention : tout ce qui attend le propriétaire, toutes missions actives (mission suivie d'abord) ; un clic sur une ligne ouvre le pilote ou l'agent bloqué |
 | `mods/tp-evidence` | 03 — Validation : critères de toutes les missions actives (mission suivie d'abord) |
@@ -32,6 +32,7 @@ terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` génér
 | `mods/tp-context` | 05 — Contexte (tipunch-native) : mission sélectionnée, dossier montré par Files/Changes, ligne d'écart et « Voir l'exécuteur » |
 | `mods/tp-tabs` | bande d'onglets de la pile de contexte (Validation, Files, Changes, Report) |
 | `mods/tp-attention` | centre d'attention (S3) : dialogue ouvert depuis le compteur de l'en-tête ou un toast ; tout ce qui attend, par projet et mission, détail de décision, navigation ; n'enregistre rien |
+| `mods/tp-stats` | Statistiques (S4) : dialogue ouvert depuis la palette ou les compteurs de l'en-tête ; affiche le bloc `stats` publié, en lecture seule |
 | `mods/tp-report` | onglet Report (tipunch-native) : `report.md`, revues et `mission.md` de la mission, Markdown en lecture seule |
 | `shared/amw.js` | liaison des rôles et lecture des données, copié dans chaque mod par l'installeur |
 | `install.sh` | installeur idempotent |
@@ -218,8 +219,69 @@ Une seule vue, toutes les missions publiées :
   les montre tous (le choix est mémorisé sur cette machine).
 
 Le comptage, l'ordre et le filtre sont décidés à un seul endroit, `criteriaOverview()` dans
-`shared/amw.js` (tests dans `tests/amw.test.mjs`). Le filtre existe aussi en commande de
-mod pour `keys.json` : `tp-evidence.filter`.
+`shared/amw.js` (tests dans `tests/amw.test.mjs`). Depuis S4, le filtre n'a plus de commande
+`keys.json` (`tp-evidence.filter` retirée : un seul écouteur de palette pour les mods TiPunch) ; utiliser les boutons.
+
+## Les commandes AMW dans la palette (S4)
+
+La palette native (`Ctrl+Shift+P`, ou « commands » dans la barre d'état de Herdr) liste sept
+entrées AMW, groupe « AMW ». Tape `amw` ou un mot de l'intention (`stats`, `pilot`, `blocked`,
+`evidence`, `review`, `settings`…) : la recherche floue de Herdr porte sur les titres et les mots
+déclarés dans `mods/tp-brand/mod.json`. Requête vide : le groupe AMW vient après ceux de Herdr,
+donc mieux vaut chercher que défiler. Il n'y a ni palette AMW, ni moteur de recherche, ni registre
+de commandes.
+
+| Entrée | Ce qu'elle fait | Comment |
+|---|---|---|
+| AMW: Focus Pilot | donne le focus au terminal du pilote ; rien n'est tapé | `tp-brand.pilot` → `agent.focus` sur le pilote vivant ; aucun ou plusieurs → un toast, aucun focus |
+| AMW: Running Missions | montre la colonne de gauche (04 — Missions) | `tp-brand.missions` → `layout.show sidebar` |
+| AMW: Attention Center | ouvre le centre d'attention (décisions, missions bloquées, messages) | `mod.open tp-attention` ; rappelée, elle ferme le centre (bascule de Herdr) |
+| AMW: Mission Validation | montre 03 — Validation | `tp-brand.validation` → `layout.show` + `layout.select` |
+| AMW: Mission Report | montre l'onglet Rapport de la mission sélectionnée (rapport, revues = preuves, mission.md) | `tp-brand.report` ; sans mission sélectionnée, l'onglet le dit et un toast invite à en choisir une dans 04 |
+| AMW: Statistics | ouvre l'overlay des statistiques | `mod.open tp-stats` ; les compteurs de l'en-tête l'ouvrent aussi |
+| AMW: Layout Settings | Réglages › Look (zone Attention, notifications, métriques) | `app.settings {section: look}` |
+
+Les quatre entrées `tp-brand.*` arrivent à un seul écouteur dans `tp-brand`, qui les traduit en
+commandes de navigation S3 (`paletteAction()` dans `shared/amw.js`). Dans `tipunch-mission`, elles
+affichent seulement le toast « Commande AMW disponible dans le layout TiPunch natif ». Les layouts
+livrés par Herdr n'ont pas `tp-brand` : ces quatre-là n'y font rien (Herdr journalise « unknown
+command ») ; les trois autres fonctionnent.
+
+Absents de la palette, volontairement : Files et Changes (les vues livrées suivent le terminal
+focalisé, pas la mission sélectionnée), Find Mission (une entrée de palette ne peut pas demander
+d'argument ; sélectionner dans 04 — Missions), Diagnostics (un mod ne peut pas lancer de commande ;
+`herdr-app status` et `bin/aw herdr status` dans le terminal du pilote), et toute commande qui
+lancerait un agent, écrirait le registre ou répondrait à une décision. Une analyse plus poussée
+(missions les plus demandeuses, autonomie par projet…) se demande au pilote, dans son terminal.
+
+Lier une touche (facultatif ; ton `~/.config/herdr-app/keys.json`, toute modification rend le fichier entier tien) :
+dans une section `"layout:tipunch-native"`, `"ctrl-alt-s": {"command": "mod.open", "args": {"name": "tp-stats"}}`
+ou `"ctrl-alt-p": "tp-brand.pilot"`.
+
+Désactiver les entrées : retirer le tableau `"palette"` de `~/.config/herdr-app/mods/tp-brand/mod.json`
+(`install.sh --check` signale alors le fichier modifié ; `install.sh` le remet). Retour arrière
+de S4 : réinstaller la version précédente (`git checkout <tag ou commit précédent> -- herdr-app && herdr-app/install.sh`)
+ou restaurer la sauvegarde `~/.config/herdr-app/backups/tipunch-<heure>` faite par `install.sh`.
+
+### Overlay des statistiques
+
+`tp-stats` montre le bloc `stats` que `bin/aw` publie dans `.amw-herdr.json` à chaque publication
+(`check`, `ack`, `attention add`, `review-log`, `herdr publish|focus|say`), calculé depuis
+`missions.local.toml` et les ledgers de `state/`. Aucun appel de modèle, aucun nouveau fichier,
+aucun collecteur.
+
+- Missions ouvertes, terminées, abandonnées ; missions ouvertes avec « ouverte le <date> (N j) »
+  (préfixe date de l'id, au jour près) et la dernière activité enregistrée (instant le plus récent
+  des ledgers), jamais une « durée » ; missions par projet.
+- Attention humaine depuis `state/attention.local.toml` : sollicitations, minutes estimées et
+  observées séparées (« aucune mesure observée » s'il n'y en a pas), par type, semaine ISO et
+  projet, entrées dont la mission n'est pas au registre, et le ratio à une baseline quand elle
+  nomme une mission.
+- Décisions ouvertes, tentatives de revue par type de relecteur, workers vivants (état Herdr).
+- Sans source fiable, une métrique affiche « indisponible » et la raison : missions abandonnées
+  (pas de tel statut), durée moyenne des missions terminées (pas d'horodatage d'ouverture ni de
+  clôture), attente des décisions closes, consommation IA. Un ledger illisible donne
+  « Statistiques indisponibles » et la raison ; le reste des données des panneaux est publié.
 
 ## Ce que les panneaux ne font pas
 
