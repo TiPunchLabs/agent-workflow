@@ -55,8 +55,9 @@ export default class EvidencePanel extends View {
     if (host.checking?.()) return;
     this.filter = stored("filter", "todo") === "all" ? "all" : "todo";
     this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-evidence");
-    // tp-evidence.filter (keys.json, `herdr-app do`) switches like the buttons. Awaited through the
-    // copy's lifetime so a reload or close does not strand the task (AC-29).
+    // tp-evidence.filter (keys.json, `herdr-app do`) switches like the buttons. The lifetime wrapper
+    // only releases this script loop on close; the host-side nextCommand() wait itself is still
+    // reported "stranded" on reload, layout switch and close (AC-29 under D4, report §E R1).
     cx.spawn(async cx => {
       for (;;) {
         const command = await this.life.wait(nextCommand(), null);
@@ -118,8 +119,9 @@ export default class EvidencePanel extends View {
       // Native: only the selected mission is framed; the others are plain rows (visual review 1 F8).
       const box = native && !g.focused
         ? v_flex().px(8).py(6).gap(4).border_t(1).border_color(t.border)
-        : v_flex().p(8).gap(4).border(1).border_color(g.focused ? (native ? t.accent : t.foreground) : t.border)
-        .child(line(name, 13, g.onHold ? t.muted : t.foreground))
+        : v_flex().p(8).gap(4).border(1).border_color(g.focused ? (native ? t.accent : t.foreground) : t.border);
+      // Every group keeps its heading and progress, framed or not (review 2 F4).
+      box.child(line(name, 13, g.onHold ? t.muted : t.foreground))
         .child(h_flex().gap(8).items_center().child(progress(g.counts, t)).child(line(meta, 12, t.muted)));
       for (const c of g.shown) {
         const [sign, color] = mark(c.status, t);

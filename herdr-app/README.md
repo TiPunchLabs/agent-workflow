@@ -85,8 +85,8 @@ exception: both layouts redraw only when `.amw-herdr.json` actually changed (Dat
   reload, layout switch and close, and stayed silent after `install.sh` in the sandbox. Each panel
   releases its timers when it closes or is reloaded.
 - **Options** (Settings › Look, while tipunch-native is shown): « Zone Attention » complete
-  (default, your saved size; with nothing waiting the zone shrinks to its summary and returns to
-  that size when items arrive, and « +N en dessous ↓ » announces rows below the visible part) or
+  (default: the zone fits its content, from the summary alone when nothing waits up to your saved
+  size, and « +N en dessous ↓ » announces rows below the visible part) or
   compact (96 px); « Métriques dans l'en-tête »; « Workers
   inactifs » (off: idle, finished and offline workers and reviewers are counted but not listed).
   The panel sets these heights itself; a height you drag in « Complète » becomes the full height.

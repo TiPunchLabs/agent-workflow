@@ -87,8 +87,8 @@ une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a
   fermeture, et restait muet après `install.sh` dans le bac à sable. Chaque panneau libère ses
   minuteurs quand il se ferme ou est rechargé.
 - **Options** (Réglages › Look, quand tipunch-native est affiché) : « Zone Attention » complète
-  (défaut, ta hauteur enregistrée ; sans rien en attente la zone se réduit à son résumé et revient à
-  cette hauteur quand des éléments arrivent, et « +N en dessous ↓ » signale les lignes hors champ) ou
+  (défaut : la zone suit son contenu, du seul résumé quand rien n'attend jusqu'à ta hauteur
+  enregistrée, et « +N en dessous ↓ » signale les lignes hors champ) ou
   compacte (96 px) ; « Métriques dans l'en-tête » ; « Workers
   inactifs » (désactivé : workers et relecteurs inactifs, terminés ou hors ligne comptés mais non
   listés). Le panneau règle lui-même ces hauteurs ; une hauteur tirée à la main en « Complète » devient la

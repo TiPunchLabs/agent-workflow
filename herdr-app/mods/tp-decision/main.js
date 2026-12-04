@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, run, theme, props, shared, layout, layoutOptions} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionLine, activeMission,
-  followData, isNative, selectedMission, SELECTED_KEY} from "./amw.js";
+  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE} from "./amw.js";
 
 function line(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
@@ -34,8 +34,9 @@ function current() {
 }
 
 // tipunch-native only. The panel sets the 02 block height itself (layout.resize, a UI click):
-// « compact » = 96 px; « full » = the owner's height, shrunk to the summary while nothing waits
-// (visual review 1 F2). The layout option carries no `set`: a set field refuses layout.resize,
+// « compact » = 96 px; « full » = the content's height, between the summary and the owner's height
+// (layout default or drag): shrunk to the summary while nothing waits (visual review 1 F2), and no
+// taller than its rows when a few wait (visual review 2 F1). The layout option carries no `set`: a set field refuses layout.resize,
 // which is why the c1 pass saw no collapse.
 const EMPTY_MIN = 56, COMPACT_PX = 96, FULL_DEFAULT = 200;
 const FULL_KEY = "tp-decision.fullPx", APPLIED_KEY = "tp-decision.appliedPx";
@@ -127,10 +128,12 @@ export default class AttentionPanel extends View {
     const applied = storedNum(APPLIED_KEY, 0);
     if (px !== applied && px > EMPTY_MIN) storeNum(FULL_KEY, px);
     const compact = layoutOptions()?.attention_zone === "compact";
-    const want = compact ? COMPACT_PX : empty ? Math.max(EMPTY_MIN, Math.round(height) + 20) : storedNum(FULL_KEY, FULL_DEFAULT);
+    const full = storedNum(FULL_KEY, FULL_DEFAULT);
+    const content = Math.max(EMPTY_MIN, Math.round(height) + 20);
+    const want = compact ? COMPACT_PX : empty ? content : Math.min(full, content);
     this.mode = compact;
     if (Math.abs(px - want) <= 4) return;
-    storeNum(APPLIED_KEY, compact || empty ? want : null);
+    storeNum(APPLIED_KEY, want === full ? null : want);
     run("layout.resize", {id: "decision", px: want});
   }
 
@@ -166,7 +169,8 @@ export default class AttentionPanel extends View {
       const meta = [m.status, m.version_under_review ? "version " + m.version_under_review.slice(0, 7) : ""].filter(Boolean);
       col.child(oneLine("Mission suivie : " + (typeof m.title === "string" ? m.title : missionId) + (meta.length ? " · " + meta.join(" · ") : ""), 12, t.muted));
     } else if (!missionId) col.child(oneLine("Aucune mission suivie : « bin/aw herdr focus <mission> ».", 12, t.muted));
-    else if (state && !state.error) col.child(oneLine("Mission suivie " + missionId + " absente de " + root + "/.amw-herdr.json (close ou non publiée).", 12, t.muted));
+    // Native: a short path, so the reason still fits at 1920 (visual review 2 F4).
+    else if (state && !state.error) col.child(oneLine("Mission suivie " + missionId + " absente de " + (native ? shortPath(root + "/" + DATA_FILE, "", 2) : root + "/.amw-herdr.json") + " (close ou non publiée).", 12, t.muted));
     view.items.forEach((i, n) => {
       const strong = i.kind === "decision" || i.kind === "dialog";
       const row = h_flex().id("att-" + n).when(native, el => el.on_size_change(size => this.rowSize(n, size.height))).gap(8).items_start().px(6).py(2).border(1).border_color(strong ? t.blocked : t.border)
