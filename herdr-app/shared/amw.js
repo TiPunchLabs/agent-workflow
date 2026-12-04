@@ -896,7 +896,7 @@ export function statsView(data, now) {
       estimated: att.estimated?.minutes ?? null,
       observed: att.observed?.entries ? att.observed.minutes : null,
       observedText: att.observed?.entries ? att.observed.minutes + " min observées" : "aucune mesure observée",
-      ratioText: (att.ratio || []).length ? att.ratio.map(x => x.mission + " " + Math.round(x.ratio * 100) + " %").join(" · ")
+      ratioText: (att.ratio || []).length ? "ratio sur baseline : " + att.ratio.map(x => x.mission + " " + Math.round(x.ratio * 100) + " %").join(" · ")
         : "ratio 20 % indisponible : " + (un.attention_ratio || "aucune baseline"),
       kinds, maxKind: Math.max(1, ...kinds.map(k => k.minutes || 0)),
       weeks: att.by_week || [], maxWeek: Math.max(1, ...(att.by_week || []).map(w => w.minutes || 0)),

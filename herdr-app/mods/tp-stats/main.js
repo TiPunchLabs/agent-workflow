@@ -92,7 +92,7 @@ export default class Stats extends View {
       counters.child(v_flex().gap(2)
         .child(num(c.value == null ? "—" : String(c.value), 28, c.value == null ? t.dim : t.foreground))
         .child(text(c.label, 11, t.dim).font_semibold())
-        .child(text(c.note, 11, t.muted).max_w(200)));
+        .child(text(c.note, 11, t.muted).max_w(300)));
     }
     out.child(counters);
     const workers = members.filter(m => m.role === "worker");
@@ -109,7 +109,7 @@ export default class Stats extends View {
     }
 
     out.child(title(t, "MISSIONS PAR PROJET", "total (ouvertes)"));
-    for (const p of v.projects) out.child(bar(t, p.id, p.share, p.total + (p.active ? " (" + p.active + ")" : ""), p.active > 0));
+    for (const p of v.projects) out.child(bar(t, p.id, p.share, p.total + (p.active ? " (" + p.active + ")" : "")));
 
     const a = v.attention;
     out.child(title(t, "ATTENTION HUMAINE", "source : state/attention.local.toml"));
