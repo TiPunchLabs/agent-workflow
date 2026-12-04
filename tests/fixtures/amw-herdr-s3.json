@@ -3,13 +3,13 @@
  "generator": "bin/aw herdr publish",
  "projects": {
   "agent-workflow": {
-   "path": "/home/xgueret/Workspace/01-projets/tipunchlabs/agent-workflow/evidence/missions/2026-12-04-herdr-native-s3/fixtures/repos/agent-workflow"
+   "path": "/fixtures/s3/repos/agent-workflow"
   },
   "contes-creole": {
-   "path": "/home/xgueret/Workspace/01-projets/tipunchlabs/agent-workflow/evidence/missions/2026-12-04-herdr-native-s3/fixtures/repos/contes-creole"
+   "path": "/fixtures/s3/repos/contes-creole"
   },
   "homelab": {
-   "path": "/home/xgueret/Workspace/01-projets/tipunchlabs/agent-workflow/evidence/missions/2026-12-04-herdr-native-s3/fixtures/repos/homelab"
+   "path": "/fixtures/s3/repos/homelab"
   }
  },
  "counts": {
@@ -19,8 +19,8 @@
   "agent-workflow/2026-12-03-fx-native-layout": {
    "id": "agent-workflow/2026-12-03-fx-native-layout",
    "project": "agent-workflow",
-   "worktree": "/home/xgueret/Workspace/01-projets/tipunchlabs/agent-workflow/evidence/missions/2026-12-04-herdr-native-s3/fixtures/repos/agent-workflow-wt-layout",
-   "dir": "/home/xgueret/Workspace/01-projets/tipunchlabs/agent-workflow/evidence/missions/2026-12-04-herdr-native-s3/fixtures/repos/agent-workflow/evidence/missions/2026-12-03-fx-native-layout",
+   "worktree": "/fixtures/s3/repos/agent-workflow-wt-layout",
+   "dir": "/fixtures/s3/repos/agent-workflow/evidence/missions/2026-12-03-fx-native-layout",
    "title": "Fixture: native layout",
    "status": "in_progress",
    "objective": "Fixture mission with a worktree and mixed criteria.",
@@ -83,8 +83,8 @@
   "contes-creole/2026-12-02-fx-veillee": {
    "id": "contes-creole/2026-12-02-fx-veillee",
    "project": "contes-creole",
-   "worktree": "/home/xgueret/Workspace/01-projets/tipunchlabs/agent-workflow/evidence/missions/2026-12-04-herdr-native-s3/fixtures/repos/contes-creole-wt-veillee",
-   "dir": "/home/xgueret/Workspace/01-projets/tipunchlabs/agent-workflow/evidence/missions/2026-12-04-herdr-native-s3/fixtures/repos/contes-creole/docs/missions/2026-12-02-fx-veillee",
+   "worktree": "/fixtures/s3/repos/contes-creole-wt-veillee",
+   "dir": "/fixtures/s3/repos/contes-creole/docs/missions/2026-12-02-fx-veillee",
    "title": "Fixture: veillée scene",
    "status": "in_review",
    "objective": "Fixture mission in review, with a worktree.",
@@ -117,7 +117,7 @@
    "id": "homelab/2026-12-01-fx-scout",
    "project": "homelab",
    "worktree": "",
-   "dir": "/home/xgueret/Workspace/01-projets/tipunchlabs/agent-workflow/evidence/missions/2026-12-04-herdr-native-s3/fixtures/repos/homelab/docs/missions/2026-12-01-fx-scout",
+   "dir": "/fixtures/s3/repos/homelab/docs/missions/2026-12-01-fx-scout",
    "title": "Fixture: blocked scout mission",
    "status": "blocked",
    "objective": "Fixture mission without worktree, blocked.",
@@ -148,7 +148,7 @@
    "id": "agent-workflow/2026-12-02-fx-planned",
    "project": "agent-workflow",
    "worktree": "",
-   "dir": "/home/xgueret/Workspace/01-projets/tipunchlabs/agent-workflow/evidence/missions/2026-12-04-herdr-native-s3/fixtures/repos/agent-workflow/evidence/missions/2026-12-02-fx-planned",
+   "dir": "/fixtures/s3/repos/agent-workflow/evidence/missions/2026-12-02-fx-planned",
    "title": "Fixture: planned, no criteria, main checkout",
    "status": "planned",
    "objective": "Fixture mission without criteria nor worktree.",

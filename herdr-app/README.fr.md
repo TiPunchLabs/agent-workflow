@@ -167,7 +167,8 @@ un dialogue au-dessus de la fenêtre (760 px de large, 80 % de haut). Un second 
   clic sur le toast ouvre le centre. Chaque élément n'est notifié qu'une fois (clés mémorisées
   par racine de données) ; la première lecture après un redémarrage ne notifie rien, l'arriéré
   ne déborde donc jamais. Les dialogues d'agent bloqué sont notifiés par Herdr lui-même, pas par
-  AMW. Désactiver avec « Notifications d'attention ». Les toasts restent dans l'app : un toast
+  AMW. Désactiver avec « Notifications d'attention ». Seul `tipunch-native` notifie :
+  `tipunch-mission` ne lève aucun toast AMW, comme avant S3. Les toasts restent dans l'app : un toast
   peut expirer pendant que la fenêtre est cachée derrière une autre ; le compteur reste.
 - **Limite.** Un toast cliqué alors que le centre est déjà ouvert le ferme (`mod.open` bascule) ;
   un nouveau clic le rouvre.

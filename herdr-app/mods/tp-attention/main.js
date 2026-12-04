@@ -226,6 +226,7 @@ export default class AttentionCenter extends View {
     if (!space) body = text("Ouvrir un espace.", 14, t.muted);
     else if (!state) body = text(root ? "Lecture…" : "Aucun pilote : pas de données.", 14, t.muted);
     else if (state.error) body = text(state.error, 13, t.blocked);
+    else if (!data) body = text("Aucune donnée publiée (" + root + "/.amw-herdr.json absent). Dans le terminal du pilote : bin/aw herdr publish.", 14, t.blocked);
     else if (view.outdated) body = text(view.summary, 14, t.blocked);
     else if (this.pick) body = this.decision(t, view.items.find(i => attentionKey(i) === this.pick), data, r, now);
     else body = this.list(t, view, data, r, now);

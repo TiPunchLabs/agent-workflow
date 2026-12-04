@@ -162,7 +162,8 @@ and the keyboard goes back to the terminal that had it.
   messages: info, default duration. Clicking the toast opens the center. Each item is notified
   once (keys stored per data root); the first read after a restart notifies nothing, so the
   backlog never floods. Blocked agent dialogs are notified by Herdr itself, not by AMW. Switch off
-  with « Notifications d'attention ». Toasts are in the app only: a toast can expire while the
+  with « Notifications d'attention ». Only `tipunch-native` notifies: `tipunch-mission` raises
+  no AMW toast, as before S3. Toasts are in the app only: a toast can expire while the
   window is hidden behind another one; the count stays.
 - **Limit.** A toast clicked while the center is already open closes it (`mod.open` toggles);
   click again to reopen.
