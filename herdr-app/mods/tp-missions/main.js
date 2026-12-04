@@ -113,7 +113,7 @@ export default class Missions extends View {
           .child(line(m.title, 13, m.selected ? t.foreground : t.muted).min_w_0().truncate())
           .child(h_flex().gap(6)
             .child(line(status, 11, m.status === "blocked" ? t.blocked : t.dim))
-            .when(m.waiting, el => el.child(line("● attend", 11, t.blocked))));
+            .when(m.waiting, el => el.child(line("● " + m.waitingCount + " en attente", 11, t.blocked))));
         content.child(row);
       }
     }

@@ -161,6 +161,20 @@ def classify(path: Path, version: str) -> dict[str, Any]:
     }
 
 
+OPENED_AT_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?(Z|[+-]\d\d:\d\d)$")
+
+
+def valid_opened_at(value: Any) -> bool:
+    """A decision's opening time: ISO 8601 to the minute or second, with Z or an offset."""
+    if not isinstance(value, str) or not OPENED_AT_RE.match(value):
+        return False
+    try:
+        dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
 def cmd_check(_: argparse.Namespace) -> int:
     """Validate both registries and every path they point to."""
     errors: list[str] = []
@@ -218,6 +232,12 @@ def cmd_check(_: argparse.Namespace) -> int:
                 errors.append(f"mission {mid} criterion {cid}: missing label")
             if c.get("status", "pending") not in CRITERION_STATUSES:
                 errors.append(f"mission {mid} criterion {cid}: bad status {c.get('status')}")
+        for d in m.get("decisions", []):
+            opened = d.get("opened_at", "")
+            if opened and not valid_opened_at(opened):
+                errors.append(
+                    f"mission {mid} decision {d.get('id', '?')}: bad opened_at {opened!r}"
+                )
     for line in errors:
         print(f"FAIL {line}")
     for line in warnings:
@@ -822,6 +842,7 @@ def attention_items(
                     "id": d["id"],
                     "text": d["question"],
                     "recommendation": d["recommendation"],
+                    "opened_at": d["opened_at"],
                 }
             )
         status = m["status"] if m["status"] in ("blocked", "awaiting_decision") else ""
@@ -866,7 +887,15 @@ def herdr_payload(
             "decisions": [
                 {
                     k: d.get(k, "")
-                    for k in ("id", "question", "recommendation", "alternative", "evidence")
+                    for k in (
+                        "id",
+                        "question",
+                        "recommendation",
+                        "alternative",
+                        "consequences",
+                        "evidence",
+                        "opened_at",
+                    )
                 }
                 for d in m.get("decisions", [])
                 if d.get("status") == "open"

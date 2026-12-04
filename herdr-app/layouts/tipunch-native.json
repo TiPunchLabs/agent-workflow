@@ -242,7 +242,7 @@
     "attention_zone": {
       "kind": "choice",
       "label": "Zone Attention",
-      "description": "Hauteur de la zone 02 — ATTENTION au-dessus du pilote. Complète : ta hauteur, réduite au résumé quand rien n'attend. Compacte : 96 px. Le compteur de l'en-tête reste visible.",
+      "description": "Zone 02 — ATTENTION au-dessus du pilote. Complète : ta hauteur, réduite au résumé quand rien n'attend. Compacte : 96 px. Masquée : la zone disparaît, le centre d'attention (ATTENTION · N dans l'en-tête) la remplace.",
       "default": "full",
       "choices": [
         {
@@ -252,8 +252,25 @@
         {
           "value": "compact",
           "label": "Compacte"
+        },
+        {
+          "value": "hidden",
+          "label": "Masquée"
         }
-      ]
+      ],
+      "set": {
+        "hidden": {
+          "decision": {
+            "hidden": true
+          }
+        }
+      }
+    },
+    "notifications": {
+      "kind": "switch",
+      "label": "Notifications d'attention",
+      "description": "Un toast quand une nouvelle décision, une mission bloquée ou un message du pilote t'attend. Une fois par demande ; les dialogues bloqués restent notifiés par Herdr.",
+      "default": true
     },
     "metrics": {
       "kind": "switch",

@@ -192,7 +192,7 @@ export function liveWaiting(member, missions, labels) {
   return {
     kind: "dialog", label: labels?.dialog || DIALOG_LABEL, mission: member.mission || "",
     project: missions?.[member.mission]?.project || "", text: "Réponse attendue · " + cardTitle(member),
-    address: member.address,
+    address: member.address, since: typeof member.agent?.since === "number" ? member.agent.since : null,
   };
 }
 
@@ -420,12 +420,14 @@ export function metricsParts(m) {
 /**
  * Left-column list: projects that have open missions, their missions (selected and waiting
  * ones flagged), and how many other onboarded projects have none. Order: project id, then
- * mission id. Returns {groups: [{project, missions: [{id, title, status, decisions, waiting,
+ * mission id. `waitingCount` = the mission's attention items (same count as attentionCounts()).
+ * Returns {groups: [{project, missions: [{id, title, status, decisions, waiting, waitingCount,
  * selected}]}], idleProjects}.
  */
 export function missionList(data, selectedId, items) {
   const missions = data && typeof data.missions === "object" && data.missions || {};
-  const waiting = new Set((items || []).map(i => i.mission).filter(Boolean));
+  const waiting = {};
+  for (const i of items || []) if (i.mission) waiting[i.mission] = (waiting[i.mission] || 0) + 1;
   const byProject = new Map();
   for (const [id, m] of Object.entries(missions)) {
     if (!m || typeof m !== "object") continue;
@@ -433,7 +435,8 @@ export function missionList(data, selectedId, items) {
     if (!byProject.has(p)) byProject.set(p, []);
     byProject.get(p).push({
       id, title: typeof m.title === "string" && m.title ? m.title : id, status: typeof m.status === "string" ? m.status : "",
-      decisions: Array.isArray(m.decisions) ? m.decisions.length : 0, waiting: waiting.has(id), selected: id === selectedId,
+      decisions: Array.isArray(m.decisions) ? m.decisions.length : 0, waiting: !!waiting[id], waitingCount: waiting[id] || 0,
+      selected: id === selectedId,
     });
   }
   const groups = [...byProject.entries()].sort((a, b) => a[0].localeCompare(b[0]))
@@ -588,4 +591,173 @@ export function nativeContextRows(c, home = "") {
     shown: "Files/Changes montrent " + (shortPath(c.folder, home) || "?"),
     expected: differs && c.expected ? "Mission : " + shortPath(c.expected, home) : "",
   };
+}
+
+// ---------------------------------------------------------------------------
+// S3 — Attention Center (tp-attention), header trigger and notifications (tp-brand), markers
+// (tp-missions). Everything derives from ONE attentionView(); nothing here decides that an item
+// waits (bin/aw attention_items() and liveWaiting() do). Pure, run under node --test.
+
+export const ATTENTION_MOD = "tp-attention";
+/** The one entry point of the Attention Center: header, toast action, S4 palette. */
+export const OPEN_CENTER = {name: "mod.open", args: {name: ATTENTION_MOD}};
+
+/** A short stable hash of a text (djb2, base 36). */
+function hashText(text) {
+  let h = 5381;
+  for (const ch of String(text || "")) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0;
+  return h.toString(36);
+}
+
+/**
+ * Stable identity of an attention item, shared by notification dedup and the « nouveau » marker.
+ * decision d|mission|id · message s|at|mission|hash(text) · live dialog a|address ·
+ * mission-level item m|mission|kind.
+ */
+export function attentionKey(i) {
+  if (!i) return "";
+  if (i.kind === "decision") return "d|" + (i.mission || "") + "|" + (i.id || "");
+  if (i.kind === "message") return "s|" + (i.at || "") + "|" + (i.mission || "") + "|" + hashText(i.text);
+  if (i.kind === "dialog") return "a|" + (i.address || "");
+  return "m|" + (i.mission || "") + "|" + (i.kind || "");
+}
+
+/**
+ * Counts of one attentionView(): the header shows `total`, the center lists `total` rows, the
+ * missions column marks byMission[id]; `general` holds items without a mission.
+ * total === general + sum(byMission) by construction. Null when the view has no data.
+ */
+export function attentionCounts(view) {
+  if (!view || view.outdated) return null;
+  const byMission = {};
+  let general = 0;
+  for (const i of view.items) {
+    if (i.mission) byMission[i.mission] = (byMission[i.mission] || 0) + 1;
+    else general++;
+  }
+  return {total: view.items.length, byMission, general};
+}
+
+/**
+ * Center groups, independent of the selection: items without a mission first (« Général »), then
+ * by project id, then mission id — the order of the missions column. Inside a group the view's
+ * order holds (live dialog, decisions in registry order, mission-level item).
+ * Returns [{key, project, mission, title, items}].
+ */
+export function attentionGroups(view, data) {
+  const missions = data && typeof data.missions === "object" && data.missions || {};
+  const groups = new Map();
+  for (const i of view?.items || []) {
+    const id = i.mission || "";
+    if (!groups.has(id)) {
+      const m = missions[id];
+      groups.set(id, {
+        key: id || "general", mission: id, project: id ? (i.project || m?.project || "") : "",
+        title: id ? (typeof m?.title === "string" && m.title ? m.title : id) : "Général", items: [],
+      });
+    }
+    groups.get(id).items.push(i);
+  }
+  return [...groups.values()].sort((a, b) => (a.mission ? 1 : 0) - (b.mission ? 1 : 0)
+    || a.project.localeCompare(b.project) || a.mission.localeCompare(b.mission));
+}
+
+const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?(Z|[+-]\d\d:\d\d)$/;
+
+/** Start of the owner's wait in ms: a message's `at`, a decision's `opened_at`; else null. Never an agent time. */
+export function waitStart(i) {
+  const v = i?.kind === "message" ? i.at : i?.kind === "decision" ? i.opened_at : "";
+  if (typeof v !== "string" || !ISO_TIME.test(v)) return null;
+  const ms = Date.parse(v);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** "12 min", "3 h", "2 j", "moins d'une minute" for a duration in ms ("" when negative). */
+export function durationText(ms) {
+  if (!(ms >= 0)) return "";
+  const min = Math.floor(ms / 60000);
+  if (min < 1) return "moins d'une minute";
+  if (min < 60) return min + " min";
+  const h = Math.floor(min / 60);
+  return h < 48 ? h + " h" : Math.floor(h / 24) + " j";
+}
+
+/** "en attente depuis 12 min", or "" without a reliable start (or a start in the future). */
+export function waitText(i, now) {
+  const start = waitStart(i);
+  if (start == null || start > now + 60000) return "";
+  return "en attente depuis " + durationText(Math.max(0, now - start));
+}
+
+/** For a live dialog only: the agent's own state time (Herdr AgentInfo.since), labelled as such. */
+export function agentStateText(i, now) {
+  if (i?.kind !== "dialog" || typeof i.since !== "number" || i.since > now + 60000) return "";
+  return "agent bloqué depuis " + durationText(Math.max(0, now - i.since)) + " (état Herdr)";
+}
+
+/** Kinds that notify (s3a-design §8.2). Live dialogs do not: Herdr notifies them natively. */
+export const NOTIFY_KINDS = new Set(["decision", "blocked", "awaiting_decision", "owner", "message"]);
+export const NOTIFY_TIMEOUT_MS = 60000;
+const MESSAGE_KEYS_KEPT = 50;
+
+/**
+ * One notification decision per read. `stored` = keys already notified (null: never stored, the
+ * first read only seeds them, so an existing backlog is never notified). Returns {toast, known}:
+ * `toast` = notify() argument or null; `known` = keys to store. Decision and mission keys that left
+ * are dropped (a reopened decision is a new request); message keys are kept (the 5 published
+ * messages can bring an older one back after a --clear), the latest MESSAGE_KEYS_KEPT only.
+ * `enabled` false keeps the keys current without a toast. Call only with loaded, current data.
+ */
+export function notifyPlan(items, stored, enabled = true) {
+  const present = new Map();
+  for (const i of items || []) if (NOTIFY_KINDS.has(i.kind)) present.set(attentionKey(i), i);
+  if (!Array.isArray(stored)) return {toast: null, known: [...present.keys()]};
+  const before = new Set(stored);
+  const fresh = [...present.entries()].filter(([k]) => !before.has(k)).map(([, i]) => i);
+  const messages = [...new Set([...stored.filter(k => k.startsWith("s|")), ...[...present.keys()].filter(k => k.startsWith("s|"))])]
+    .sort().reverse().slice(0, MESSAGE_KEYS_KEPT);
+  const known = [...messages, ...[...present.keys()].filter(k => !k.startsWith("s|"))];
+  if (!enabled || !fresh.length) return {toast: null, known};
+  const urgent = fresh.some(i => i.kind !== "message");
+  const what = i => (i.label || i.kind) + (i.project ? " — " + i.project : "");
+  const toast = fresh.length === 1
+    ? {title: "AMW · " + what(fresh[0]), body: fresh[0].text}
+    : {title: "AMW · " + fresh.length + " nouvelles demandes", body: fresh.map(what).join(" · ")};
+  return {toast: {...toast, level: urgent ? "warning" : "info", ...(urgent ? {timeout: NOTIFY_TIMEOUT_MS} : {}), action: OPEN_CENTER}, known};
+}
+
+/** Parses a stored JSON key list; null when absent or unreadable (treated as never stored). */
+export function parseKeys(text) {
+  try { const v = JSON.parse(text); return Array.isArray(v) && v.every(k => typeof k === "string") ? v : null; } catch { return null; }
+}
+
+/** localStorage key of a per-data-root key set (switching spaces never mixes two registries). */
+export function keysSlot(prefix, root) {
+  return prefix + ":" + (root || "");
+}
+
+const DECISION_FIELDS = [["recommendation", "recommandation"], ["alternative", "alternative"], ["consequences", "conséquences"]];
+
+/**
+ * The decision behind a decision item, from the published mission (never invented):
+ * {id, question, recommendation, alternative, consequences, evidence, opened_at, missing}.
+ * `missing` lists the French names of the empty fields among recommendation, alternative,
+ * consequences. Null when the item is not a decision or the decision is no longer published.
+ */
+export function decisionDetail(data, i) {
+  if (i?.kind !== "decision") return null;
+  const list = data?.missions?.[i.mission]?.decisions;
+  const d = Array.isArray(list) ? list.find(x => x && x.id === i.id) : null;
+  if (!d) return null;
+  const str = k => typeof d[k] === "string" ? d[k].trim() : "";
+  const out = {id: str("id"), question: str("question") || i.text || "", evidence: str("evidence"), opened_at: str("opened_at")};
+  for (const [k] of DECISION_FIELDS) out[k] = str(k);
+  out.missing = DECISION_FIELDS.filter(([k]) => !out[k]).map(([, name]) => name);
+  return out;
+}
+
+/** One French line for the empty fields of a decision ("" when nothing is missing). */
+export function missingLine(names) {
+  if (!names?.length) return "";
+  return "Non enregistré" + (names.length > 1 ? "es" : "e") + " : " + names.join(", ") + ".";
 }

@@ -1,9 +1,11 @@
 import {View,div,image,svg} from "gpui-kit";
 import {h_flex} from "gpui-base";
-import {layout,run,theme,props,layoutOptions,agents,spaces,terminals,readTextFile,shared} from "herdr";
+import {layout,run,theme,props,layoutOptions,agents,spaces,terminals,readTextFile,shared,notify} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, metricsView, metricsParts,
-  followData, isNative, selectedMission, SELECTED_KEY} from "./amw.js";
+  followData, isNative, selectedMission, SELECTED_KEY, OPEN_CENTER, notifyPlan, parseKeys, keysSlot} from "./amw.js";
+
+const NOTIFIED_KEY = "tp-brand.notified";
 
 const COLUMNS = {
   sidebar: {side: "gauche", keys: "Ctrl+Shift+A", icon: "mods/tp-brand/panel-left.svg"},
@@ -73,9 +75,30 @@ export default class Brand extends View {
       (state, c) => {
         if (JSON.stringify(state) === JSON.stringify(this.state)) return;
         this.state = state;
+        this.notifyNew(state);
         (c || cx).notify();
       },
       fn => cx.spawn(fn));
+  }
+
+  /**
+   * The one AMW notification emitter (s3a-design §8): after each changed read of the data, toasts
+   * the attention items not notified yet. Keys live in localStorage per data root; the first read
+   * only seeds them. Live dialogs never notify here (Herdr does). Option `notifications` false:
+   * keys stay current, no toast. Runs from the load callback, never from render.
+   */
+  notifyNew(state) {
+    if (host.checking?.() || !state?.data || state.error) return;
+    const view = attentionView(state.data, "", []);
+    if (view.outdated) return;
+    let root = "";
+    try { root = JSON.parse(state.key)[0] || ""; } catch {}
+    const slot = keysSlot(NOTIFIED_KEY, root);
+    let stored = null;
+    try { stored = parseKeys(localStorage.getItem(slot)); } catch {}
+    const plan = notifyPlan(view.items, stored, layoutOptions().notifications !== false);
+    try { localStorage.setItem(slot, JSON.stringify(plan.known)); } catch {}
+    if (plan.toast) notify(plan.toast);
   }
 
   /*
@@ -101,10 +124,15 @@ export default class Brand extends View {
     const env = [r?.pilot ? "pilote " + r.pilot.address : "aucun pilote", space?.name || ""].filter(Boolean).join(" · ");
     bar.child(text(env, 12, t.muted).ml(10));
     bar.child(div().flex_1());
+    // S3 (F01): the count opens the Attention Center (mod.open toggles it).
     const attention = n == null ? "ATTENTION —" : n ? "ATTENTION · " + n : "Rien en attente";
-    bar.child(div().id("attention-count").flex_none().px(8).py(3).text_size(13)
+    const tip = n ? n + " élément" + (n > 1 ? "s attendent" : " attend") + " ta réponse — ouvrir le centre d'attention" : "Ouvrir le centre d'attention";
+    bar.child(div().id("attention-count").flex_none().px(8).py(3).text_size(13).rounded(4)
       .border(1).border_color(n ? t.blocked : "#000000").text_color(n ? t.blocked : t.muted)
-      .accessibility_label(n ? n + " éléments attendent une réponse (zone 02 — ATTENTION)" : attention)
+      .hover(s => s.bg(t.hover).border_color(n ? t.blocked : t.border)).cursor_pointer()
+      .role("button").accessibility_label(tip).tooltip(tip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => run(OPEN_CENTER.name, OPEN_CENTER.args))
       .child(attention));
     if (layoutOptions().metrics !== false) {
       const parts = metricsParts(metricsView(data, view, members));
