@@ -71,11 +71,13 @@ which only `tipunch-native.json` sets, so `tipunch-mission` looks and behaves as
   registry.
 - **Files and Changes are Herdr's own panels.** They show the folder of the focused terminal,
   not the selected mission. 05 — Contexte always names that folder and compares it with the
-  mission's worktree (or project path): on a mismatch it says so and offers « Voir l'exécuteur »,
+  mission's worktree or project path (`missions[].worktree`, `projects[].path` in `.amw-herdr.json`): on a mismatch it says so and offers « Voir l'exécuteur »,
   which focuses the mission's worker so Files/Changes follow its worktree. The Changes panel has
   a commit box (`git add -A` + `git commit`): a click there commits in the shown repository.
 - **Header counters** come from `.amw-herdr.json` (`missions`, `counts.done`) and live agents;
   a missing field reads « — », never 0. The attention count is the same list as 02 — Attention.
+- **Report tab** reads `report.md`, `review-N.md`, `review-N-claude.md` and `mission.md` in the
+  mission folder (`missions[].dir`); links to those files open them in the tab, other links are not opened.
 - **Data refresh.** Panels reload when `.amw-herdr.json` is written (Herdr `watchFolder`); if a
   watch is refused they re-read every 15 s while the window is visible.
 - **Options** (Settings › Look, while tipunch-native is shown): « Zone Attention » complete
@@ -86,7 +88,7 @@ which only `tipunch-native.json` sets, so `tipunch-mission` looks and behaves as
   previous layout at once. To undo the code: `git revert` the S2 commits, then
   `herdr-app/install.sh` (the installer never deletes: the `tipunch-native.json` file and the
   new mod folders stay unused until removed by hand). To drop only the Changes tab, delete the
-  `ctx-changes` block and its entry in `mods/tp-tabs/main.js`.
+  `ctx-changes` block from `layouts/tipunch-native.json` (the tab strip lists the stack's children).
 
 ## Collapse the side columns
 

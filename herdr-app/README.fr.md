@@ -70,12 +70,14 @@ que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et s
   jamais de label, de fichier ni le registre.
 - **Files et Changes sont les panneaux de Herdr.** Ils montrent le dossier du terminal qui a le
   focus, pas la mission sélectionnée. 05 — Contexte nomme toujours ce dossier et le compare au
-  worktree de la mission (ou au chemin du projet) : en cas d'écart il le dit et propose « Voir
+  worktree de la mission ou au chemin du projet (`missions[].worktree`, `projects[].path` dans `.amw-herdr.json`) : en cas d'écart il le dit et propose « Voir
   l'exécuteur », qui donne le focus au worker de la mission pour que Files/Changes suivent son
   worktree. Le panneau Changes a une zone de commit (`git add -A` + `git commit`) : un clic là
   commite dans le dépôt affiché.
 - **Compteurs de l'en-tête** : `.amw-herdr.json` (`missions`, `counts.done`) et agents vivants ;
   un champ absent s'affiche « — », jamais 0. Le compteur d'attention est la liste de 02 — Attention.
+- **Onglet Report** : lit `report.md`, `review-N.md`, `review-N-claude.md` et `mission.md` dans le
+  dossier de mission (`missions[].dir`) ; un lien vers l'un d'eux l'ouvre dans l'onglet, les autres liens ne s'ouvrent pas.
 - **Rafraîchissement.** Les panneaux relisent quand `.amw-herdr.json` est écrit (`watchFolder` de
   Herdr) ; si la surveillance est refusée, ils relisent toutes les 15 s tant que la fenêtre est visible.
 - **Options** (Réglages › Look, quand tipunch-native est affiché) : « Zone Attention » complète
@@ -87,7 +89,7 @@ que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et s
   suite au layout précédent. Pour défaire le code : `git revert` des commits S2, puis
   `herdr-app/install.sh` (l'installeur ne supprime rien : `tipunch-native.json` et les nouveaux
   dossiers de mods restent inutilisés jusqu'à suppression à la main). Pour retirer seulement
-  l'onglet Changes : supprimer le bloc `ctx-changes` et son entrée dans `mods/tp-tabs/main.js`.
+  l'onglet Changes : supprimer le bloc `ctx-changes` de `layouts/tipunch-native.json` (la bande d'onglets liste les enfants de la pile).
 
 ## Replier les colonnes latérales
 
