@@ -105,16 +105,16 @@ herdr-app/install.sh
 ```
 
 ```text
-installed into /home/you/.config/herdr-app: 23 added, 0 updated, 0 unchanged; backup: none
-show it: herdr-app do layout.switch --name tipunch-mission
+installed into /home/you/.config/herdr-app: 57 added, 0 updated, 0 unchanged; backup: none
+show it: herdr-app do layout.switch --name tipunch-native   (previous layout: --name tipunch-mission)
 ```
 
-Une seconde exécution affiche `0 added, 0 updated, 23 unchanged`. `herdr-app/install.sh --check`
+Une seconde exécution affiche `0 added, 0 updated, 57 unchanged`. `herdr-app/install.sh --check`
 ne fait que signaler les écarts. Définissez `HERDR_APP_HOME` pour installer ailleurs que dans
 `~/.config/herdr-app`. Passez ensuite votre fenêtre sur le layout :
 
 ```bash
-herdr-app do layout.switch --name tipunch-mission
+herdr-app do layout.switch --name tipunch-native     # repli : --name tipunch-mission
 ```
 
 Cette commande modifie la fenêtre Herdr App ouverte (elle n'a pas été exécutée pendant le test

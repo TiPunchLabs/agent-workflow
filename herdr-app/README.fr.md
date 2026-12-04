@@ -1,4 +1,4 @@
-# Layout TiPunch Mission pour Herdr App
+# Layouts TiPunch pour Herdr App
 
 🇬🇧 [English](README.md) | 🇫🇷 **Français**
 
@@ -6,6 +6,25 @@ La fenêtre Herdr App de l'Agent Mission Workflow : qui pilote, quels exécutant
 travaillent sur quelle mission, ce qui attend le propriétaire sur toutes les missions actives, et les critères d'acceptation
 de toutes les missions actives. Tout vient des registres du workflow : les labels des
 terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` généré par `bin/aw`.
+
+Layout par défaut depuis le 2026-12-04 : `tipunch-native`. `tipunch-mission` (schéma plus bas)
+reste installé comme repli.
+
+```
+┌ TiPunch Labs / AMW   pilote t2 · espace   ATTENTION · N  n ouvertes · n bloquée · workers · n terminées ┐
+│ Spaces          │ onglets + terminal actif (JetBrains Mono 14)      │ 05 — CONTEXTE  mission choisie  │
+│ 04 — MISSIONS   │                                                   │ dossier Files/Changes · ← pilote│
+│ projet          │                                                   ├─────────────────────────────────┤
+│  mission ● N    │                                                   │ Validation │ Files │ Changes │  │
+│ 01 — ÉQUIPE     │                                                   │ Report                          │
+│ Pilote · 1      │                                                   │ 03 — VALIDATION / onglet        │
+│ Workers · n     │                                                   │                                 │
+└─────────────────┴───────────────────────────────────────────────────┴─────────────────────────────────┘
+  À la demande : centre d'attention (clic sur ATTENTION · N ou un toast), statistiques (clic sur
+  un compteur), entrées « AMW: … » de la palette (Ctrl+Maj+P, taper « amw »). Zone 02 masquée par défaut.
+```
+
+`tipunch-mission` (repli) :
 
 ```
 ┌ TiPunch Labs / Herdr ───────────────────────────────────────────────────────────┐
@@ -22,12 +41,12 @@ terminaux herdr-core écrits par `bin/aw herdr …` et `.amw-herdr.json` génér
 
 | Chemin | Rôle |
 |---|---|
-| `layouts/tipunch-mission.json` | le layout (couleurs, interface Space Grotesk, terminaux JetBrains Mono 14) |
+| `layouts/tipunch-mission.json` | le layout précédent, gardé comme repli (couleurs, interface Space Grotesk, terminaux JetBrains Mono 14) |
 | `mods/tp-brand` | barre du haut et entrées AMW de la palette (S4, un seul écouteur) : logo, Space Grotesk (OFL), boutons pour replier les colonnes de gauche et de droite (icônes Lucide, ISC) |
 | `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal |
 | `mods/tp-decision` | 02 — Attention : tout ce qui attend le propriétaire, toutes missions actives (mission suivie d'abord) ; un clic sur une ligne ouvre le pilote ou l'agent bloqué |
 | `mods/tp-evidence` | 03 — Validation : critères de toutes les missions actives (mission suivie d'abord) |
-| `layouts/tipunch-native.json` | le layout S2 (à essayer) : compteurs dans l'en-tête, liste des missions, colonne de contexte à onglets ; voir « Le layout natif » |
+| `layouts/tipunch-native.json` | le layout par défaut (S2–S4) : compteurs dans l'en-tête, liste des missions, colonne de contexte à onglets ; voir « Le layout natif » |
 | `mods/tp-missions` | 04 — Missions (tipunch-native) : missions ouvertes par projet ; un clic sélectionne la mission que montrent les panneaux |
 | `mods/tp-context` | 05 — Contexte (tipunch-native) : mission sélectionnée, dossier montré par Files/Changes, ligne d'écart et « Voir l'exécuteur » |
 | `mods/tp-tabs` | bande d'onglets de la pile de contexte (Validation, Files, Changes, Report) |
@@ -53,7 +72,8 @@ herdr-app do layout.switch --name tipunch-native    # ou tipunch-mission (layout
 
 ## Le layout natif (tipunch-native)
 
-`tipunch-native` est un second layout à côté de `tipunch-mission` (S2 d'AMW Native Herdr Evolution).
+`tipunch-native` est le layout par défaut (construit en S2–S4 d'AMW Native Herdr Evolution, en
+service depuis le 2026-12-04) ; `tipunch-mission` reste à côté comme repli.
 Les mods `tp-*` sont partagés : tout ce qui est nouveau ne s'active qu'avec `"props": {"native": true}`,
 que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et son comportement, à
 une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a vraiment changé
@@ -286,6 +306,48 @@ aucun collecteur.
   clôture), attente des décisions closes, consommation IA. Un ledger illisible donne
   « Statistiques indisponibles » et la raison ; le reste des données des panneaux est publié.
 
+## Versions Herdr
+
+| Composant | Version utilisée (vérifiée le 2026-12-04) | Vérifier |
+|---|---|---|
+| Herdr App | 0.1.20 | `herdr-app --version` |
+| herdr-core (`hc`) | 0.1.23 | `hc --version`, `hc server status` |
+| Herdr TUI (repli) | 0.9.5 | `herdr --version` |
+
+Les mods n'utilisent que l'API de mods de Herdr App 0.1.20 (`herdr.d.ts`, `gpui-kit.d.ts` dans
+`~/.config/herdr-app/`) : `palette` dans `mod.json` (≥ 0.1.18), `options` de layout et mode `bare`
+des mods livrés `files` / `changes` (≥ 0.1.19). Les versions plus anciennes ne sont pas prises en charge.
+
+**Mettre à jour Herdr.** Herdr App se met à jour à sa fermeture ou à son redémarrage (pas de
+désactivation). Avant de le laisser redémarrer sur une nouvelle version : lire son changelog pour
+les changements de l'API des mods, puis dans une copie isolée (`HERDR_APP_HOME=<tmp> env -i …`,
+jamais la fenêtre live) lancer `herdr-app/install.sh`, `herdr-app check` sur chaque mod `tp-*`,
+`node --test tests/` et une capture `herdr-app shot`. Après la mise à jour : `herdr-app --version`,
+`herdr-app status` (`errors: []`), `herdr-app/install.sh --check` (0 écart). Les terminaux
+survivent au redémarrage de l'app (herdr-core les garde).
+
+**Revenir en arrière.** Layout : `herdr-app do layout.switch --name tipunch-mission` (immédiat,
+rien n'est retiré). Mods : `git checkout <commit précédent> -- herdr-app && herdr-app/install.sh`
+(l'installeur sauvegarde ce qu'il remplace dans `<home>/backups/tipunch-<heure>/` et ne supprime
+rien ; les mods ajoutés ensuite, comme `tp-stats`, restent installés jusqu'à
+`trash ~/.config/herdr-app/mods/<nom>`).
+
+## Limites connues
+
+- Files et Changes suivent le terminal qui a le focus, pas la mission choisie ; 05 — Contexte
+  nomme le dossier montré et propose « Voir l'exécuteur ».
+- L'onglet Changes est le mod livré : il peut indexer et commiter dans le dépôt affiché
+  (décision du propriétaire S2-D2 : gardé, risque documenté). Retirer le bloc `ctx-changes` pour l'enlever.
+- Les notifications sont des toasts dans l'app ; les mods n'envoient aucune notification bureau.
+- Les missions closes ne sont pas publiées dans `.amw-herdr.json` : une fois une mission `done`,
+  son rapport n'est plus accessible par l'onglet Report ni par « AMW: Mission Report » ; ouvrir
+  le fichier directement.
+- Les rechargements et changements de layout journalisent des avertissements « stranded script
+  tasks » (mods livrés et l'unique écouteur de palette de `tp-brand`) ; ils sont sans effet.
+- À 1366×768 et moins, le bas de 01 — Équipe est coupé sans repère.
+- Le temps d'attente d'une décision demande `opened_at` ; son heure de clôture est écrite dans le
+  texte de `status`, donc l'attente des décisions closes n'est pas calculée.
+
 ## Ce que les panneaux ne font pas
 
 - Le centre d'attention n'enregistre aucune réponse et ne change aucune décision : le
@@ -314,3 +376,5 @@ aucun collecteur.
 | « Mission suivie … absente » | mission en `status = "done"` ou non publiée | `bin/aw herdr publish` |
 | Aucun critère | `[[missions.criteria]]` absent | les ajouter, puis `bin/aw check` |
 | Erreur dans un panneau | `herdr-app status` → `errors` | `herdr-app/install.sh --check`, puis réinstaller |
+| Panneau vide ou figé après une mise à jour | `herdr-app --version` ; `journalctl --user -b \| grep -i herdr-app` (lignes ERROR / panic) | « Versions Herdr » ci-dessus ; revenir au layout avec `layout.switch --name tipunch-mission` |
+| Une entrée `AMW:` de la palette ne fait qu'un toast | le layout actif (`herdr-app status` → `layout`) | les quatre entrées à écouteur ne fonctionnent que dans `tipunch-native` |
