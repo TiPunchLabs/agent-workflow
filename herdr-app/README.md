@@ -48,13 +48,15 @@ herdr-app do layout.switch --name tipunch-native    # or tipunch-mission (previo
   installs nothing.
 - Files that differ are backed up to `<home>/backups/tipunch-<time>/` before being
   replaced; nothing is ever deleted. A second run reports `0 added, 0 updated`.
-- The app hot-reloads mods; no restart is needed.
+- The app hot-reloads mods, but restart Herdr App after installing: in the sandbox the data
+  watch stayed silent for the rest of the session that ran `install.sh` (see Data refresh).
 
 ## The native layout (tipunch-native)
 
 `tipunch-native` is a second layout next to `tipunch-mission` (S2 of AMW Native Herdr Evolution).
 The `tp-*` mods are shared: everything new is switched on only by `"props": {"native": true}`,
-which only `tipunch-native.json` sets, so `tipunch-mission` looks and behaves as before.
+which only `tipunch-native.json` sets, so `tipunch-mission` looks and behaves as before, with one
+exception: both layouts now refresh on writes plus every 15 s instead of every 3 s (Data refresh).
 
 ```
 ┌ ◧ TiPunch Labs / AMW  pilote t2 · space    ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
@@ -81,9 +83,12 @@ which only `tipunch-native.json` sets, so `tipunch-mission` looks and behaves as
 - **Data refresh.** Panels reload when `.amw-herdr.json` is written (Herdr `watchFolder`)
   and also every 15 s while the window is visible. In the sandbox the watch stayed silent for the
   first session after `install.sh`, so updates took up to 15 s there: restart Herdr App after
-  installing for immediate updates. This applies to both layouts.
+  installing for immediate updates. This applies to both layouts: `tipunch-mission` used to re-read
+  every 3 s. Each panel releases its waits when it closes or is reloaded.
 - **Options** (Settings › Look, while tipunch-native is shown): « Zone Attention » complete
-  (default, your saved size) or compact (96 px); « Métriques dans l'en-tête »; « Workers
+  (default, your saved size; with nothing waiting the zone shrinks to its summary and returns to
+  that size when items arrive, and « +N en dessous ↓ » announces rows below the visible part) or
+  compact (96 px); « Métriques dans l'en-tête »; « Workers
   inactifs » (off: idle, finished and offline workers and reviewers are counted but not listed).
   Compact fixes the zone height: resizing it by hand is refused until « Complète » is chosen.
 - **Switch back or remove.** `herdr-app do layout.switch --name tipunch-mission` returns to the

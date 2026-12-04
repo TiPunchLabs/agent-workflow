@@ -47,13 +47,17 @@ herdr-app do layout.switch --name tipunch-native    # ou tipunch-mission (layout
 - Chaque mod passe `herdr-app check` avant toute copie ; un échec n'installe rien.
 - Les fichiers différents sont sauvegardés dans `<home>/backups/tipunch-<heure>/` avant
   remplacement ; rien n'est jamais supprimé. Un second passage affiche `0 added, 0 updated`.
-- L'application recharge les mods à chaud ; aucun redémarrage n'est nécessaire.
+- L'application recharge les mods à chaud, mais redémarrer Herdr App après l'installation : dans
+  le bac à sable, la surveillance des données est restée muette pour le reste de la session qui a
+  lancé `install.sh` (voir Rafraîchissement).
 
 ## Le layout natif (tipunch-native)
 
 `tipunch-native` est un second layout à côté de `tipunch-mission` (S2 d'AMW Native Herdr Evolution).
 Les mods `tp-*` sont partagés : tout ce qui est nouveau ne s'active qu'avec `"props": {"native": true}`,
-que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et son comportement.
+que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et son comportement, à
+une exception près : les deux layouts se rafraîchissent à l'écriture et toutes les 15 s au lieu de
+toutes les 3 s (Rafraîchissement).
 
 ```
 ┌ ◧ TiPunch Labs / AMW  pilote t2 · espace   ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
@@ -82,9 +86,12 @@ que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et s
   Herdr) et aussi toutes les 15 s tant que la fenêtre est visible. Dans le bac à sable, la
   surveillance est restée muette pendant la première session après `install.sh` : les mises à jour
   y prenaient jusqu'à 15 s. Redémarrer Herdr App après l'installation pour des mises à jour
-  immédiates. Vaut pour les deux layouts.
+  immédiates. Vaut pour les deux layouts : `tipunch-mission` relisait toutes les 3 s. Chaque panneau
+  libère ses attentes quand il se ferme ou est rechargé.
 - **Options** (Réglages › Look, quand tipunch-native est affiché) : « Zone Attention » complète
-  (défaut, ta hauteur enregistrée) ou compacte (96 px) ; « Métriques dans l'en-tête » ; « Workers
+  (défaut, ta hauteur enregistrée ; sans rien en attente la zone se réduit à son résumé et revient à
+  cette hauteur quand des éléments arrivent, et « +N en dessous ↓ » signale les lignes hors champ) ou
+  compacte (96 px) ; « Métriques dans l'en-tête » ; « Workers
   inactifs » (désactivé : workers et relecteurs inactifs, terminés ou hors ligne comptés mais non
   listés). Compacte fixe la hauteur : le redimensionnement manuel est refusé tant que « Complète »
   n'est pas choisie.

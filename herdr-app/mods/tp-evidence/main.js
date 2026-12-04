@@ -60,7 +60,12 @@ export default class EvidencePanel extends View {
         if (await nextCommand() === "filter") this.setFilter(this.filter === "todo" ? "all" : "todo", cx);
       }
     });
-    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-evidence");
+  }
+
+  /** Releases every pending wait of this copy (AC-29). */
+  async close() {
+    this.life?.end();
   }
 
   /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
@@ -94,7 +99,9 @@ export default class EvidencePanel extends View {
   overview(ui, t, data, missionId) {
     const todo = this.filter === "todo";
     const view = criteriaOverview(data, missionId, todo);
-    ui.child(line(view.summary, 13, view.totals.failed ? t.blocked : t.foreground));
+    const native = isNative(props());
+    // Native: the summary is routine (muted); lime stays on failed criteria (visual review 1 F1).
+    ui.child(line(view.summary, 13, native ? t.muted : view.totals.failed ? t.blocked : t.foreground));
     ui.child(h_flex().gap(6)
       .child(choice("À faire", "filter-todo", todo, (_e, cx) => this.setFilter("todo", cx)))
       .child(choice("Tout", "filter-all", !todo, (_e, cx) => this.setFilter("all", cx))));
@@ -104,8 +111,11 @@ export default class EvidencePanel extends View {
         ui.child(line(name + " — aucun critère publié" + (g.onHold ? " · en pause" : ""), 12, t.muted));
         continue;
       }
-      const meta = [criteriaRatio(g.counts), g.focused ? (isNative(props()) ? "sélectionnée" : "suivie") : "", g.onHold ? "en pause" : ""].filter(Boolean).join(" · ");
-      const box = v_flex().p(8).gap(4).border(1).border_color(g.focused ? t.foreground : t.border)
+      const meta = [criteriaRatio(g.counts), g.focused ? (native ? "sélectionnée" : "suivie") : "", g.onHold ? "en pause" : ""].filter(Boolean).join(" · ");
+      // Native: only the selected mission is framed; the others are plain rows (visual review 1 F8).
+      const box = native && !g.focused
+        ? v_flex().px(8).py(6).gap(4).border_t(1).border_color(t.border)
+        : v_flex().p(8).gap(4).border(1).border_color(g.focused ? (native ? t.accent : t.foreground) : t.border)
         .child(line(name, 13, g.onHold ? t.muted : t.foreground))
         .child(h_flex().gap(8).items_center().child(progress(g.counts, t)).child(line(meta, 12, t.muted)));
       for (const c of g.shown) {

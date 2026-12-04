@@ -30,7 +30,12 @@ export default class Report extends View {
     this.pick = "";
     this.watch = null;
     if (host.checking?.()) return;
-    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-report");
+  }
+
+  /** Releases every pending wait of this copy (AC-29). */
+  async close() {
+    this.life?.end();
   }
 
   /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
@@ -64,18 +69,22 @@ export default class Report extends View {
     });
   }
 
-  /** Follow writes in the mission folder; a new folder replaces the old watch. */
+  /**
+   * Follow writes in the mission folder. Every folder transition (including to none) cancels the
+   * current watch and bumps a generation, so an old loop can never become current again (review 1 F2).
+   */
   follow(dir, cx) {
+    const gen = this.followGen = (this.followGen || 0) + 1;
     this.watch?.cancel?.();
     this.watch = null;
-    if (!dir) return;
+    if (!dir || !this.life || !cx) return;
     cx.spawn(async cx => {
-      while (this.dir === dir) {
+      for (;;) {
         let w;
-        try { w = this.watch = watchFolder(dir); } catch { return; }
+        try { w = this.watch = this.life.watch(watchFolder, dir); } catch { return; }
         let batch;
         try { batch = await w; } catch { return; }
-        if (this.dir !== dir) return;
+        if (gen !== this.followGen || this.life.dead) return;
         if (batch.some(p => /\/(report|mission|review-\d+(-claude)?)\.md$/.test(p) || p === dir)) this.load(dir, cx);
       }
     });
@@ -94,7 +103,8 @@ export default class Report extends View {
       this.dir = dir;
       this.sources = null;
       this.pick = "";
-      if (dir) { this.load(dir, cx); this.follow(dir, cx); }
+      this.follow(dir, cx);
+      if (dir) this.load(dir, cx);
     }
     if (!m) return ui.child(line(sel.id ? "Mission absente des données publiées." : "Aucune mission sélectionnée.", 13, t.muted));
     if (!dir) return ui.child(line("Dossier de mission non publié : « bin/aw herdr publish ».", 13, t.muted));

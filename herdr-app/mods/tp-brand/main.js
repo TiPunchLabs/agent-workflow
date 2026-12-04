@@ -50,7 +50,12 @@ export default class Brand extends View {
     this.state = null;
     this.guard = loadGuard();
     if (!isNative(props())) return;
-    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-brand");
+  }
+
+  /** Releases every pending wait of this copy (AC-29). */
+  async close() {
+    this.life?.end();
   }
 
   /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */

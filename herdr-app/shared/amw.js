@@ -508,43 +508,90 @@ export async function reportSources(read, dir) {
 export const DATA_FILE = ".amw-herdr.json";
 export const SLOW_MS = 15000;
 
+// One object per evaluation of this file: a hot reload (install.sh, any save) evaluates it again.
+const BUILD = {};
+
 /**
- * Keeps a panel's data current without a 3 s poll: calls `changed(cx)` on every write of
- * <root>/.amw-herdr.json seen by watchFolder; the mod then marks itself dirty and re-renders, and
- * its render loads (round 2 of the sandbox: loads started from this async task never settled, so
- * every load starts from render, which also covers start-up and relabels). A watch that ends is
- * re-armed after 2 s with a reload; after 3 failures in a row it waits SLOW_MS once. A separate
- * loop also reloads every SLOW_MS while the window is visible, in case the watch stays silent. Uses only
- * cx.spawn / cx.sleep (no cx.timer task left behind on reload).
+ * The lifetime of one mod copy (AC-29). Every wait a copy starts goes through it, so all of them
+ * can be released at once: `end()` resolves the copy's pending sleeps (cancelling their timer) and
+ * cancels its pending watchFolder calls; loops see `dead` after their await and return without
+ * touching `cx`. `end()` is called from the View's `close(cx)` (pane, layout slot, overlay, quit)
+ * and, for a hot reload (no close), by the next build's first copy through `globalThis`.
+ * `key` names the mod; copies of an older build under the same key are ended.
  */
-export function followData(host, cx, rootOf, changed) {
-  if (host.checking?.()) return;
-  // Safety net, independent of the watch: in a session where the mods were loaded by install.sh
-  // and a layout switch, watchFolder never reported a write until the app was restarted (final
-  // sandbox pass, final-watch/). This bounds staleness to SLOW_MS whatever the watch does.
+export function copyLife(key) {
+  const all = (globalThis.__amwLife ??= {});
+  const prev = all[key];
+  if (prev && prev.build !== BUILD) for (const c of [...prev.copies]) c.end();
+  if (!all[key] || all[key].build !== BUILD) all[key] = {build: BUILD, copies: new Set()};
+  const copies = all[key].copies;
+  const pending = new Set();
+  const life = {
+    dead: false,
+    end() {
+      if (life.dead) return;
+      life.dead = true;
+      for (const stop of [...pending]) stop();
+      pending.clear();
+      copies.delete(life);
+    },
+    /** Resolves after `ms`, or at once when the copy ends; never leaves a timer behind. */
+    sleep(cx, ms) {
+      if (life.dead) return Promise.resolve();
+      return new Promise(resolve => {
+        let task = null;
+        const stop = () => { pending.delete(stop); task?.cancel?.(); task = null; resolve(); };
+        pending.add(stop);
+        task = cx.timer.after(ms, () => stop());
+      });
+    },
+    /** watchFolder(dir), cancelled when the copy ends. */
+    watch(watchFolder, dir) {
+      const w = watchFolder(dir);
+      const stop = () => { pending.delete(stop); w.cancel?.(); };
+      pending.add(stop);
+      Promise.resolve(w).then(() => pending.delete(stop), () => pending.delete(stop));
+      return w;
+    },
+  };
+  copies.add(life);
+  return life;
+}
+
+/**
+ * Keeps a panel's data current: calls `changed(cx)` on every write of <root>/.amw-herdr.json seen
+ * by watchFolder, and every SLOW_MS while the window is visible (the watch stayed silent for the
+ * first session after install.sh in the sandbox, report R5); the mod marks itself dirty and its
+ * render loads. A watch that ends is re-armed after 2 s with a reload (SLOW_MS after three
+ * failures in a row). Returns the copy's lifetime (copyLife): the mod's close(cx) calls `end()`.
+ */
+export function followData(host, cx, rootOf, changed, key = "amw") {
+  const life = copyLife(key);
+  if (host.checking?.()) return life;
   cx.spawn(async cx => {
     for (;;) {
-      await cx.sleep(SLOW_MS);
+      await life.sleep(cx, SLOW_MS);
+      if (life.dead) return;
       if (rootOf() && host.window?.()?.visible !== false) changed(cx);
     }
   });
   cx.spawn(async cx => {
-    // No root yet (terminal labels not read at first render): wait for it before watching.
-    // A watch that fails (final sandbox pass: the data file moved out and back) is re-armed after
-    // a short pause, with a reload, instead of leaving the panel on the 15 s loop. Three quick
-    // failures in a row switch to the slow loop for one period before trying again.
     let failures = 0;
     for (;;) {
-      while (!rootOf()) await cx.sleep(1000);
+      while (!rootOf()) { await life.sleep(cx, 1000); if (life.dead) return; }
       let failed = false;
-      const w = watchData(host.watchFolder, rootOf, DATA_FILE, () => { failures = 0; changed(cx); }, () => { failed = true; });
+      const w = watchData(dir => life.watch(host.watchFolder, dir), rootOf, DATA_FILE,
+        () => { failures = 0; changed(cx); }, () => { failed = true; }, () => !life.dead);
       await w.loop;
+      if (life.dead) return;
       changed(cx);
       failures = failed ? failures + 1 : 0;
-      await cx.sleep(failures >= 3 ? SLOW_MS : 2000);
+      await life.sleep(cx, failures >= 3 ? SLOW_MS : 2000);
+      if (life.dead) return;
       if (failures >= 3) failures = 0;
     }
   });
+  return life;
 }
 
 export const MISSION_STATUS_TEXT = {

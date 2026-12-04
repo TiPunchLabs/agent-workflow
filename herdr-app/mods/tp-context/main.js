@@ -34,7 +34,12 @@ export default class Context extends View {
   init(_props, cx) {
     this.state = null;
     this.guard = loadGuard();
-    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-context");
+  }
+
+  /** Releases every pending wait of this copy (AC-29). */
+  async close() {
+    this.life?.end();
   }
 
   /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
@@ -67,13 +72,15 @@ export default class Context extends View {
     const sel = selectedMission(shared(SELECTED_KEY), r?.mission || "", data);
     const m = activeMission(data, sel.id);
     const head = h_flex().flex_none().gap(8).items_center().child(line("05 — CONTEXTE", 12, t.foreground).flex_none());
-    if (m) head.child(line([m.project, MISSION_STATUS_TEXT[m.status] || m.status, sel.source === "click" ? "sélection" : "mission du pilote"].filter(Boolean).join(" · "), 11, t.dim).min_w_0().truncate());
+    if (m) head.child(line([m.project, MISSION_STATUS_TEXT[m.status] || m.status, sel.source === "click" ? "sélection" : "suivie"].filter(Boolean).join(" · "), 11, t.dim).min_w_0().truncate());
     ui.child(head);
-    ui.child(line(m ? (typeof m.title === "string" ? m.title : sel.id) : state?.error || (sel.id ? sel.id : "Aucune mission sélectionnée"), 13, m ? t.foreground : t.muted).min_w_0().truncate());
+    const title = m ? (typeof m.title === "string" ? m.title : sel.id) : state?.error || sel.id || "";
+    if (title) ui.child(line(title, 13, m ? t.foreground : t.muted).min_w_0().truncate());
     if (!space) return ui;
     const c = nativeContext(nativeFolder(space), sel.id, data, r ? r.members : []);
     const rows = nativeContextRows(c, home());
-    ui.child(line(rows.headline, 12, rows.warn ? t.blocked : t.muted).min_w_0().truncate()
+    // Routine state, not an owner action: white when Files/Changes differ, muted otherwise (visual review 1 F1).
+    ui.child(line(rows.headline, 12, rows.warn ? t.foreground : t.muted).min_w_0().truncate()
       .accessibility_label(nativeContextLine(c)).tooltip(nativeContextLine(c)));
     ui.child(line(rows.shown, 11, t.dim).min_w_0().truncate().tooltip(c.folder || ""));
     if (rows.expected) ui.child(line(rows.expected, 11, t.dim).min_w_0().truncate().tooltip(c.expected));

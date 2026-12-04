@@ -176,18 +176,50 @@ test("context rows for the narrow column: headline, shown folder always named, m
   assert.deepEqual([ok.warn, ok.expected, ok.shown], [false, "", "Files/Changes montrent /fx/agent-workflow-wt-layout"]);
 });
 
-test("AC-23/AC-30: no tp-* mod nor amw.js writes files, runs programs, sends keys or text", () => {
+/**
+ * Heuristic capability scan (review 1 F3): a tripwire, not a proof. It reads source text only, so
+ * it cannot follow computed property names or code built at run time; the manual capability review
+ * of every tp-* mod stays required. Returns the problems found in one source.
+ */
+const WRITE_CAPS = ["exec", "writeTextFile", "pickFolder", "pickFiles", "fetch", "hc", "openOverlay"];
+function capabilityIssues(src) {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const issues = [];
+  for (const m of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g)) {
+    for (const part of m[1].split(",")) {
+      const name = part.trim().split(/\s+as\s+/)[0];
+      if (WRITE_CAPS.includes(name)) issues.push(`imports ${name} from ${m[2]}`);
+    }
+    if (!/^(herdr|gpui-kit|gpui-base|\.\/amw\.js)$/.test(m[2])) issues.push("imports local or unknown module " + m[2]);
+  }
+  if (/\bimport\s*\(/.test(code)) issues.push("dynamic import");
+  if (/\brequire\s*\(/.test(code)) issues.push("require");
+  for (const m of code.matchAll(/import\s*\*\s*as\s+(\w+)\s*from\s*"herdr"/g)) {
+    const ns = m[1];
+    if (new RegExp("\\b" + ns + "\\s*\\[").test(code)) issues.push(`bracket access on ${ns}`);
+    for (const cap of WRITE_CAPS) if (new RegExp("\\b" + ns + "\\s*\\.\\s*" + cap + "\\b").test(code)) issues.push(`${ns}.${cap}`);
+  }
+  if (/"terminal\.(send|keys|type)|"(keys|send)"/.test(code)) issues.push("send/keys action");
+  for (const m of code.matchAll(/setShared\(([^,]+),/g)) if (m[1].trim() !== "SELECTED_KEY") issues.push("setShared " + m[1].trim());
+  return issues;
+}
+
+test("AC-23/AC-30 heuristic scan: tp-* mods and amw.js import no write capability, send no keys, share only the selection", () => {
   const dir = new URL("../herdr-app/mods/", import.meta.url);
   const files = readdirSync(dir).filter(n => n.startsWith("tp-")).map(n => new URL(n + "/main.js", dir));
   files.push(new URL("../herdr-app/shared/amw.js", import.meta.url));
   assert.ok(files.length >= 9);
-  const banned = [/\bwriteTextFile\b/, /\bexec\s*\(/, /\bhc\s*\(/, /\bpickFolder\b/, /"terminal\.(send|keys|type)/, /"(keys|send)"/, /\bfetch\s*\(/];
-  for (const f of files) {
-    // code only: comments removed, RegExp#exec allowed
-    const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
-      .replace(/\/\.exec\(/g, "").replace(/\)\.exec\(/g, "");
-    for (const re of banned) assert.doesNotMatch(src, re, f.pathname + " " + re);
-    // the only setShared key is the UI selection
-    for (const m of src.matchAll(/setShared\(([^,]+),/g)) assert.equal(m[1].trim(), "SELECTED_KEY", f.pathname);
-  }
+  for (const f of files) assert.deepEqual(capabilityIssues(readFileSync(f, "utf8")), [], f.pathname);
+  const amw = readFileSync(new URL("../herdr-app/shared/amw.js", import.meta.url), "utf8");
+  assert.match(amw, /export const SELECTED_KEY = "amw\.selected";/);
+});
+
+test("heuristic scan catches aliases, dynamic imports, namespace and bracket access", () => {
+  assert.deepEqual(capabilityIssues('import {exec as launch} from "herdr"; launch("bin/aw", ["decide"]);'), ["imports exec from herdr"]);
+  assert.deepEqual(capabilityIssues('const h = await import("herdr"); h.exec("x");'), ["dynamic import"]);
+  assert.deepEqual(capabilityIssues('import * as host from "herdr"; host["exec"]("x");'), ["bracket access on host"]);
+  assert.deepEqual(capabilityIssues('import * as host from "herdr"; host.writeTextFile("/x", "y");'), ["host.writeTextFile"]);
+  assert.deepEqual(capabilityIssues('import {x} from "./other.js";'), ["imports local or unknown module ./other.js"]);
+  assert.deepEqual(capabilityIssues('setShared("amw.decision", 1);'), ['setShared "amw.decision"']);
+  assert.deepEqual(capabilityIssues('import {readTextFile, watchFolder} from "herdr"; import {div} from "gpui-kit";'), []);
 });

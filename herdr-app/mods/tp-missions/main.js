@@ -1,6 +1,6 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, theme, shared, setShared} from "herdr";
+import {agents, spaces, terminals, readTextFile, theme, shared, setShared, layout, run} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, missionList, followData,
   selectedMission, selectionValue, SELECTED_KEY, MISSION_STATUS_TEXT} from "./amw.js";
@@ -20,11 +20,29 @@ function line(value, size, color) {
  * A click selects the mission the panels show: setShared(amw.selected) — UI state only, never
  * a label, a file, the registry or a command (s2a-design §4).
  */
+// 04 block height = list height + heading and padding, between these bounds (px).
+const FIT_MIN = 120, FIT_MAX = 420, FIT_CHROME = 44;
+
+/** Finds a layout node by id. */
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
 export default class Missions extends View {
   init(_props, cx) {
     this.state = null;
     this.guard = loadGuard();
-    followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); });
+    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-missions");
+  }
+
+  /** Releases every pending wait of this copy (AC-29). */
+  async close() {
+    this.life?.end();
   }
 
   /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
@@ -47,13 +65,25 @@ export default class Missions extends View {
       fn => cx.spawn(fn));
   }
 
+  /**
+   * Sizes the 04 block to its list (visual review 1 F6): the rest of the column goes to 01 — Équipe.
+   * Runs from the list's on_size_change, a host event (layout.resize is a UI click, no data).
+   */
+  fit(height) {
+    const want = Math.max(FIT_MIN, Math.min(FIT_MAX, Math.round(height) + FIT_CHROME));
+    const px = find(layout(), "missions")?.size?.px;
+    if (typeof px === "number" && Math.abs(px - want) <= 4) return;
+    run("layout.resize", {id: "missions", px: want});
+  }
+
   render(cx) {
     this.sync(cx);
     const t = theme();
-    const ui = v_flex().size_full().bg(t.chrome).px(12).py(10).gap(6).overflow_y_scrollbar();
+    // Heading outside the scroll area so it never scrolls under Spaces (visual review 1 F7).
+    const ui = v_flex().size_full().bg(t.chrome).px(12).py(10).gap(6);
     // gpui elements are added once: the heading row is built completely, then added (round 2:
     // adding the back link after ui.child(head) broke the view on the first click).
-    const head = h_flex().gap(8).items_center().child(line("04 — MISSIONS", 12, t.foreground).font_semibold().flex_none());
+    const head = h_flex().flex_none().gap(8).items_center().child(line("04 — MISSIONS", 12, t.foreground).font_semibold().flex_none());
     const {space, r, root} = current();
     if (!space) return ui.child(head).child(line("Sélectionner un espace.", 13, t.muted));
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
@@ -68,24 +98,26 @@ export default class Missions extends View {
         .role("button").on_click(() => setShared(SELECTED_KEY, null)).accessibility_label("Revenir à la mission du pilote").child("← pilote"));
     }
     ui.child(head);
-    if (!list.groups.length) ui.child(line("Aucune mission ouverte.", 13, t.muted));
+    const content = v_flex().id("missions-list").gap(6).on_size_change(size => this.fit(size.height));
+    if (!list.groups.length) content.child(line("Aucune mission ouverte.", 13, t.muted));
     for (const g of list.groups) {
-      ui.child(line(g.project || "(sans projet)", 12, t.dim).mt(4));
+      content.child(line(g.project || "(sans projet)", 12, t.dim).mt(4));
       for (const m of g.missions) {
         const status = (MISSION_STATUS_TEXT[m.status] || m.status) + (m.decisions ? " · " + m.decisions + " décision" + (m.decisions > 1 ? "s" : "") : "");
+        // Lime only for what needs the owner (visual review 1 F1): the selection bar, « bloquée », « attend ».
         const row = v_flex().id("mission-" + m.id).px(8).py(4).gap(1).border_l(2)
-          .border_color(m.selected ? t.foreground : t.chrome).bg(m.selected ? t.raised : t.chrome)
+          .border_color(m.selected ? t.accent : t.chrome).bg(m.selected ? t.raised : t.chrome)
           .hover(s => s.bg(t.hover)).cursor_pointer().role("button")
           .accessibility_label("Afficher la mission " + m.title)
           .on_click(() => setShared(SELECTED_KEY, selectionValue(m.id, pilotMission)))
           .child(line(m.title, 13, m.selected ? t.foreground : t.muted).min_w_0().truncate())
           .child(h_flex().gap(6)
-            .child(line(status, 11, m.status === "blocked" || m.waiting ? t.blocked : t.dim))
+            .child(line(status, 11, m.status === "blocked" ? t.blocked : t.dim))
             .when(m.waiting, el => el.child(line("● attend", 11, t.blocked))));
-        ui.child(row);
+        content.child(row);
       }
     }
-    if (list.idleProjects) ui.child(line(list.idleProjects + " autre" + (list.idleProjects > 1 ? "s" : "") + " projet" + (list.idleProjects > 1 ? "s" : "") + " embarqué" + (list.idleProjects > 1 ? "s" : "") + " sans mission ouverte", 11, t.dim).mt(4));
-    return ui;
+    if (list.idleProjects) content.child(line(list.idleProjects + " autre" + (list.idleProjects > 1 ? "s" : "") + " projet" + (list.idleProjects > 1 ? "s" : "") + " embarqué" + (list.idleProjects > 1 ? "s" : "") + " sans mission ouverte", 11, t.dim).mt(4));
+    return ui.child(div().id("missions-scroll").flex_1().min_h_0().overflow_y_scrollbar().child(content));
   }
 }
