@@ -1,14 +1,24 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex, TextView} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, theme, shared, watchFolder} from "herdr";
+import {agents, spaces, terminals, readTextFile, theme, shared, layout} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, activeMission, followData, selectedMission,
-  reportSources, SELECTED_KEY} from "./amw.js";
+  reportSources, SELECTED_KEY, POLL_MS} from "./amw.js";
 
 function current() {
   const space = spaces().find(s => s.active);
   const r = space ? roster(terminals(), agents(), space.id) : null;
   return {space, r, root: r ? dataRoot(r, space) : ""};
+}
+
+/** Finds a layout node by id. */
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
 }
 
 function line(value, size, color) {
@@ -18,7 +28,7 @@ function line(value, size, color) {
 /*
  * Report tab (tipunch-native): the selected mission's report.md, reviews (latest first) and
  * mission.md, rendered read-only with the native TextView.markdown. Sources are re-read when
- * the selection changes, when the mission folder changes (watchFolder) and on « Recharger ».
+ * the selection changes, every 3 s while the tab is shown (changed texts only) and on « Recharger ».
  * Links: a link to one of the listed artifacts opens it here; any other link is not opened.
  */
 export default class Report extends View {
@@ -28,7 +38,6 @@ export default class Report extends View {
     this.dir = "";
     this.sources = null;
     this.pick = "";
-    this.watch = null;
     if (host.checking?.()) return;
     this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-report");
   }
@@ -38,7 +47,7 @@ export default class Report extends View {
     this.life?.end();
   }
 
-  /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
+  /** Load when the shown key changed (start, relabel, new root) or the poll saw a change. */
   sync(cx) {
     const {root, mission} = current();
     if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;
@@ -70,22 +79,26 @@ export default class Report extends View {
   }
 
   /**
-   * Follow writes in the mission folder. Every folder transition (including to none) cancels the
-   * current watch and bumps a generation, so an old loop can never become current again (review 1 F2).
+   * Re-reads the folder's artifacts every POLL_MS while the Report tab is the shown child of the
+   * context stack and the window is visible; redraws only when a text changed. Every folder
+   * transition (including to none) bumps a generation, so an old loop ends and can never become
+   * current again (review 1 F2). Timer-based like followData (AC-29: no pending watchFolder).
    */
   follow(dir, cx) {
     const gen = this.followGen = (this.followGen || 0) + 1;
-    this.watch?.cancel?.();
-    this.watch = null;
     if (!dir || !this.life || !cx) return;
     cx.spawn(async cx => {
       for (;;) {
-        let w;
-        try { w = this.watch = this.life.watch(watchFolder, dir); } catch { return; }
-        let batch;
-        try { batch = await w; } catch { return; }
+        await this.life.sleep(cx, POLL_MS);
         if (gen !== this.followGen || this.life.dead) return;
-        if (batch.some(p => /\/(report|mission|review-\d+(-claude)?)\.md$/.test(p) || p === dir)) this.load(dir, cx);
+        if (host.window?.()?.visible === false || find(layout(), "context")?.active !== "ctx-report") continue;
+        let sources;
+        try { sources = await this.life.wait(reportSources(readTextFile, dir), null); } catch { continue; }
+        if (gen !== this.followGen || this.life.dead || !sources) return;
+        const texts = list => JSON.stringify((list || []).map(x => [x.key, x.text]));
+        if (texts(sources) === texts(this.sources)) continue;
+        this.sources = sources;
+        cx.notify();
       }
     });
   }

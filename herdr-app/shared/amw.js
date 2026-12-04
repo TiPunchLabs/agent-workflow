@@ -442,42 +442,6 @@ export function missionList(data, selectedId, items) {
   return {groups, idleProjects: known ? known.filter(p => !byProject.has(p)).length : null};
 }
 
-/** True when a watchFolder batch may concern `file` (in folder `root`): the root itself (overflow) or that file. */
-export function batchTouches(batch, root, file) {
-  const r = trimPath(root);
-  return (batch || []).some(p => trimPath(p) === r || p === r + "/" + file);
-}
-
-/**
- * Reloads on writes instead of polling. Loops `watchFolder(root())` and calls `onChange()` when
- * a batch touches `file`; a new root is picked up at the next batch (call the returned cancel()
- * to wake it). If a watch is rejected (tree too big, remote), calls `onFail(error)` once and ends:
- * the mod then falls back to a slow timer. `alive()` false ends the loop.
- */
-export function watchData(watchFolder, root, file, onChange, onFail, alive = () => true) {
-  let current = null, stopped = false;
-  const loop = (async () => {
-    while (!stopped && alive()) {
-      const dir = root();
-      if (!dir) return;
-      try {
-        current = watchFolder(dir);
-        const batch = await current;
-        if (stopped || !alive()) return;
-        if (!batch.length || batchTouches(batch, dir, file)) onChange();
-      } catch (e) {
-        onFail(e);
-        return;
-      }
-    }
-  })();
-  return {
-    loop,
-    wake() { current?.cancel?.(); },
-    stop() { stopped = true; current?.cancel?.(); },
-  };
-}
-
 /**
  * Artifacts the Report tab can show for a mission folder, probed with readTextFile (no folder
  * listing exists): report.md, then review-N.md / review-N-claude.md for N = 1.. until both are
@@ -506,7 +470,6 @@ export async function reportSources(read, dir) {
 }
 
 export const DATA_FILE = ".amw-herdr.json";
-export const SLOW_MS = 15000;
 
 // One object per evaluation of this file: a hot reload (install.sh, any save) evaluates it again.
 const BUILD = {};
@@ -514,7 +477,7 @@ const BUILD = {};
 /**
  * The lifetime of one mod copy (AC-29). Every wait a copy starts goes through it, so all of them
  * can be released at once: `end()` resolves the copy's pending sleeps (cancelling their timer) and
- * cancels its pending watchFolder calls; loops see `dead` after their await and return without
+ * settles its `wait()` promises; loops see `dead` after their await and return without
  * touching `cx`. `end()` is called from the View's `close(cx)` (pane, layout slot, overlay, quit)
  * and, for a hot reload (no close), by the next build's first copy through `globalThis`.
  * `key` names the mod; copies of an older build under the same key are ended.
@@ -545,20 +508,6 @@ export function copyLife(key) {
         task = cx.timer.after(ms, () => stop());
       });
     },
-    /**
-     * watchFolder(dir) behind a script promise, cancelled when the copy ends. Tasks never await a
-     * host promise directly: the c1 probe showed a task blocked on a host call (cx.sleep,
-     * nextCommand) is reported stranded on reload/switch/close, a task on a script promise is not.
-     */
-    watch(watchFolder, dir) {
-      const w = watchFolder(dir);
-      const p = life.wait(w, []);
-      const stop = () => w.cancel?.();
-      pending.add(stop);
-      p.then(() => pending.delete(stop));
-      p.cancel = () => { stop(); pending.delete(stop); };
-      return p;
-    },
     /** `promise` behind a script promise that settles with `onEnd` when the copy ends. */
     wait(promise, onEnd) {
       return new Promise((resolve, reject) => {
@@ -573,37 +522,33 @@ export function copyLife(key) {
   return life;
 }
 
+export const POLL_MS = 3000;
+
 /**
- * Keeps a panel's data current: calls `changed(cx)` on every write of <root>/.amw-herdr.json seen
- * by watchFolder, and every SLOW_MS while the window is visible (the watch stayed silent for the
- * first session after install.sh in the sandbox, report R5); the mod marks itself dirty and its
- * render loads. A watch that ends is re-armed after 2 s with a reload (SLOW_MS after three
- * failures in a row). Returns the copy's lifetime (copyLife): the mod's close(cx) calls `end()`.
+ * Keeps a panel's data current: every POLL_MS while the window is visible, re-reads
+ * <root>/.amw-herdr.json and calls `changed(cx)` only when its text differs from the last one seen
+ * (the mod marks itself dirty and its render loads). AC-29 attempt 3: no watchFolder. A task
+ * waiting on a host call (watchFolder, cx.sleep, nextCommand) is reported stranded on reload and
+ * close even behind a script promise (sandbox probe c1b), while a cancellable timer is not; the
+ * watch was also silent for the first session after install.sh (report R5). Returns the copy's
+ * lifetime: the mod's close(cx) calls `end()`.
  */
 export function followData(host, cx, rootOf, changed, key = "amw") {
   const life = copyLife(key);
   if (host.checking?.()) return life;
   cx.spawn(async cx => {
+    let seen = null;
     for (;;) {
-      await life.sleep(cx, SLOW_MS);
+      await life.sleep(cx, POLL_MS);
       if (life.dead) return;
-      if (rootOf() && host.window?.()?.visible !== false) changed(cx);
-    }
-  });
-  cx.spawn(async cx => {
-    let failures = 0;
-    for (;;) {
-      while (!rootOf()) { await life.sleep(cx, 1000); if (life.dead) return; }
-      let failed = false;
-      const w = watchData(dir => life.watch(host.watchFolder, dir), rootOf, DATA_FILE,
-        () => { failures = 0; changed(cx); }, () => { failed = true; }, () => !life.dead);
-      await w.loop;
+      const root = rootOf();
+      if (!root || host.window?.()?.visible === false) continue;
+      let text = null;
+      try { text = await life.wait(host.readTextFile(root + "/" + DATA_FILE), null); } catch { text = ""; }
       if (life.dead) return;
-      changed(cx);
-      failures = failed ? failures + 1 : 0;
-      await life.sleep(cx, failures >= 3 ? SLOW_MS : 2000);
-      if (life.dead) return;
-      if (failures >= 3) failures = 0;
+      const mark = root + "\n" + (text ?? "");
+      if (seen !== null && mark !== seen) changed(cx);
+      seen = mark;
     }
   });
   return life;

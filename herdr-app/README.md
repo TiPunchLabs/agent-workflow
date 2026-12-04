@@ -48,15 +48,14 @@ herdr-app do layout.switch --name tipunch-native    # or tipunch-mission (previo
   installs nothing.
 - Files that differ are backed up to `<home>/backups/tipunch-<time>/` before being
   replaced; nothing is ever deleted. A second run reports `0 added, 0 updated`.
-- The app hot-reloads mods, but restart Herdr App after installing: in the sandbox the data
-  watch stayed silent for the rest of the session that ran `install.sh` (see Data refresh).
+- The app hot-reloads mods; no restart is needed.
 
 ## The native layout (tipunch-native)
 
 `tipunch-native` is a second layout next to `tipunch-mission` (S2 of AMW Native Herdr Evolution).
 The `tp-*` mods are shared: everything new is switched on only by `"props": {"native": true}`,
 which only `tipunch-native.json` sets, so `tipunch-mission` looks and behaves as before, with one
-exception: both layouts now refresh on writes plus every 15 s instead of every 3 s (Data refresh).
+exception: both layouts redraw only when `.amw-herdr.json` actually changed (Data refresh).
 
 ```
 ┌ ◧ TiPunch Labs / AMW  pilote t2 · space    ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
@@ -80,11 +79,11 @@ exception: both layouts now refresh on writes plus every 15 s instead of every 3
   a missing field reads « — », never 0. The attention count is the same list as 02 — Attention.
 - **Report tab** reads `report.md`, `review-N.md`, `review-N-claude.md` and `mission.md` in the
   mission folder (`missions[].dir`); links to those files open them in the tab, other links are not opened.
-- **Data refresh.** Panels reload when `.amw-herdr.json` is written (Herdr `watchFolder`)
-  and also every 15 s while the window is visible. In the sandbox the watch stayed silent for the
-  first session after `install.sh`, so updates took up to 15 s there: restart Herdr App after
-  installing for immediate updates. This applies to both layouts: `tipunch-mission` used to re-read
-  every 3 s. Each panel releases its waits when it closes or is reloaded.
+- **Data refresh.** Every 3 s while the window is visible, each panel re-reads `.amw-herdr.json`
+  and redraws only when its text changed; the Report tab re-reads its files the same way while it
+  is shown. No folder watch: a pending `watchFolder` was reported as a stranded task on every
+  reload, layout switch and close, and stayed silent after `install.sh` in the sandbox. Each panel
+  releases its timers when it closes or is reloaded.
 - **Options** (Settings › Look, while tipunch-native is shown): « Zone Attention » complete
   (default, your saved size; with nothing waiting the zone shrinks to its summary and returns to
   that size when items arrive, and « +N en dessous ↓ » announces rows below the visible part) or

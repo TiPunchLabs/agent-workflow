@@ -78,7 +78,7 @@ export default class AttentionPanel extends View {
     this.life?.end();
   }
 
-  /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
+  /** Load when the shown key changed (start, relabel, new root) or the poll saw a change. */
   sync(cx) {
     const {root, mission} = current();
     if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;
@@ -150,7 +150,7 @@ export default class AttentionPanel extends View {
     const m = native ? activeMission(state?.data, missionId) : state?.mission;
     const ui = v_flex().size_full().bg(t.chrome).px(16).py(10).gap(4).overflow_y_scrollbar();
     // Native: everything goes in one measured column (fit, overflow cue).
-    const col = native ? v_flex().id("att-col").gap(4) : ui;
+    const col = native ? v_flex().id("att-col").flex_none().gap(4) : ui;
     if (!space) return ui.child(line("02 — ATTENTION", 12, t.muted)).child(line("Ouvrir un espace.", 13, t.muted));
     const view = attentionView(state?.data, missionId, r ? r.members : []);
     const header = h_flex().gap(10).items_center()

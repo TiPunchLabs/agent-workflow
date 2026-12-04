@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {isNative, withinFolder, selectedMission, selectionValue, expectedFolder, nativeContext, nativeContextLine,
-  metricsView, metricsParts, missionList, batchTouches, watchData, reportSources, attentionView, criteriaOverview} from "../herdr-app/shared/amw.js";
+  metricsView, metricsParts, missionList, followData, copyLife, reportSources, attentionView, criteriaOverview} from "../herdr-app/shared/amw.js";
 
 const data = JSON.parse(readFileSync(new URL("./fixtures/amw-herdr-s2.json", import.meta.url), "utf8"));
 const LAYOUT = "agent-workflow/2026-12-03-fx-native-layout";
@@ -129,25 +129,41 @@ test("mission list: grouped by project, waiting and selected flagged, idle proje
   assert.equal(missionList({missions: {}}, "", []).idleProjects, null);
 });
 
-test("watch batches: the file or an overflow of its folder", () => {
-  assert.equal(batchTouches(["/r/.amw-herdr.json"], "/r", ".amw-herdr.json"), true);
-  assert.equal(batchTouches(["/r"], "/r/", ".amw-herdr.json"), true);
-  assert.equal(batchTouches(["/r/bin/aw", "/r/.amw-herdr.json.x.tmp"], "/r", ".amw-herdr.json"), false);
-  assert.equal(batchTouches([], "/r", ".amw-herdr.json"), false);
+/** A fake cx: timers run on the next macrotask, spawn runs the body. */
+function fakeCx() {
+  const timers = new Set();
+  const cx = {
+    timer: {after(ms, fn) { const h = setTimeout(() => { timers.delete(h); fn(cx); }, 0); timers.add(h); return {cancel() { clearTimeout(h); timers.delete(h); }}; }},
+    spawn(body) { body(cx); return {cancel() {}}; },
+    notify() {},
+  };
+  return {cx, timers};
+}
+const tick = () => new Promise(r => setTimeout(r, 5));
+
+test("followData polls the data file and reports only changed text; end() stops it and leaves no timer", async () => {
+  const texts = ["a", "a", "b", "b", "c"];
+  let changes = 0, reads = 0;
+  const host = {readTextFile: async () => { reads++; return texts[Math.min(reads - 1, texts.length - 1)]; }};
+  const {cx, timers} = fakeCx();
+  const life = followData(host, cx, () => "/r", () => changes++, "test-poll");
+  for (let n = 0; n < 12 && reads < 5; n++) await tick();
+  assert.equal(changes, 2); // a→b, b→c; the first read only records
+  life.end();
+  await tick();
+  assert.equal(timers.size, 0);
+  const after = reads;
+  await tick(); await tick();
+  assert.equal(reads, after);
 });
 
-test("watchData: reloads on the file, ignores noise, falls back on rejection", async () => {
-  const batches = [["/r/docs/x.md"], ["/r/.amw-herdr.json"], []];
-  let changes = 0, calls = 0;
-  const fake = () => { calls++; const b = batches.shift(); const p = b ? Promise.resolve(b) : new Promise(() => {}); p.cancel = () => {}; return p; };
-  const w = watchData(fake, () => "/r", ".amw-herdr.json", () => changes++, () => assert.fail("no failure"), () => calls < 4);
-  await new Promise(r => setTimeout(r, 10));
-  assert.equal(changes, 2); // the file, then a cancelled watch ([]) means "reload"
-  w.stop();
-  let failed = null;
-  const reject = () => { const p = Promise.reject(new Error("too many folders")); p.cancel = () => {}; return p; };
-  await watchData(reject, () => "/r", ".amw-herdr.json", () => assert.fail("no change"), e => { failed = e.message; }).loop;
-  assert.equal(failed, "too many folders");
+test("copyLife: a new build's copy ends the older build's copies of the same key; wait settles on end", async () => {
+  const life = copyLife("test-life");
+  const never = new Promise(() => {});
+  const p = life.wait(never, "ended");
+  life.end();
+  assert.equal(await p, "ended");
+  assert.equal(life.dead, true);
 });
 
 test("report sources: report, reviews latest first, mission; probing stops at the first gap", async () => {

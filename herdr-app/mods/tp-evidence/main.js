@@ -71,7 +71,7 @@ export default class EvidencePanel extends View {
     this.life?.end();
   }
 
-  /** Load when the shown key changed (start, relabel, new root) or a watch saw a write. */
+  /** Load when the shown key changed (start, relabel, new root) or the poll saw a change. */
   sync(cx) {
     const {root, mission} = current();
     if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, mission || ""]))) return;

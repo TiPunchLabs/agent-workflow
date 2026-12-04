@@ -47,17 +47,15 @@ herdr-app do layout.switch --name tipunch-native    # ou tipunch-mission (layout
 - Chaque mod passe `herdr-app check` avant toute copie ; un échec n'installe rien.
 - Les fichiers différents sont sauvegardés dans `<home>/backups/tipunch-<heure>/` avant
   remplacement ; rien n'est jamais supprimé. Un second passage affiche `0 added, 0 updated`.
-- L'application recharge les mods à chaud, mais redémarrer Herdr App après l'installation : dans
-  le bac à sable, la surveillance des données est restée muette pour le reste de la session qui a
-  lancé `install.sh` (voir Rafraîchissement).
+- L'application recharge les mods à chaud ; aucun redémarrage n'est nécessaire.
 
 ## Le layout natif (tipunch-native)
 
 `tipunch-native` est un second layout à côté de `tipunch-mission` (S2 d'AMW Native Herdr Evolution).
 Les mods `tp-*` sont partagés : tout ce qui est nouveau ne s'active qu'avec `"props": {"native": true}`,
 que seul `tipunch-native.json` pose ; `tipunch-mission` garde son apparence et son comportement, à
-une exception près : les deux layouts se rafraîchissent à l'écriture et toutes les 15 s au lieu de
-toutes les 3 s (Rafraîchissement).
+une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a vraiment changé
+(Rafraîchissement).
 
 ```
 ┌ ◧ TiPunch Labs / AMW  pilote t2 · espace   ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
@@ -82,12 +80,12 @@ toutes les 3 s (Rafraîchissement).
   un champ absent s'affiche « — », jamais 0. Le compteur d'attention est la liste de 02 — Attention.
 - **Onglet Report** : lit `report.md`, `review-N.md`, `review-N-claude.md` et `mission.md` dans le
   dossier de mission (`missions[].dir`) ; un lien vers l'un d'eux l'ouvre dans l'onglet, les autres liens ne s'ouvrent pas.
-- **Rafraîchissement.** Les panneaux relisent quand `.amw-herdr.json` est écrit (`watchFolder` de
-  Herdr) et aussi toutes les 15 s tant que la fenêtre est visible. Dans le bac à sable, la
-  surveillance est restée muette pendant la première session après `install.sh` : les mises à jour
-  y prenaient jusqu'à 15 s. Redémarrer Herdr App après l'installation pour des mises à jour
-  immédiates. Vaut pour les deux layouts : `tipunch-mission` relisait toutes les 3 s. Chaque panneau
-  libère ses attentes quand il se ferme ou est rechargé.
+- **Rafraîchissement.** Toutes les 3 s tant que la fenêtre est visible, chaque panneau relit
+  `.amw-herdr.json` et ne redessine que si son texte a changé ; l'onglet Report relit ses fichiers
+  de la même façon tant qu'il est affiché. Pas de surveillance de dossier : un `watchFolder` en
+  attente était signalé comme tâche bloquée à chaque rechargement, changement de layout et
+  fermeture, et restait muet après `install.sh` dans le bac à sable. Chaque panneau libère ses
+  minuteurs quand il se ferme ou est rechargé.
 - **Options** (Réglages › Look, quand tipunch-native est affiché) : « Zone Attention » complète
   (défaut, ta hauteur enregistrée ; sans rien en attente la zone se réduit à son résumé et revient à
   cette hauteur quand des éléments arrivent, et « +N en dessous ↓ » signale les lignes hors champ) ou
