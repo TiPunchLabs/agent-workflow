@@ -452,7 +452,7 @@ export function missionList(data, selectedId, items) {
  */
 export async function reportSources(read, dir) {
   const d = trimPath(dir);
-  if (!d.startsWith("/")) return [];
+  if (!d.startsWith("/") || d.split("/").includes("..")) return [];
   const get = async name => {
     try { const text = await read(d + "/" + name); return typeof text === "string" ? text : null; } catch { return null; }
   };
@@ -817,4 +817,95 @@ export function decisionDetail(data, i) {
 export function missingLine(names) {
   if (!names?.length) return "";
   return "Non enregistré" + (names.length > 1 ? "es" : "e") + " : " + names.join(", ") + ".";
+}
+
+/*
+ * S4 — native command palette. Entries live in mods/tp-brand/mod.json; the four that need live
+ * state reach tp-brand's one listener as `tp-brand.<command>` and are mapped here to navigation
+ * descriptors (the S3 whitelist) and an optional toast. Nothing here runs, writes or picks.
+ */
+export const PALETTE_COMMANDS = ["pilot", "missions", "validation", "report"];
+export const STATS_MOD = "tp-stats";
+export const OPEN_STATS = {name: "mod.open", args: {name: STATS_MOD}};
+const NOT_NATIVE = {title: "AMW", body: "Commande AMW disponible dans le layout TiPunch natif (tipunch-native)."};
+
+/**
+ * What a palette command does now: {commands, toast}. `native`: tipunch-native copy; `r`: roster();
+ * `selected`: shared(SELECTED_KEY); `data`: the published data. Never another agent than the pilot,
+ * never an arbitrary mission: the context views resolve the mission with selectedMission().
+ */
+export function paletteAction(command, {native, r, selected, data} = {}) {
+  if (!PALETTE_COMMANDS.includes(command)) return {commands: [], toast: null};
+  if (!native) return {commands: [], toast: NOT_NATIVE};
+  if (command === "pilot") {
+    const c = focusPilotCommand(r);
+    return c ? {commands: [c], toast: null}
+      : {commands: [], toast: {title: "AMW · pilote introuvable", body: r ? pilotHint(r) || "Aucun pilote actif." : "Aucun pilote actif."}};
+  }
+  if (command === "missions") return {commands: [{name: "layout.show", args: {id: "sidebar"}}], toast: null};
+  const commands = contextCommands(command);
+  if (command === "report" && selectedMission(selected, r?.mission || "", data).source === "none")
+    return {commands, toast: {title: "AMW · aucune mission sélectionnée", body: "Choisis une mission dans 04 — MISSIONS."}};
+  return {commands, toast: null};
+}
+
+/** "il y a 3 j" style age of a YYYY-MM-DD day at `now` (ms); "" when unknown or in the future. */
+export function dayAge(day, now) {
+  const t = typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(day + "T00:00:00") : NaN;
+  if (!Number.isFinite(t) || t > now) return "";
+  return Math.floor((now - t) / 86400000) + " j";
+}
+
+const STATUS_WORDS = {in_progress: "en cours", planned: "prévue", in_review: "en revue", correcting: "en correction",
+  on_hold: "en pause", blocked: "bloquée", awaiting_decision: "décision attendue"};
+
+/**
+ * Display model of the published `stats` block (tp-stats). Pure: numbers only from the block,
+ * null → {value: null, reason} shown « indisponible », never 0. Returns {state, ...}: state is
+ * "absent" (no data), "error" (stats null with stats_error), "old" (no stats block) or "ok".
+ */
+export function statsView(data, now) {
+  if (!data || typeof data !== "object") return {state: "absent"};
+  if (!("stats" in data)) return {state: "old"};
+  const st = data.stats;
+  if (!st || typeof st !== "object") return {state: "error", reason: String(data.stats_error || "statistiques non calculées")};
+  const un = st.unavailable || {};
+  const m = st.missions || {};
+  const att = st.attention || {};
+  const statusParts = Object.entries(m.by_status || {}).filter(([k]) => k !== "done")
+    .map(([k, v]) => v + " " + (STATUS_WORDS[k] || k) + (v > 1 && STATUS_WORDS[k] && !STATUS_WORDS[k].includes(" ") ? "s" : ""));
+  const maxProject = Math.max(1, ...(st.projects || []).map(p => p.total || 0));
+  const kinds = Object.entries(att.by_kind || {}).map(([kind, v]) => ({kind, entries: v.entries, minutes: v.minutes}))
+    .sort((a, b) => b.minutes - a.minutes || a.kind.localeCompare(b.kind));
+  return {
+    state: "ok",
+    counters: [
+      {label: "OUVERTES", value: Number.isInteger(m.active) ? m.active : null, note: statusParts.join(" · ")},
+      {label: "TERMINÉES", value: Number.isInteger(m.done) ? m.done : null, note: ""},
+      {label: "ABANDONNÉES", value: m.abandoned ?? null, note: m.abandoned == null ? "indisponible : " + (un.abandoned || "aucune source") : ""},
+    ],
+    active: (st.active || []).map(a => ({
+      id: a.id, project: a.project, status: STATUS_WORDS[a.status] || a.status,
+      opened: a.opened_on ? "ouverte le " + a.opened_on + (dayAge(a.opened_on, now) ? " (" + dayAge(a.opened_on, now) + ")" : "") : "date d'ouverture inconnue",
+      activity: a.last_activity ? "dernière activité " + String(a.last_activity).slice(0, 16).replace("T", " ") : "aucune activité enregistrée",
+    })),
+    projects: (st.projects || []).map(p => ({id: p.id, total: p.total, active: p.active, share: (p.total || 0) / maxProject,
+      minutes: p.attention_minutes, entries: p.attention_entries})),
+    attention: {
+      entries: att.entries ?? null,
+      estimated: att.estimated?.minutes ?? null,
+      observed: att.observed?.entries ? att.observed.minutes : null,
+      observedText: att.observed?.entries ? att.observed.minutes + " min observées" : "aucune mesure observée",
+      ratioText: (att.ratio || []).length ? att.ratio.map(x => x.mission + " " + Math.round(x.ratio * 100) + " %").join(" · ")
+        : "ratio 20 % indisponible : " + (un.attention_ratio || "aucune baseline"),
+      kinds, maxKind: Math.max(1, ...kinds.map(k => k.minutes || 0)),
+      weeks: att.by_week || [], maxWeek: Math.max(1, ...(att.by_week || []).map(w => w.minutes || 0)),
+      unattributed: att.unattributed || {entries: 0, minutes: 0, missions: []},
+    },
+    decisions: {open: st.decisions?.open ?? null, withOpenedAt: st.decisions?.open_with_opened_at ?? null,
+      closedWait: "attente des décisions closes indisponible : " + (un.decision_wait || "aucune source")},
+    reviews: st.reviews || null,
+    gaps: [["Durée moyenne des missions terminées", un.done_duration], ["Consommation IA", un.ai_usage]]
+      .filter(([, why]) => why).map(([what, why]) => what + " — " + why),
+  };
 }

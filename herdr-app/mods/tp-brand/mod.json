@@ -1,1 +1,9 @@
-{"place":"none"}
+{"place":"none","palette":[
+ {"title":"AMW: Focus Pilot","command":"tp-brand.pilot","group":"AMW","words":"pilote pilot pilotage terminal focus"},
+ {"title":"AMW: Running Missions","command":"tp-brand.missions","group":"AMW","words":"missions en cours running actives ouvertes liste"},
+ {"title":"AMW: Attention Center","command":"mod.open","args":{"name":"tp-attention"},"group":"AMW","words":"attention décisions decisions pending en attente blocked bloquées"},
+ {"title":"AMW: Mission Validation","command":"tp-brand.validation","group":"AMW","words":"validation critères criteria acceptance"},
+ {"title":"AMW: Mission Report","command":"tp-brand.report","group":"AMW","words":"rapport report evidence preuves review revue mission"},
+ {"title":"AMW: Statistics","command":"mod.open","args":{"name":"tp-stats"},"group":"AMW","words":"stats statistiques durée duration attention humaine human projets projects comparaison comparison revues"},
+ {"title":"AMW: Layout Settings","command":"app.settings","args":{"section":"look"},"group":"AMW","words":"réglages settings options zone attention notifications métriques"}
+]}

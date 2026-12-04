@@ -1,6 +1,6 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, nextCommand, theme, props, shared} from "herdr";
+import {agents, spaces, terminals, readTextFile, theme, props, shared} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, criteriaOverview, criteriaRatio,
   followData, isNative, selectedMission, SELECTED_KEY} from "./amw.js";
@@ -55,16 +55,6 @@ export default class EvidencePanel extends View {
     if (host.checking?.()) return;
     this.filter = stored("filter", "todo") === "all" ? "all" : "todo";
     this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-evidence");
-    // tp-evidence.filter (keys.json, `herdr-app do`) switches like the buttons. The lifetime wrapper
-    // only releases this script loop on close; the host-side nextCommand() wait itself is still
-    // reported "stranded" on reload, layout switch and close (AC-29 under D4, report §E R1).
-    cx.spawn(async cx => {
-      for (;;) {
-        const command = await this.life.wait(nextCommand(), null);
-        if (this.life.dead) return;
-        if (command === "filter") this.setFilter(this.filter === "todo" ? "all" : "todo", cx);
-      }
-    });
   }
 
   /** Releases every pending wait of this copy (AC-29). */
