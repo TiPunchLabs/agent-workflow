@@ -8,6 +8,8 @@ matter. It is built on [Herdr](https://herdr.dev) (a terminal workspace manager 
 coding agents), [Claude Code](https://code.claude.com/docs/en/overview) and
 [Codex CLI](https://github.com/openai/codex).
 
+![Agent Mission Workflow: the owner takes key decisions, the pilot agent frames and dispatches to separate executor agents, an independent reviewer checks the result, and plain-file registries serve as shared memory.](docs/assets/amw-overview.png)
+
 ## Why
 
 Driving coding agents by hand means copying prompts between terminals, re-reading long
