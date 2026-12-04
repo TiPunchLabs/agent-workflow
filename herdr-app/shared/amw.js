@@ -513,11 +513,21 @@ export const SLOW_MS = 15000;
  * <root>/.amw-herdr.json seen by watchFolder; the mod then marks itself dirty and re-renders, and
  * its render loads (round 2 of the sandbox: loads started from this async task never settled, so
  * every load starts from render, which also covers start-up and relabels). A watch that ends is
- * re-armed after 2 s with a reload; after 3 failures in a row it waits SLOW_MS once. Uses only
+ * re-armed after 2 s with a reload; after 3 failures in a row it waits SLOW_MS once. A separate
+ * loop also reloads every SLOW_MS while the window is visible, in case the watch stays silent. Uses only
  * cx.spawn / cx.sleep (no cx.timer task left behind on reload).
  */
 export function followData(host, cx, rootOf, changed) {
   if (host.checking?.()) return;
+  // Safety net, independent of the watch: in a session where the mods were loaded by install.sh
+  // and a layout switch, watchFolder never reported a write until the app was restarted (final
+  // sandbox pass, final-watch/). This bounds staleness to SLOW_MS whatever the watch does.
+  cx.spawn(async cx => {
+    for (;;) {
+      await cx.sleep(SLOW_MS);
+      if (rootOf() && host.window?.()?.visible !== false) changed(cx);
+    }
+  });
   cx.spawn(async cx => {
     // No root yet (terminal labels not read at first render): wait for it before watching.
     // A watch that fails (final sandbox pass: the data file moved out and back) is re-armed after
