@@ -1,0 +1,115 @@
+import {View, div} from "gpui-kit";
+import {v_flex, h_flex, TextView} from "gpui-base";
+import {agents, spaces, terminals, readTextFile, theme, shared, watchFolder} from "herdr";
+import * as host from "herdr";
+import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, activeMission, followData, selectedMission,
+  reportSources, SELECTED_KEY} from "./amw.js";
+
+function current() {
+  const space = spaces().find(s => s.active);
+  const r = space ? roster(terminals(), agents(), space.id) : null;
+  return {space, r, root: r ? dataRoot(r, space) : ""};
+}
+
+function line(value, size, color) {
+  return div().text_size(size).text_color(color).child(value);
+}
+
+/*
+ * Report tab (tipunch-native): the selected mission's report.md, reviews (latest first) and
+ * mission.md, rendered read-only with the native TextView.markdown. Sources are re-read when
+ * the selection changes, when the mission folder changes (watchFolder) and on « Recharger ».
+ * Links: a link to one of the listed artifacts opens it here; any other link is not opened.
+ */
+export default class Report extends View {
+  init(_props, cx) {
+    this.state = null;
+    this.guard = loadGuard();
+    this.dir = "";
+    this.sources = null;
+    this.pick = "";
+    this.watch = null;
+    if (host.checking?.()) return;
+    followData(host, cx, () => current().root, cx => this.refresh(cx));
+  }
+
+  refresh(cx) {
+    const {root} = current();
+    guardedRefresh(this.guard, this.state, JSON.stringify([root, ""]),
+      () => loadMission(readTextFile, root, ""),
+      (state, c) => {
+        if (JSON.stringify(state) === JSON.stringify(this.state)) return;
+        this.state = state;
+        (c || cx).notify();
+      },
+      fn => cx.spawn(fn));
+  }
+
+  /** (Re)load the artifacts of `dir`; a newer call wins. */
+  load(dir, cx) {
+    const ticket = this.ticket = (this.ticket || 0) + 1;
+    cx.spawn(async cx => {
+      const sources = await reportSources(readTextFile, dir);
+      if (ticket !== this.ticket) return;
+      this.sources = sources;
+      cx.notify();
+    });
+  }
+
+  /** Follow writes in the mission folder; a new folder replaces the old watch. */
+  follow(dir, cx) {
+    this.watch?.cancel?.();
+    this.watch = null;
+    if (!dir) return;
+    cx.spawn(async cx => {
+      while (this.dir === dir) {
+        let w;
+        try { w = this.watch = watchFolder(dir); } catch { return; }
+        let batch;
+        try { batch = await w; } catch { return; }
+        if (this.dir !== dir) return;
+        if (batch.some(p => /\/(report|mission|review-\d+(-claude)?)\.md$/.test(p) || p === dir)) this.load(dir, cx);
+      }
+    });
+  }
+
+  render(cx) {
+    const t = theme();
+    const ui = v_flex().size_full().bg(t.chrome).px(14).py(10).gap(8);
+    const {r, root} = current();
+    const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
+    const sel = selectedMission(shared(SELECTED_KEY), r?.mission || "", state?.data || null);
+    const m = activeMission(state?.data || null, sel.id);
+    const dir = typeof m?.dir === "string" && m.dir.startsWith("/") ? m.dir : "";
+    if (dir !== this.dir && cx) {
+      this.dir = dir;
+      this.sources = null;
+      this.pick = "";
+      if (dir) { this.load(dir, cx); this.follow(dir, cx); }
+    }
+    if (!m) return ui.child(line(sel.id ? "Mission absente des données publiées." : "Aucune mission sélectionnée.", 13, t.muted));
+    if (!dir) return ui.child(line("Dossier de mission non publié : « bin/aw herdr publish ».", 13, t.muted));
+    if (!this.sources) return ui.child(line("Lecture de " + dir + "…", 12, t.muted));
+    const bar = h_flex().gap(6).items_center();
+    const shown = this.sources.find(s => s.key === this.pick) || this.sources[0];
+    for (const s of this.sources) {
+      const on = s === shown;
+      bar.child(div().id("src-" + s.key).px(8).py(3).text_size(12).border(1).border_color(on ? t.foreground : t.border)
+        .bg(on ? t.raised : t.chrome).text_color(on ? t.foreground : t.muted).hover(st => st.bg(t.hover)).cursor_pointer()
+        .role("button").on_click((_e, cx) => { this.pick = s.key; cx.notify(); }).child(s.label));
+    }
+    bar.child(div().flex_1());
+    bar.child(div().id("reload").px(8).py(3).text_size(12).text_color(t.muted).hover(st => st.text_color(t.foreground))
+      .cursor_pointer().role("button").on_click((_e, cx) => this.load(dir, cx)).child("Recharger"));
+    ui.child(bar);
+    if (!shown) return ui.child(line("Aucun report.md, review-N.md ni mission.md dans " + dir + ".", 13, t.muted));
+    ui.child(line(shown.path, 11, t.dim).min_w_0().truncate());
+    ui.child(TextView.markdown("report-" + shown.key, shown.text).raw_html(false).selectable(true).scrollable(true)
+      .flex_1().min_h_0().text_size(13)
+      .on_link_click((url, cx) => {
+        const target = this.sources.find(s => url === s.path || url.endsWith("/" + s.path.split("/").pop()) || url === "file://" + s.path);
+        if (target) { this.pick = target.key; cx.notify(); }
+      }));
+    return ui;
+  }
+}

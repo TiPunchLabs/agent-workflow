@@ -1,8 +1,9 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, nextCommand, theme} from "herdr";
+import {agents, spaces, terminals, readTextFile, nextCommand, theme, props, shared} from "herdr";
 import * as host from "herdr";
-import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, criteriaOverview, criteriaRatio} from "./amw.js";
+import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, criteriaOverview, criteriaRatio,
+  followData, isNative, selectedMission, SELECTED_KEY} from "./amw.js";
 
 const BAR_WIDTH = 72;
 
@@ -37,10 +38,13 @@ function stored(key, fallback) {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
 }
 
+/** As in tp-decision: tipunch-native loads by root and resolves the selected mission at render. */
 function current() {
   const space = spaces().find(s => s.active);
   const r = space ? roster(terminals(), agents(), space.id) : null;
-  return {space, root: r ? dataRoot(r, space) : "", mission: r?.mission || ""};
+  const native = isNative(props());
+  const pilotMission = r?.mission || "";
+  return {space, native, root: r ? dataRoot(r, space) : "", mission: native ? "" : pilotMission, pilotMission};
 }
 
 export default class EvidencePanel extends View {
@@ -56,10 +60,7 @@ export default class EvidencePanel extends View {
         if (await nextCommand() === "filter") this.setFilter(this.filter === "todo" ? "all" : "todo", cx);
       }
     });
-    this.refresh(cx);
-    cx.timer.every(3000, cx => {
-      if (host.window?.()?.visible !== false) this.refresh(cx);
-    });
+    followData(host, cx, () => current().root, cx => this.refresh(cx));
   }
 
   refresh(cx) {
@@ -95,7 +96,7 @@ export default class EvidencePanel extends View {
         ui.child(line(name + " — aucun critère publié" + (g.onHold ? " · en pause" : ""), 12, t.muted));
         continue;
       }
-      const meta = [criteriaRatio(g.counts), g.focused ? "suivie" : "", g.onHold ? "en pause" : ""].filter(Boolean).join(" · ");
+      const meta = [criteriaRatio(g.counts), g.focused ? (isNative(props()) ? "sélectionnée" : "suivie") : "", g.onHold ? "en pause" : ""].filter(Boolean).join(" · ");
       const box = v_flex().p(8).gap(4).border(1).border_color(g.focused ? t.foreground : t.border)
         .child(line(name, 13, g.onHold ? t.muted : t.foreground))
         .child(h_flex().gap(8).items_center().child(progress(g.counts, t)).child(line(meta, 12, t.muted)));
@@ -110,8 +111,9 @@ export default class EvidencePanel extends View {
 
   render() {
     const t = theme();
-    const {space, root, mission: missionId} = current();
-    const state = this.state?.key === JSON.stringify([root, missionId]) ? this.state : null;
+    const {space, root, mission: loadId, native, pilotMission} = current();
+    const state = this.state?.key === JSON.stringify([root, loadId]) ? this.state : null;
+    const missionId = native ? selectedMission(shared(SELECTED_KEY), pilotMission, state?.data).id : loadId;
     const ui = v_flex().size_full().bg(t.chrome).p(16).gap(7).overflow_y_scrollbar();
     ui.child(line("03 — VALIDATION", 12, t.foreground));
     if (!space) return ui.child("Ouvrir un espace projet.");

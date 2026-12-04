@@ -1,6 +1,9 @@
 import {View,div,image,svg} from "gpui-kit";
 import {h_flex} from "gpui-base";
-import {layout,run,theme} from "herdr";
+import {layout,run,theme,props,layoutOptions,agents,spaces,terminals,readTextFile,shared} from "herdr";
+import * as host from "herdr";
+import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, metricsView, metricsParts,
+  followData, isNative, selectedMission, SELECTED_KEY} from "./amw.js";
 
 const COLUMNS = {
   sidebar: {side: "gauche", keys: "Ctrl+Shift+A", icon: "mods/tp-brand/panel-left.svg"},
@@ -30,9 +33,78 @@ function toggle(id, t) {
     .child(svg(c.icon).size(16));
 }
 
+/** Space, roster and data root (tipunch-native only). */
+function current() {
+  const space = spaces().find(s => s.active);
+  const r = space ? roster(terminals(), agents(), space.id) : null;
+  return {space, r, root: r ? dataRoot(r, space) : ""};
+}
+
+function text(value, size, color) {
+  return div().flex_none().text_size(size).text_color(color).child(value);
+}
+
 export default class Brand extends View {
+  /** Outside tipunch-native (no props.native) nothing is loaded: the band renders as before S2. */
+  init(_props, cx) {
+    this.state = null;
+    this.guard = loadGuard();
+    if (!isNative(props())) return;
+    followData(host, cx, () => current().root, cx => this.refresh(cx));
+  }
+
+  refresh(cx) {
+    const {root} = current();
+    guardedRefresh(this.guard, this.state, JSON.stringify([root, ""]),
+      () => loadMission(readTextFile, root, ""),
+      (state, c) => {
+        if (JSON.stringify(state) === JSON.stringify(this.state)) return;
+        this.state = state;
+        (c || cx).notify();
+      },
+      fn => cx.spawn(fn));
+  }
+
+  /*
+   * tipunch-native: identity, active environment, the attention count (same attentionView() as
+   * tp-decision: text, not a control in S2; S3 makes it the Attention Center entry) and the
+   * counters of s2a-design §6 (option `metrics`). Missing data reads "—", never 0.
+   */
+  native(t) {
+    const {space, r, root} = current();
+    const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
+    const data = state?.data || null;
+    const members = r ? r.members : [];
+    const sel = selectedMission(shared(SELECTED_KEY), r?.mission || "", data);
+    const view = attentionView(data, sel.id, members);
+    const n = data && !view.outdated ? view.items.length : null;
+    const bar = h_flex().size_full().bg("#000000").px(8).gap(9).items_center()
+      .child(toggle("sidebar", t))
+      .child(image("mods/tp-brand/logo-lime.png").w(38).h(30))
+      .child(text("TiPunch Labs", 16, "#ffffff").font_semibold())
+      .child(text("/", 14, "#aaaaaa"))
+      .child(text("AMW", 16, "#a8cf3e"));
+    const env = [r?.pilot ? "pilote " + r.pilot.address : "aucun pilote", space?.name || ""].filter(Boolean).join(" · ");
+    bar.child(text(env, 12, t.muted).ml(10));
+    bar.child(div().flex_1());
+    const attention = n == null ? "ATTENTION —" : n ? "ATTENTION · " + n : "Rien en attente";
+    bar.child(div().id("attention-count").flex_none().px(8).py(3).text_size(13)
+      .border(1).border_color(n ? t.blocked : "#000000").text_color(n ? t.blocked : t.muted)
+      .accessibility_label(n ? n + " éléments attendent une réponse (zone 02 — ATTENTION)" : attention)
+      .child(attention));
+    if (layoutOptions().metrics !== false) {
+      const parts = metricsParts(metricsView(data, view, members));
+      parts.forEach(([value, strong], i) => {
+        if (i) bar.child(text("·", 12, t.dim));
+        bar.child(text(value, 12, strong ? t.blocked : t.muted));
+      });
+    }
+    return bar.child(div().w(4)).child(toggle("validation", t));
+  }
+
   render() {
     const t = theme();
+    if (isNative(props())) return this.native(t);
     return h_flex().size_full().bg("#000000").px(8).gap(9).items_center()
       .child(toggle("sidebar", t))
       .child(image("mods/tp-brand/logo-lime.png").w(38).h(30))

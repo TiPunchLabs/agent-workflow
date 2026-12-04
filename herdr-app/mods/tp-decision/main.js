@@ -1,8 +1,9 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, run, theme} from "herdr";
+import {agents, spaces, terminals, readTextFile, run, theme, props, shared} from "herdr";
 import * as host from "herdr";
-import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionLine} from "./amw.js";
+import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionLine, activeMission,
+  followData, isNative, selectedMission, SELECTED_KEY} from "./amw.js";
 
 function line(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
@@ -19,10 +20,17 @@ function button(label, id, action) {
     .hover(s => s.bg(t.hover)).on_click(action).child(label);
 }
 
+/**
+ * Space, roster, data root and the mission shown. Outside tipunch-native (no props.native) the
+ * mission is the pilot's amw.mission and the load key includes it, as before S2. In tipunch-native
+ * the load key is the root only and the mission is resolved at render by selectedMission().
+ */
 function current() {
   const space = spaces().find(s => s.active);
   const r = space ? roster(terminals(), agents(), space.id) : null;
-  return {space, r, root: r ? dataRoot(r, space) : "", mission: r?.mission || ""};
+  const native = isNative(props());
+  const pilotMission = r?.mission || "";
+  return {space, r, native, root: r ? dataRoot(r, space) : "", mission: native ? "" : pilotMission, pilotMission};
 }
 
 /** "HH:MM" of an ISO time, else "". */
@@ -35,11 +43,7 @@ export default class AttentionPanel extends View {
   init(_props, cx) {
     this.state = null;
     this.guard = loadGuard();
-    if (host.checking?.()) return;
-    this.refresh(cx);
-    cx.timer.every(3000, cx => {
-      if (host.window?.()?.visible !== false) this.refresh(cx);
-    });
+    followData(host, cx, () => current().root, cx => this.refresh(cx));
   }
 
   refresh(cx) {
@@ -63,9 +67,10 @@ export default class AttentionPanel extends View {
    */
   render() {
     const t = theme();
-    const {space, r, root, mission: missionId} = current();
-    const state = this.state?.key === JSON.stringify([root, missionId]) ? this.state : null;
-    const m = state?.mission;
+    const {space, r, root, mission: loadId, native, pilotMission} = current();
+    const state = this.state?.key === JSON.stringify([root, loadId]) ? this.state : null;
+    const missionId = native ? selectedMission(shared(SELECTED_KEY), pilotMission, state?.data).id : loadId;
+    const m = native ? activeMission(state?.data, missionId) : state?.mission;
     const ui = v_flex().size_full().bg(t.chrome).px(16).py(10).gap(4).overflow_y_scrollbar();
     if (!space) return ui.child(line("02 — ATTENTION", 12, t.muted)).child(line("Ouvrir un espace.", 13, t.muted));
     const view = attentionView(state?.data, missionId, r ? r.members : []);

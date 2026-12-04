@@ -1,7 +1,7 @@
 import {View, div} from "gpui-kit";
 import {v_flex} from "gpui-base";
-import {agents, spaces, terminals, theme, run, setAgentOrder} from "herdr";
-import {ROLE_GROUPS, STATUS_TEXT, roster, pilotHint, cardTitle} from "./amw.js";
+import {agents, spaces, terminals, theme, run, setAgentOrder, props, layoutOptions} from "herdr";
+import {ROLE_GROUPS, STATUS_TEXT, roster, pilotHint, cardTitle, isNative} from "./amw.js";
 
 function shortMission(id) {
   return id ? id.slice(id.lastIndexOf("/") + 1) : "";
@@ -16,10 +16,15 @@ export default class Team extends View {
     if (!space) return root.child("Sélectionner un espace.");
     const r = roster(terminals(), agents(), space.id);
     const order = [];
+    // tipunch-native option idle_workers = false: workers and reviewers that are not working
+    // or waiting are counted but not listed (the pilot is always listed).
+    const quiet = isNative(props()) && layoutOptions().idle_workers === false;
+    const listed = m => !quiet || m.role === "pilot" || m.status === "working" || m.status === "blocked";
     for (const [role, title] of ROLE_GROUPS) {
-      const group = r.members.filter(m => m.role === role);
-      if (role === "unassigned" && !group.length) continue;
-      root.child(div().text_color(t.muted).child(title + " · " + group.length));
+      const all = r.members.filter(m => m.role === role);
+      const group = all.filter(listed);
+      if (role === "unassigned" && !all.length) continue;
+      root.child(div().text_color(t.muted).child(title + " · " + all.length + (group.length < all.length ? " (" + (all.length - group.length) + " masqués)" : "")));
       if (role === "pilot" && r.problem) root.child(div().text_size(12).text_color(t.blocked).child(pilotHint(r)));
       for (const m of group) {
         order.push(m.address);

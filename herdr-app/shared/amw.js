@@ -503,3 +503,30 @@ export async function reportSources(read, dir) {
   if (mission != null) out.push({key: "mission", label: "Mission", path: d + "/mission.md", text: mission});
   return out;
 }
+
+export const DATA_FILE = ".amw-herdr.json";
+export const SLOW_MS = 15000;
+
+/**
+ * Keeps a panel's data current without a 3 s poll: `refresh(cx)` now, then on every write of
+ * <root>/.amw-herdr.json seen by watchFolder. If the watch is rejected or there is no root yet,
+ * falls back to a slow loop (SLOW_MS) that skips work while the window is hidden. Uses only
+ * cx.spawn / cx.sleep (no cx.timer task left behind on reload).
+ */
+export function followData(host, cx, rootOf, refresh) {
+  if (host.checking?.()) return;
+  cx.spawn(async cx => {
+    refresh(cx);
+    const w = watchData(host.watchFolder, rootOf, DATA_FILE, () => refresh(cx), () => {});
+    await w.loop;
+    for (;;) {
+      await cx.sleep(SLOW_MS);
+      if (host.window?.()?.visible !== false) refresh(cx);
+    }
+  });
+}
+
+export const MISSION_STATUS_TEXT = {
+  framing: "cadrage", planned: "prévue", in_progress: "en cours", in_review: "en revue", correcting: "corrections",
+  awaiting_decision: "décision attendue", blocked: "bloquée", on_hold: "en pause", done: "close",
+};
