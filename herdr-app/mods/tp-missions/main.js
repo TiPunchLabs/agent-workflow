@@ -42,7 +42,8 @@ export default class Missions extends View {
   render() {
     const t = theme();
     const ui = v_flex().size_full().bg(t.chrome).px(12).py(10).gap(6).overflow_y_scrollbar();
-    ui.child(line("04 — MISSIONS", 12, t.foreground).font_semibold());
+    const head = h_flex().gap(8).items_center().child(line("04 — MISSIONS", 12, t.foreground).font_semibold().flex_none());
+    ui.child(head);
     const {space, r, root} = current();
     if (!space) return ui.child(line("Sélectionner un espace.", 13, t.muted));
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
@@ -51,9 +52,10 @@ export default class Missions extends View {
     const pilotMission = r?.mission || "";
     const sel = selectedMission(shared(SELECTED_KEY), pilotMission, state.data);
     const list = missionList(state.data, sel.id, attentionView(state.data, sel.id, r ? r.members : []).items);
+    // In the heading row, so selecting never shifts the list under the pointer.
     if (sel.source === "click") {
-      ui.child(div().id("back-to-pilot").text_size(12).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
-        .role("button").on_click(() => setShared(SELECTED_KEY, null)).child("↩ Revenir à la mission du pilote"));
+      head.child(div().flex_1()).child(div().id("back-to-pilot").flex_none().text_size(12).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
+        .role("button").on_click(() => setShared(SELECTED_KEY, null)).accessibility_label("Revenir à la mission du pilote").child("↩ mission du pilote"));
     }
     if (!list.groups.length) ui.child(line("Aucune mission ouverte.", 13, t.muted));
     for (const g of list.groups) {

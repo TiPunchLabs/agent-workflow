@@ -171,7 +171,7 @@
               "id": "context-head",
               "type": "block",
               "size": {
-                "px": 84
+                "px": 112
               },
               "content": {
                 "mod": "tp-context",

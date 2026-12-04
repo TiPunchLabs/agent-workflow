@@ -63,7 +63,7 @@ export default class Context extends View {
     if (!space) return ui;
     const c = nativeContext(nativeFolder(space), sel.id, data, r ? r.members : []);
     const warn = c.state === "mismatch" || c.state === "unknown" || c.state === "remote";
-    ui.child(line(nativeContextLine(c), 12, warn ? t.blocked : t.muted).min_w_0().truncate());
+    ui.child(line(nativeContextLine(c), 12, warn ? t.blocked : t.muted).min_w_0());
     if (c.state === "mismatch" && c.executors.length) {
       const row = h_flex().gap(6);
       for (const e of c.executors) {

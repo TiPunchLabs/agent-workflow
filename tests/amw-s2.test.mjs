@@ -72,9 +72,9 @@ test("native context: every state of s2a-design §5", () => {
   const none = ctx("/fx/agent-workflow", SCOUT);
   assert.equal(none.state, "mismatch");
   assert.match(nativeContextLine(none), /^Aucun terminal pour cette mission/);
-  // reviewer is not an executor; offline workers neither
+  // reviewer is not an executor; a live worker terminal without a detected agent still is
   assert.deepEqual(ctx("/fx/x", VEILLEE).executors, [{address: "t3", name: "exec-fx-veillee"}]);
-  assert.deepEqual(ctx("/fx/x", VEILLEE, null, data, [member("t3", "worker", VEILLEE, "offline")]).executors, []);
+  assert.deepEqual(ctx("/fx/x", VEILLEE, null, data, [member("t3", "worker", VEILLEE, "offline", "exec-fx-veillee")]).executors, [{address: "t3", name: "exec-fx-veillee"}]);
   assert.equal(ctx("/fx/agent-workflow", LAYOUT, "laptop2").state, "remote");
   assert.equal(ctx("", LAYOUT).state, "unknown");
   assert.equal(ctx("/fx/agent-workflow", LAYOUT, null, {missions: {[LAYOUT]: {project: "agent-workflow"}}}).state, "unknown");

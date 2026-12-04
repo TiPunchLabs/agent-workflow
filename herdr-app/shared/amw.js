@@ -351,7 +351,8 @@ export function nativeContext(where, selectedId, data, members) {
   const folder = trimPath(where?.folder);
   const base = {folder, expected: "", executors: [], sharedWith: 0};
   if (!selectedId) return {...base, state: "none"};
-  const executors = (members || []).filter(m => m.role === "worker" && m.mission === selectedId && m.status !== "offline")
+  // roster() lists live terminals only: a worker without a detected agent program is still focusable.
+  const executors = (members || []).filter(m => m.role === "worker" && m.mission === selectedId)
     .map(m => ({address: m.address, name: m.name || m.address}));
   if (where?.on) return {...base, executors, state: "remote"};
   const expected = expectedFolder(data, selectedId);
@@ -516,6 +517,9 @@ export const SLOW_MS = 15000;
 export function followData(host, cx, rootOf, refresh) {
   if (host.checking?.()) return;
   cx.spawn(async cx => {
+    refresh(cx);
+    // No root yet (terminal labels not read at first render): wait for it, then load and watch.
+    while (!rootOf()) await cx.sleep(1000);
     refresh(cx);
     const w = watchData(host.watchFolder, rootOf, DATA_FILE, () => refresh(cx), () => {});
     await w.loop;
