@@ -60,7 +60,7 @@ exception: both layouts redraw only when `.amw-herdr.json` actually changed (Dat
 
 ```
 ┌ ◧ TiPunch Labs / AMW  pilote t2 · space    ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
-│ Spaces        │ 02 — ATTENTION (full or compact)        │ 05 — CONTEXTE mission · folder line    │
+│ Spaces        │ 02 — ATTENTION (hidden by default)      │ 05 — CONTEXTE mission · folder line    │
 │ 04 — MISSIONS │ tabs + pilot terminal                   │ Validation | Files | Changes | Report  │
 │ 01 — ÉQUIPE   │                                         │ (native files / changes, bare)         │
 └───────────────┴─────────────────────────────────────────┴────────────────────────────────────────┘
@@ -77,7 +77,7 @@ exception: both layouts redraw only when `.amw-herdr.json` actually changed (Dat
   which focuses the mission's worker so Files/Changes follow its worktree. The Changes panel has
   a commit box (`git add -A` + `git commit`): a click there commits in the shown repository.
 - **Header counters** come from `.amw-herdr.json` (`missions`, `counts.done`) and live agents;
-  a missing field reads « — », never 0. The attention count is the same list as 02 — Attention.
+  a missing field reads « — », never 0. The attention count is the same list as the Attention Center (and 02 — Attention when shown).
 - **Report tab** reads `report.md`, `review-N.md`, `review-N-claude.md` and `mission.md` in the
   mission folder (`missions[].dir`); links to those files open them in the tab, other links are not opened.
 - **Data refresh.** Every 3 s while the window is visible, each panel re-reads `.amw-herdr.json`
@@ -85,10 +85,11 @@ exception: both layouts redraw only when `.amw-herdr.json` actually changed (Dat
   is shown. No folder watch: a pending `watchFolder` was reported as a stranded task on every
   reload, layout switch and close, and stayed silent after `install.sh` in the sandbox. Each panel
   releases its timers when it closes or is reloaded.
-- **Options** (Settings › Look, while tipunch-native is shown): « Zone Attention » complete
-  (default: the zone fits its content, from the summary alone when nothing waits up to your saved
+- **Options** (Settings › Look, while tipunch-native is shown): « Zone Attention » hidden
+  (default since S3: zone 02 removed, the Attention Center opened from « ATTENTION · N » replaces
+  it and the pilot terminal gets its height) or complete (the zone fits its content, from the summary alone when nothing waits up to your saved
   size, and « +N en dessous ↓ » announces rows below the visible part) or
-  compact (96 px) or hidden (zone 02 removed; the Attention Center replaces it);
+  compact (96 px);
   « Notifications d'attention » (on by default); « Métriques dans l'en-tête »; « Workers
   inactifs » (off: idle, finished and offline workers and reviewers are counted but not listed).
   The panel sets these heights itself; a height you drag in « Complète » becomes the full height.

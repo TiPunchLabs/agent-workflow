@@ -60,7 +60,7 @@ une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a
 
 ```
 ┌ ◧ TiPunch Labs / AMW  pilote t2 · espace   ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
-│ Spaces        │ 02 — ATTENTION (complète ou compacte)   │ 05 — CONTEXTE mission · ligne dossier  │
+│ Spaces        │ 02 — ATTENTION (masquée par défaut)     │ 05 — CONTEXTE mission · ligne dossier  │
 │ 04 — MISSIONS │ onglets + terminal du pilote            │ Validation | Files | Changes | Report  │
 │ 01 — ÉQUIPE   │                                         │ (files / changes natifs, bare)         │
 └───────────────┴─────────────────────────────────────────┴────────────────────────────────────────┘
@@ -78,7 +78,7 @@ une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a
   worktree. Le panneau Changes a une zone de commit (`git add -A` + `git commit`) : un clic là
   commite dans le dépôt affiché.
 - **Compteurs de l'en-tête** : `.amw-herdr.json` (`missions`, `counts.done`) et agents vivants ;
-  un champ absent s'affiche « — », jamais 0. Le compteur d'attention est la liste de 02 — Attention.
+  un champ absent s'affiche « — », jamais 0. Le compteur d'attention est la liste du centre d'attention (et de 02 — Attention si affichée).
 - **Onglet Report** : lit `report.md`, `review-N.md`, `review-N-claude.md` et `mission.md` dans le
   dossier de mission (`missions[].dir`) ; un lien vers l'un d'eux l'ouvre dans l'onglet, les autres liens ne s'ouvrent pas.
 - **Rafraîchissement.** Toutes les 3 s tant que la fenêtre est visible, chaque panneau relit
@@ -87,10 +87,11 @@ une exception près : les deux layouts ne redessinent que si `.amw-herdr.json` a
   attente était signalé comme tâche bloquée à chaque rechargement, changement de layout et
   fermeture, et restait muet après `install.sh` dans le bac à sable. Chaque panneau libère ses
   minuteurs quand il se ferme ou est rechargé.
-- **Options** (Réglages › Look, quand tipunch-native est affiché) : « Zone Attention » complète
-  (défaut : la zone suit son contenu, du seul résumé quand rien n'attend jusqu'à ta hauteur
+- **Options** (Réglages › Look, quand tipunch-native est affiché) : « Zone Attention » masquée
+  (défaut depuis S3 : zone 02 retirée, le centre d'attention ouvert depuis « ATTENTION · N » la
+  remplace et le terminal du pilote récupère sa hauteur) ou complète (la zone suit son contenu, du seul résumé quand rien n'attend jusqu'à ta hauteur
   enregistrée, et « +N en dessous ↓ » signale les lignes hors champ) ou
-  compacte (96 px) ou masquée (zone 02 retirée ; le centre d'attention la remplace) ;
+  compacte (96 px) ;
   « Notifications d'attention » (actives par défaut) ; « Métriques dans l'en-tête » ; « Workers
   inactifs » (désactivé : workers et relecteurs inactifs, terminés ou hors ligne comptés mais non
   listés). Le panneau règle lui-même ces hauteurs ; une hauteur tirée à la main en « Complète » devient la

@@ -715,6 +715,7 @@ export function waitStart(i) {
   const m = typeof v === "string" ? ISO_TIME.exec(v) : null;
   if (!m) return null;
   const [y, mo, d] = [+m[1], +m[2], +m[3]];
+  if (y < 1) return null;  // year 0000: Python datetime has no year 0
   if (new Date(Date.UTC(y, mo - 1, d)).getUTCDate() !== d) return null;  // 2026-02-30: no such day (as Python)
   const ms = Date.parse(v);
   return Number.isFinite(ms) ? ms : null;

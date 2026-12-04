@@ -243,7 +243,7 @@
       "kind": "choice",
       "label": "Zone Attention",
       "description": "Zone 02 — ATTENTION au-dessus du pilote. Complète : ta hauteur, réduite au résumé quand rien n'attend. Compacte : 96 px. Masquée : la zone disparaît, le centre d'attention (ATTENTION · N dans l'en-tête) la remplace.",
-      "default": "full",
+      "default": "hidden",
       "choices": [
         {
           "value": "full",
