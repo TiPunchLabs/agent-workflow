@@ -843,3 +843,181 @@ def test_check_rejects_bad_opened_at(two_projects: Path, opened: object) -> None
 def test_check_accepts_decisions_without_opened_at(two_projects: Path) -> None:
     res = run_aw(two_projects, "check")
     assert res.returncode == 0, res.stdout
+
+
+ATTENTION_LEDGER = """
+schema = 1
+[[baselines]]
+mission = "reference:elsewhere"
+minutes = 45
+estimated = true
+basis = "private basis text"
+
+[[entries]]
+at = "2026-11-29T10:00-04:00"
+mission = "app/m1"
+kind = "decision"
+minutes = 2.0
+observed = false
+note = "secret owner quote"
+
+[[entries]]
+at = "2026-12-02T10:00Z"
+mission = "app/m1"
+kind = "review"
+minutes = 3.5
+observed = true
+note = ""
+
+[[entries]]
+at = "2026-12-01"
+mission = "install"
+kind = "install"
+minutes = 1.0
+observed = false
+note = ""
+"""
+
+REVIEWS_LEDGER = """
+schema = 1
+[[attempts]]
+mission = "app/m1"
+cycle = 1
+sha = "abc1234"
+reviewer = "review"
+reviewer_kind = "codex"
+role = "default"
+status = "completed"
+reason = ""
+artifact = "review-1.md"
+at = "2026-12-03T09:00Z"
+"""
+
+
+def with_ledgers(root: Path) -> None:
+    """Add attention and review ledgers to a registry fixture."""
+    (root / "state").mkdir(exist_ok=True)
+    (root / "state" / "attention.local.toml").write_text(ATTENTION_LEDGER)
+    (root / "state" / "reviews.local.toml").write_text(REVIEWS_LEDGER)
+
+
+def test_stats_block_counts_sources_and_gaps(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    aw = load_aw(registry, monkeypatch)
+    data = aw.herdr_payload(aw.missions(), aw.projects_by_id())
+    st = data["stats"]
+    assert st["missions"] == {
+        "total": 2,
+        "by_status": {"done": 1, "in_progress": 1},
+        "active": 1,
+        "done": 1,
+        "abandoned": None,
+    }
+    assert st["missions"]["done"] == data["counts"]["done"]
+    assert st["missions"]["active"] == len(data["missions"])
+    att = st["attention"]
+    assert att["entries"] == 3
+    assert att["observed"] == {"entries": 1, "minutes": 3.5}
+    assert att["estimated"] == {"entries": 2, "minutes": 3.0}
+    assert att["unattributed"] == {"entries": 1, "minutes": 1.0, "missions": ["install"]}
+    assert st["skipped"]["attention_at"] == 1, "a date without time is not an instant"
+    assert [w["week"] for w in att["by_week"]] == ["2026-W48", "2026-W49"]
+    assert att["ratio"] == []
+    assert "aucune rattachée" in st["unavailable"]["attention_ratio"]
+    assert st["projects"] == [
+        {
+            "id": "app",
+            "total": 2,
+            "active": 1,
+            "done": 1,
+            "attention_entries": 2,
+            "attention_minutes": 5.5,
+        }
+    ]
+    assert st["active"] == [
+        {
+            "id": "app/m1",
+            "project": "app",
+            "status": "in_progress",
+            "opened_on": None,
+            "last_activity": "2026-12-03T09:00Z",
+        }
+    ]
+    assert st["reviews"] == {
+        "attempts": 1,
+        "by_kind": {"codex": 1, "claude": 0},
+        "by_status": {"completed": 1},
+    }
+    assert st["decisions"] == {"open": 1, "open_with_opened_at": 0, "closed_wait": None}
+    for key in ("abandoned", "done_duration", "decision_wait", "ai_usage"):
+        assert st["unavailable"][key]
+    text = json.dumps(st, ensure_ascii=False)
+    for private in (
+        "secret owner quote",
+        "private basis text",
+        '"note":',
+        '"basis":',
+        '"closed":',
+        '"next_action":',
+    ):
+        assert private not in text
+
+
+def test_stats_opened_on_from_id_prefix_and_ratio(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    text = (registry / "missions.local.toml").read_text().replace('"app/m1"', '"app/2026-12-01-m1"')
+    (registry / "missions.local.toml").write_text(text)
+    ledger = ATTENTION_LEDGER.replace('"app/m1"', '"app/2026-12-01-m1"').replace(
+        'mission = "reference:elsewhere"', 'mission = "app/2026-12-01-m1"'
+    )
+    (registry / "state" / "attention.local.toml").write_text(ledger)
+    aw = load_aw(registry, monkeypatch)
+    st = aw.stats_block(aw.missions(), aw.projects_by_id())
+    assert st["active"][0]["opened_on"] == "2026-12-01"
+    assert st["opened_by_week"] == [{"week": "2026-W49", "missions": 1}]
+    assert st["attention"]["ratio"] == [
+        {"mission": "app/2026-12-01-m1", "minutes": 5.5, "baseline": 45, "ratio": 0.122}
+    ]
+    assert "attention_ratio" not in st["unavailable"]
+
+
+def test_stats_is_deterministic_and_publish_stays_idempotent(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    aw = load_aw(registry, monkeypatch)
+    assert aw.publish() == "WRITTEN"
+    assert aw.publish() == "UNCHANGED"
+
+
+def test_broken_ledger_gives_null_stats_not_a_failed_publish(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_ledgers(registry)
+    (registry / "state" / "reviews.local.toml").write_text("schema = 1\nattempts = 3\n")
+    aw = load_aw(registry, monkeypatch)
+    assert aw.publish() == "WRITTEN"
+    data = json.loads((registry / ".amw-herdr.json").read_text())
+    assert data["stats"] is None
+    assert data["stats_error"].startswith("TypeError")
+    assert data["missions"]["app/m1"][
+        "decisions"
+    ], "the rest of the panels' data is still published"
+    assert run_aw(registry, "check").returncode == 0
+
+
+def test_attention_add_and_review_log_republish(registry: Path) -> None:
+    assert run_aw(registry, "herdr", "publish").returncode == 0
+    out = registry / ".amw-herdr.json"
+    r = run_aw(registry, "attention", "add", "app/m1", "decision", "2", "--note", "x")
+    assert r.returncode == 0 and "PUBLISHED" in r.stdout
+    assert json.loads(out.read_text())["stats"]["attention"]["entries"] == 1
+    r = run_aw(
+        registry, "review-log", "app/m1", "1", "abc1234", "review", "completed", "--kind", "codex"
+    )
+    assert r.returncode == 0 and "PUBLISHED" in r.stdout
+    assert json.loads(out.read_text())["stats"]["reviews"]["attempts"] == 1

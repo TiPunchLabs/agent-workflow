@@ -447,6 +447,7 @@ def cmd_attention(args: argparse.Namespace) -> int:
             },
         )
         print("RECORDED")
+        auto_publish()
         return 0
     entries = load(ATTENTION).get("entries", [])
     baselines = {b["mission"]: b for b in load(ATTENTION).get("baselines", [])}
@@ -566,6 +567,7 @@ def cmd_review_log(args: argparse.Namespace) -> int:
     print(
         f"RECORDED review {args.status} {args.mission} cycle={args.cycle} sha={args.sha[:12]} by {args.reviewer}"
     )
+    auto_publish()
     return 0
 
 
@@ -859,6 +861,229 @@ def attention_items(
     return items
 
 
+STATS_UNAVAILABLE = {
+    "abandoned": "aucun statut abandoned dans le registre",
+    "done_duration": "aucun horodatage d'ouverture ni de clôture de mission",
+    "decision_wait": "aucun horodatage de clôture de décision",
+    "ai_usage": "aucun ledger de tokens ni de coûts",
+}
+MISSION_DAY_RE = re.compile(r"^[^/]+/(\d{4}-\d{2}-\d{2})-")
+
+
+def instant(value: Any) -> dt.datetime | None:
+    """A ledger instant with a time and an offset; None for anything else (date only included)."""
+    if not isinstance(value, str) or "T" not in value:
+        return None
+    try:
+        t = dt.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return t if t.tzinfo else None
+
+
+def iso_week(day: dt.date) -> str:
+    """ISO week label, e.g. 2026-W49."""
+    year, week, _ = day.isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+def mission_day(mid: str) -> dt.date | None:
+    """The date prefix of a mission id (<project>/<YYYY-MM-DD>-<slug>), or None."""
+    m = MISSION_DAY_RE.match(mid)
+    if not m:
+        return None
+    try:
+        return dt.date.fromisoformat(m.group(1))
+    except ValueError:
+        return None
+
+
+def ledger(path: Path, table: str) -> list[dict[str, Any]]:
+    """Entries of one ledger table; [] when the file is absent."""
+    rows = load(path).get(table, []) if path.is_file() else []
+    if not isinstance(rows, list):
+        raise TypeError(f"{path.name}: [{table}] is not a list")
+    return rows
+
+
+def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Deterministic statistics from the registry and ledgers (stats-spec.md R1-R9).
+
+    Aggregates and dates only: nothing relative to now, no notes, no prose fields.
+    """
+    pop = [m for m in ms if m.get("project") in projects]
+    ids = {m["id"]: m for m in pop}
+    unavailable = dict(STATS_UNAVAILABLE)
+    skipped = {"attention_at": 0, "reviews_at": 0, "transitions_at": 0, "steps_at": 0}
+    last: dict[str, tuple[dt.datetime, str]] = {}
+
+    def seen(mid: str, raw: Any, key: str) -> None:
+        t = instant(raw)
+        if t is None:
+            skipped[key] += 1
+        elif mid in ids and (mid not in last or t > last[mid][0]):
+            last[mid] = (t, raw)
+
+    by_status: dict[str, int] = {}
+    per_project: dict[str, dict[str, Any]] = {}
+    opened: dict[str, int] = {}
+    for m in pop:
+        status = str(m.get("status", ""))
+        by_status[status] = by_status.get(status, 0) + 1
+        p = per_project.setdefault(
+            m["project"],
+            {
+                "id": m["project"],
+                "total": 0,
+                "active": 0,
+                "done": 0,
+                "attention_entries": 0,
+                "attention_minutes": 0.0,
+            },
+        )
+        p["total"] += 1
+        p["done" if status == "done" else "active"] += 1
+        day = mission_day(m["id"])
+        if day:
+            opened[iso_week(day)] = opened.get(iso_week(day), 0) + 1
+        for step in m.get("steps", []):
+            if "dispatched_at" in step:
+                seen(m["id"], step["dispatched_at"], "steps_at")
+
+    entries = ledger(ATTENTION, "entries")
+    att: dict[str, Any] = {
+        "entries": len(entries),
+        "observed": {"entries": 0, "minutes": 0.0},
+        "estimated": {"entries": 0, "minutes": 0.0},
+        "by_kind": {},
+        "by_week": [],
+        "unattributed": {"entries": 0, "minutes": 0.0, "missions": []},
+        "ratio": [],
+    }
+    weeks: dict[str, dict[str, Any]] = {}
+    minutes_of: dict[str, float] = {}
+    for e in entries:
+        mins = float(e.get("minutes", 0))
+        mid = str(e.get("mission", ""))
+        side = att["observed" if e.get("observed", True) else "estimated"]
+        side["entries"] += 1
+        side["minutes"] += mins
+        k = att["by_kind"].setdefault(str(e.get("kind", "")), {"entries": 0, "minutes": 0.0})
+        k["entries"] += 1
+        k["minutes"] += mins
+        t = instant(e.get("at"))
+        if t is None:
+            skipped["attention_at"] += 1
+        else:
+            w = weeks.setdefault(
+                iso_week(t.date()), {"week": iso_week(t.date()), "entries": 0, "minutes": 0.0}
+            )
+            w["entries"] += 1
+            w["minutes"] += mins
+            if mid in ids and (mid not in last or t > last[mid][0]):
+                last[mid] = (t, e["at"])
+        if mid in ids:
+            per_project[ids[mid]["project"]]["attention_entries"] += 1
+            per_project[ids[mid]["project"]]["attention_minutes"] += mins
+            minutes_of[mid] = minutes_of.get(mid, 0.0) + mins
+        else:
+            u = att["unattributed"]
+            u["entries"] += 1
+            u["minutes"] += mins
+            if mid not in u["missions"]:
+                u["missions"].append(mid)
+    att["unattributed"]["missions"].sort()
+    att["by_week"] = [weeks[w] for w in sorted(weeks)]
+    baselines = load(ATTENTION).get("baselines", []) if ATTENTION.is_file() else []
+    for b in baselines:
+        mid = b.get("mission", "")
+        if mid in ids and b.get("minutes"):
+            used = minutes_of.get(mid, 0.0)
+            att["ratio"].append(
+                {
+                    "mission": mid,
+                    "minutes": used,
+                    "baseline": b["minutes"],
+                    "ratio": round(used / b["minutes"], 3),
+                }
+            )
+    if not att["ratio"]:
+        unavailable["attention_ratio"] = (
+            f"{len(baselines)} baseline(s), aucune rattachée à une mission"
+        )
+
+    reviews: dict[str, Any] = {"attempts": 0, "by_kind": {"codex": 0, "claude": 0}, "by_status": {}}
+    for r in ledger(REVIEWS, "attempts"):
+        mid = r.get("mission", "")
+        if mid not in ids:
+            continue
+        reviews["attempts"] += 1
+        kind, status = str(r.get("reviewer_kind", "")), str(r.get("status", ""))
+        reviews["by_kind"][kind] = reviews["by_kind"].get(kind, 0) + 1
+        reviews["by_status"][status] = reviews["by_status"].get(status, 0) + 1
+        seen(mid, r.get("at"), "reviews_at")
+    for t in ledger(LEDGER, "transitions"):
+        if t.get("mission") in ids:
+            seen(t["mission"], t.get("handled_at"), "transitions_at")
+
+    active = [m for m in pop if m.get("status") != "done"]
+    open_decisions = [
+        d for m in active for d in m.get("decisions", []) if d.get("status") == "open"
+    ]
+
+    def tenth(v: float) -> float:
+        return round(v, 1)
+
+    for side in (
+        att["observed"],
+        att["estimated"],
+        att["unattributed"],
+        *att["by_kind"].values(),
+        *att["by_week"],
+    ):
+        side["minutes"] = tenth(side["minutes"])
+    for p in per_project.values():
+        p["attention_minutes"] = tenth(p["attention_minutes"])
+    return {
+        "version": 1,
+        "missions": {
+            "total": len(pop),
+            "by_status": dict(sorted(by_status.items())),
+            "active": len(active),
+            "done": by_status.get("done", 0),
+            "abandoned": None,
+        },
+        "projects": sorted(per_project.values(), key=lambda p: (-p["total"], p["id"])),
+        "active": sorted(
+            (
+                {
+                    "id": m["id"],
+                    "project": m["project"],
+                    "status": m.get("status", ""),
+                    "opened_on": (d.isoformat() if (d := mission_day(m["id"])) else None),
+                    "last_activity": last[m["id"]][1] if m["id"] in last else None,
+                }
+                for m in active
+            ),
+            key=lambda a: (a["opened_on"] is None, a["opened_on"] or "", a["id"]),
+        ),
+        "opened_by_week": [{"week": w, "missions": opened[w]} for w in sorted(opened)],
+        "durations": {"done_mean": None},
+        "attention": att,
+        "decisions": {
+            "open": len(open_decisions),
+            "open_with_opened_at": sum(
+                1 for d in open_decisions if valid_opened_at(d.get("opened_at"))
+            ),
+            "closed_wait": None,
+        },
+        "reviews": reviews,
+        "ai_usage": None,
+        "unavailable": unavailable,
+        "skipped": skipped,
+    }
+
+
 def herdr_payload(
     ms: list[dict[str, Any]],
     projects: dict[str, dict[str, Any]],
@@ -916,6 +1141,18 @@ def herdr_payload(
         }
     out["attention_labels"] = ATTENTION_LABELS
     out["attention"] = attention_items(out["missions"], msgs or [])
+    try:
+        out["stats"] = stats_block(ms, projects)
+    except (
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+        AttributeError,
+        tomllib.TOMLDecodeError,
+    ) as exc:
+        out["stats"] = None
+        out["stats_error"] = f"{type(exc).__name__}: {exc}"
     return out
 
 
