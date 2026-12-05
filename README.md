@@ -8,7 +8,7 @@ matter. It is built on [Herdr](https://herdr.dev) (a terminal workspace manager 
 coding agents), [Claude Code](https://code.claude.com/docs/en/overview) and
 [Codex CLI](https://github.com/openai/codex).
 
-![Agent Mission Workflow: the owner takes key decisions, the pilot agent frames and dispatches to separate executor agents, an independent reviewer checks the result, and plain-file registries serve as shared memory.](docs/assets/amw-overview.png)
+![Herdr App with the Agent Mission Workflow layout: at the top the ATTENTION counter and the mission counters, on the left the running missions and the team (pilot, executor, editorial agent, Codex reviewer), on the right an article mission's context and its acceptance criteria still to do; the pilot's terminal is masked](docs/assets/amw-herdr-app.png)
 
 ## Why
 
