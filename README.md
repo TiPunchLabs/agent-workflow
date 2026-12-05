@@ -136,15 +136,89 @@ panes it created.
 Step-by-step guide, with tested commands and their expected output:
 [`docs/quickstart.md`](docs/quickstart.md). In short:
 
+### Prerequisites
+
+Linux, git, Python ≥ 3.11 (stdlib only), [Herdr App](https://herdr.dev) (`herdr-app`, `hc`),
+Claude Code (pilot and executors) and Codex CLI (reviewer). Optional tools (Herdr TUI, `jq`,
+`inotifywait`): [`docs/quickstart.md` §1](docs/quickstart.md#1-prerequisites).
+
+```bash
+git --version && python3 --version && herdr-app --version && hc --version && claude --version && codex --version
+```
+
+### Install
+
 ```bash
 git clone https://github.com/TiPunchLabs/agent-workflow.git && cd agent-workflow
 # write projects.local.toml with absolute paths: docs/quickstart.md, section 3
 printf 'schema = 1\n' > missions.local.toml
-bin/aw check                                          # must print OK
-herdr-app/install.sh && herdr-app do layout.switch --name tipunch-native
+printf 'schema = 1\n' > state/attention.local.toml
+bin/aw check                     # must print OK (create the project's missions_dir first: §3)
+herdr-app/install.sh             # copies layouts/*.json and mods/tp-* into ~/.config/herdr-app
 ```
 
-Then start the pilot (`bin/aw herdr pilot`, then Claude Code) and say « Nouvelle mission sur <projet> : … ».
+### Start
+
+In a terminal of the Herdr App window, at the station folder:
+
+```bash
+herdr-app do layout.switch --name tipunch-native   # the AMW layout; fallback: tipunch-mission
+bin/aw herdr pilot                                 # this terminal becomes the only pilot
+claude --permission-mode acceptEdits --allowedTools "Bash(bin/aw:*)" "Bash(herdr:*)" "Bash(git -C:*)" "Bash(jq:*)"
+```
+
+Then say « Nouvelle mission sur <projet> : … ». Without Herdr App (Herdr TUI):
+[`docs/quickstart.md` §5](docs/quickstart.md#5-start-the-pilot).
+
+### Customize the layout
+
+The window is one layout file, `herdr-app/layouts/tipunch-native.json` (blocks, sizes, colours,
+options), whose blocks show the `tp-*` mods of `herdr-app/mods/`. `install.sh` copies both into
+`$HERDR_APP_HOME` (default `~/.config/herdr-app`); Herdr App reloads them live. From the lightest
+change to the heaviest:
+
+| Tier | What changes | How | After `install.sh` |
+|---|---|---|---|
+| 1. Options | Zone Attention (Complète, Compacte, Masquée), Notifications d'attention, Métriques dans l'en-tête, Workers inactifs | Settings › Look while `tipunch-native` is shown (palette: « AMW: Layout Settings »); no file to edit | kept (`settings.json`) |
+| 2. Shortcuts | keys for the column toggles or the AMW palette entries | edit `<home>/keys.json` by hand: [`herdr-app/README.md`](herdr-app/README.md#collapse-the-side-columns) | kept: the installer never writes `keys.json` |
+| 3. Layout JSON | structure, sizes, colours, context tabs | edit a copy under your own name (below) | your copy is kept; an edit to the installed `tipunch-native.json` is reported `DIFFERS` by `--check` and replaced by the next run (old file in `<home>/backups/`) |
+| 4. `tp-*` mods | what a panel shows or does | source change in `herdr-app/mods/` and `herdr-app/shared/amw.js`, then `install.sh`: development, not configuration | [Native capabilities used, and extending](herdr-app/README.md#native-capabilities-used-and-extending), [ADR 0016](docs/adr/0016-native-first.md) |
+
+Minimal example (tier 3), a layout of your own without the Changes tab:
+
+```bash
+H=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
+cp "$H/layouts/tipunch-native.json" "$H/layouts/my-amw.json"   # the file name is the layout name
+# in my-amw.json, delete the block whose "id" is "ctx-changes"
+herdr-app do layout.switch --name my-amw
+herdr-app status                                               # layout my-amw, errors []
+```
+
+The copy keeps `"props": {"native": true}`, so the `tp-*` mods behave as in `tipunch-native`.
+Its options start at their defaults (they are saved per layout name) and a `"layout:tipunch-native"`
+section of `keys.json` does not apply to it. `install.sh` never updates it: copy again after an update.
+Instead of `cp`, `herdr-app do layout.clone '{"name":"tipunch-native","as":"my-amw"}'` makes the
+copy with your saved options and switches to it (the name must not exist yet).
+
+What these tiers can organize: zone 02 shown or hidden (tier 1; hidden, the Attention Center
+opens from `ATTENTION · N`), idle workers listed or only counted (tier 1), header metrics
+(tier 1), the left column (Spaces, 04 — Missions, 01 — Équipe) and the right one (05 — Contexte
+and its tabs) folded with the top-bar buttons or tier 2 keys, context tabs removed (tier 3).
+`tipunch-mission` shows zone 02 and 03 — Validation side by side. Reordering panels or adding a
+view is tier 3 or 4.
+
+### Verify
+
+```bash
+bin/aw check                   # OK: … 0 error(s)
+herdr-app/install.sh --check   # check: N unchanged, 0 differ or missing
+bin/aw herdr status            # last line: pilot: <terminal>
+```
+
+The window shows « TiPunch Labs / AMW » in the header, 04 — MISSIONS and 01 — ÉQUIPE
+(« Pilote · 1 ») on the left, 05 — CONTEXTE on the right. « Pilote · 0 »: run `bin/aw herdr pilot`
+in the pilot's terminal. Other symptoms: [`docs/quickstart.md` §9](docs/quickstart.md#9-troubleshooting),
+[`herdr-app/README.md`](herdr-app/README.md#troubleshooting).
 
 ## Daily use
 
