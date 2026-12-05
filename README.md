@@ -153,7 +153,7 @@ git clone https://github.com/TiPunchLabs/agent-workflow.git && cd agent-workflow
 # write projects.local.toml with absolute paths: docs/quickstart.md, section 3
 printf 'schema = 1\n' > missions.local.toml
 printf 'schema = 1\n' > state/attention.local.toml
-bin/aw check                     # must print OK
+bin/aw check                     # must print OK (create the project's missions_dir first: §3)
 herdr-app/install.sh             # copies layouts/*.json and mods/tp-* into ~/.config/herdr-app
 ```
 
@@ -197,8 +197,8 @@ herdr-app status                                               # layout my-amw, 
 The copy keeps `"props": {"native": true}`, so the `tp-*` mods behave as in `tipunch-native`.
 Its options start at their defaults (they are saved per layout name) and a `"layout:tipunch-native"`
 section of `keys.json` does not apply to it. `install.sh` never updates it: copy again after an update.
-`herdr-app do layout.clone '{"name":"tipunch-native","as":"my-amw"}'` makes the same copy
-(with your saved options) and switches to it.
+Instead of `cp`, `herdr-app do layout.clone '{"name":"tipunch-native","as":"my-amw"}'` makes the
+copy with your saved options and switches to it (the name must not exist yet).
 
 What these tiers can organize: zone 02 shown or hidden (tier 1; hidden, the Attention Center
 opens from `ATTENTION · N`), idle workers listed or only counted (tier 1), header metrics

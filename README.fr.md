@@ -160,7 +160,7 @@ git clone https://github.com/TiPunchLabs/agent-workflow.git && cd agent-workflow
 # écrire projects.local.toml avec des chemins absolus : docs/quickstart.fr.md, section 3
 printf 'schema = 1\n' > missions.local.toml
 printf 'schema = 1\n' > state/attention.local.toml
-bin/aw check                     # doit afficher OK
+bin/aw check                     # doit afficher OK (créer d'abord le missions_dir du projet : §3)
 herdr-app/install.sh             # copie layouts/*.json et mods/tp-* dans ~/.config/herdr-app
 ```
 
@@ -205,8 +205,8 @@ La copie garde `"props": {"native": true}` : les mods `tp-*` s'y comportent comm
 `tipunch-native`. Ses options repartent de leurs valeurs par défaut (elles sont enregistrées par nom
 de layout) et une section `"layout:tipunch-native"` de `keys.json` ne s'y applique pas. `install.sh`
 ne la met jamais à jour : la recopier après une mise à jour.
-`herdr-app do layout.clone '{"name":"tipunch-native","as":"my-amw"}'` fait la même copie
-(avec vos options enregistrées) et l'affiche.
+À la place de `cp`, `herdr-app do layout.clone '{"name":"tipunch-native","as":"my-amw"}'` fait la
+copie avec vos options enregistrées et l'affiche (le nom ne doit pas encore exister).
 
 Ce que ces niveaux permettent d'organiser : zone 02 affichée ou masquée (niveau 1 ; masquée, le
 centre d'attention s'ouvre depuis `ATTENTION · N`), workers inactifs listés ou seulement comptés
