@@ -45,7 +45,7 @@ compte. Prépare tout ce qui est déjà autorisé avant de poser la moindre ques
 | `state/transitions.local.toml` | registre en ajout seul des versions d'artefacts traitées (`bin/aw ack` uniquement) |
 | `state/attention.local.toml` | les minutes du propriétaire (`bin/aw attention add`) + références |
 | `bin/aw` | `check`, `point [--json]` (lecture seule), `ack`, `agent-check`, `attention add/summary`, `review-status`, `review-log`, `codex-signal`, `herdr …` (Herdr App, §4c) |
-| `herdr-app/` | layout TiPunch Mission et ses mods `tp-*` pour Herdr App, avec `install.sh` (§4c) |
+| `herdr-app/` | layouts TiPunch (`tipunch-native`, repli `tipunch-mission`) et mods `tp-*` pour Herdr App, avec `install.sh` (§4c) |
 | `.amw-herdr.json` | données des panneaux générées par `bin/aw` (`check`, `ack`, `herdr publish`) ; ignoré par git, jamais édité à la main |
 | `state/reviews.local.toml` | registre en ajout seul des tentatives de revue (relecteur, cycle, SHA, raison, statut) |
 | `bin/aw-watch` | surveillant inotify → notification Herdr à l'écriture de `report.md` / `review*.md` |
@@ -94,6 +94,9 @@ ayant leur propre `workflow_doc` conservent ses règles spécifiques (isolation,
    limite de coût. Ambiguïté réversible → hypothèse explicite. Décision importante → une
    seule demande groupée : recommandation + une alternative concrète + conséquence ; le
    travail commun continue.
+   Évolution d'AMW lui-même : **Native First — Extend Second — Build Last**. Vérifie d'abord la
+   capacité native réelle, réutilise-la ou adapte-la légèrement, ne construis que ce qui manque,
+   et consigne l'arbitrage dans `mission.md` ([ADR 0016](docs/adr/0016-native-first.fr.md)).
 2. **Découpage** — étapes vérifiables : but, entrées, dépendances, livrable, vérification.
    Sujet incertain → d'abord une courte exploration ou un prototype. Parallèle seulement
    quand les fichiers et les effets sont isolés (worktrees séparés). Consigne les étapes
@@ -306,9 +309,9 @@ l'exécutant, démarrée à neuf pour chaque revue. Sa seule mission est la revu
   faire avancer les corrections.
 - Le merge ou la publication restent au propriétaire, quel que soit le relecteur.
 
-## 4c. Herdr App (layout TiPunch Mission)
+## 4c. Herdr App (layouts TiPunch)
 
-Herdr App affiche le workflow dans le layout `tipunch-mission` (`herdr-app/`, installé avec
+Herdr App affiche le workflow dans le layout `tipunch-native`, repli `tipunch-mission` (`herdr-app/`, installé avec
 `herdr-app/install.sh`, à relancer après toute modification de `herdr-app/`). Les panneaux ne
 devinent jamais un rôle : ils lisent les **labels des terminaux** herdr-core écrits par
 `bin/aw herdr` et le fichier généré `.amw-herdr.json`.

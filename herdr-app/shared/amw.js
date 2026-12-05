@@ -227,12 +227,23 @@ export function attentionLine(i) {
   return [i.project, slug, text].filter(Boolean).join(" · ");
 }
 
+/**
+ * A published mission by id: open (`missions`) first, else recently closed (`closed`, report
+ * access only, absent from payloads written before it). Lists and counters read `missions` only.
+ */
+function publishedMission(data, id) {
+  if (!id || !data || typeof data !== "object") return null;
+  for (const key of ["missions", "closed"]) {
+    const map = data[key];
+    if (map && typeof map === "object" && map[id] && typeof map[id] === "object") return map[id];
+  }
+  return null;
+}
+
 /** The active mission's record from a generated .amw-herdr.json (or a legacy single-mission file). */
 export function activeMission(data, missionId) {
   if (!data || typeof data !== "object") return null;
-  if (data.missions && typeof data.missions === "object") {
-    return missionId && typeof data.missions[missionId] === "object" ? data.missions[missionId] : null;
-  }
+  if (data.missions && typeof data.missions === "object") return publishedMission(data, missionId);
   return typeof data.title === "string" ? data : null;
 }
 
@@ -312,16 +323,16 @@ export const SELECTED_KEY = "amw.selected";
 
 /**
  * The mission the panels show. A click stores {id, base} in shared state (UI state only);
- * it wins while `base` is still the pilot's amw.mission and the mission is still published.
- * A later `bin/aw herdr focus` (another pilot mission) or a closed mission falls back to the
- * pilot's mission, without writing anything. Returns {id, source: "click"|"pilot"|"none"}.
+ * it wins while `base` is still the pilot's amw.mission and the mission is still published
+ * (open, or among the recently closed ones). A later `bin/aw herdr focus` (another pilot
+ * mission) or a mission no longer published falls back to the pilot's mission, without
+ * writing anything. Returns {id, source: "click"|"pilot"|"none"}.
  */
 export function selectedMission(value, pilotMission, data) {
-  const missions = data && typeof data.missions === "object" && data.missions || {};
   const pilot = typeof pilotMission === "string" ? pilotMission : "";
   if (value && typeof value === "object" && typeof value.id === "string" && value.id
-    && (value.base || "") === pilot && missions[value.id]) return {id: value.id, source: "click"};
-  if (pilot && missions[pilot]) return {id: pilot, source: "pilot"};
+    && (value.base || "") === pilot && publishedMission(data, value.id)) return {id: value.id, source: "click"};
+  if (pilot && publishedMission(data, pilot)) return {id: pilot, source: "pilot"};
   if (pilot && !data) return {id: pilot, source: "pilot"};
   return {id: "", source: "none"};
 }

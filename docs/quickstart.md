@@ -104,16 +104,16 @@ herdr-app/install.sh
 ```
 
 ```text
-installed into /home/you/.config/herdr-app: 23 added, 0 updated, 0 unchanged; backup: none
-show it: herdr-app do layout.switch --name tipunch-mission
+installed into /home/you/.config/herdr-app: 57 added, 0 updated, 0 unchanged; backup: none
+show it: herdr-app do layout.switch --name tipunch-native   (previous layout: --name tipunch-mission)
 ```
 
-A second run reports `0 added, 0 updated, 23 unchanged`. `herdr-app/install.sh --check` only
+A second run reports `0 added, 0 updated, 57 unchanged`. `herdr-app/install.sh --check` only
 reports drift. Set `HERDR_APP_HOME` to install elsewhere than `~/.config/herdr-app`. Then
 switch your window to the layout:
 
 ```bash
-herdr-app do layout.switch --name tipunch-mission
+herdr-app do layout.switch --name tipunch-native     # fallback: --name tipunch-mission
 ```
 
 This changes the open Herdr App window (it was not run while testing this guide). Details:

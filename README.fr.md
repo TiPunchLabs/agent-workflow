@@ -70,9 +70,13 @@ Règles du relecteur et règles communes : [`AGENTS.fr.md`](AGENTS.fr.md) (origi
 
 ## Fenêtre Herdr App (par défaut)
 
-Depuis le 2026-11-28, le pilote tourne dans **Herdr App** avec le layout `tipunch-mission`
-([`herdr-app/`](herdr-app/README.fr.md)) : une seule fenêtre montre qui pilote, quels workers et
-relecteurs travaillent sur quelle mission, la décision en attente et les critères d'acceptation.
+Depuis le 2026-11-28, le pilote tourne dans **Herdr App** ([`herdr-app/`](herdr-app/README.fr.md)).
+Depuis le 2026-12-04, son layout est `tipunch-native` : en-tête avec le compteur `ATTENTION · N`,
+centre d'attention, liste des missions, onglets de contexte (Validation, Files, Changes, Report),
+entrées `AMW:` dans la palette de commandes et overlay de statistiques. `tipunch-mission`, le
+layout précédent, reste installé comme repli. Une seule fenêtre montre qui pilote, quels workers
+et relecteurs travaillent sur quelle mission, ce qui attend le propriétaire et les critères
+d'acceptation.
 Les panneaux ne lisent que ce que le workflow écrit : les labels de
 terminal herdr-core posés par `bin/aw herdr …` et `.amw-herdr.json`, généré par
 `bin/aw check` / `bin/aw ack`.
@@ -144,7 +148,7 @@ git clone https://github.com/TiPunchLabs/agent-workflow.git && cd agent-workflow
 # écrire projects.local.toml avec des chemins absolus : docs/quickstart.fr.md, section 3
 printf 'schema = 1\n' > missions.local.toml
 bin/aw check                                          # doit afficher OK
-herdr-app/install.sh && herdr-app do layout.switch --name tipunch-mission
+herdr-app/install.sh && herdr-app do layout.switch --name tipunch-native
 ```
 
 Puis démarrer le pilote (`bin/aw herdr pilot`, puis Claude Code) et dire « Nouvelle mission sur <projet> : … ».
@@ -242,7 +246,7 @@ Tests, lint, pre-commit et gitleaks : [`docs/development.fr.md`](docs/developmen
 | `*.fr.md` | oui | versions françaises de chaque doc ci-dessus (l'anglais fait foi) |
 | `bin/aw` | oui | contrôle des registres, point d'étape, journal des ack, contrôle des agents, attention, relais de revue, câblage Herdr App (`herdr`) |
 | `bin/review-tools/` | oui | sources des enveloppes pré-autorisées du relecteur Codex (pytest, docker, trash, signal), modèle de ses règles Codex et `install` (copies de confiance dans `~/.local/libexec/agent-workflow/`) |
-| `herdr-app/` | oui | layout Herdr App `tipunch-mission`, mods `tp-*`, `install.sh` |
+| `herdr-app/` | oui | layouts Herdr App `tipunch-native` (par défaut) et `tipunch-mission` (repli), mods `tp-*`, `install.sh` |
 | `docs/` | oui | notes d'architecture et de développement |
 | `docs/adr/` | oui | décisions d'architecture : pourquoi la station est construite ainsi ([index](docs/adr/README.fr.md)) |
 | `tests/` | oui | tests de `bin/aw herdr` (pytest) et de `herdr-app/shared/amw.js` (node) |
