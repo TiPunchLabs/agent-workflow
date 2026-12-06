@@ -370,14 +370,17 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
 | Vidéo | storyboard ou montage prévisualisable, sous-titres, contrôles audio, droits des assets | choix créatif décisif ; diffusion |
 | Cours / contenu social | objectifs, séquence, sources vérifiées, aperçu au format cible | arbitrage éditorial/pédagogique décisif ; publication |
 
-Vérifié le 2026-11-28, composants Herdr revérifiés le 2026-12-03 (à revérifier avant de s'y
-fier). Disponibles : Claude Code 2.1.332, Codex CLI 0.172.0, Herdr 0.9.5 (TUI), Herdr App 0.1.20
+Vérifié le 2026-11-28, composants Herdr revérifiés le 2026-12-03, ffmpeg et Remotion revérifiés le
+2026-12-06 (à revérifier avant de s'y fier). Disponibles : Claude Code 2.1.332, Codex CLI 0.172.0,
+Herdr 0.9.5 (TUI), Herdr App 0.1.20
 (`herdr-app`) avec herdr-core 0.1.23 (`hc`), Docker 29.10.1 +
 Compose, act 0.2.97 (copie dans un scratchpad), gh 2.46.0 (hôte), Playwright via
 `uv run --with playwright` + Chrome, Python 3.14, uv 0.13.5, pnpm 12.21.0, pre-commit,
-gitleaks (hook pre-commit).
-Indisponibles / non vérifiés : ffmpeg, outillage de sous-titrage, outillage d'aperçu
-social → pour la vidéo et le contenu social, prépare des brouillons, des scripts et des
+gitleaks (hook pre-commit), ffmpeg/ffprobe 8.0.1-3ubuntu2 (APT, encodeurs NVENC).
+Remotion est qualifié pour la vidéo en projet pnpm local par mission, rendu avec le Google
+Chrome APT (mission `2026-12-05-amw-showcase-s1`).
+Indisponibles / non vérifiés : outillage de sous-titrage, outillage d'aperçu social →
+pour la vidéo et le contenu social, prépare des brouillons, des scripts et des
 éléments vérifiables, et indique la capacité manquante et son impact.
 
 ## 6. Mesure de l'attention
