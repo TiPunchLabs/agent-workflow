@@ -9,7 +9,7 @@ l'attention du propriétaire aux décisions qui comptent. Elle s'appuie sur
 [Claude Code](https://code.claude.com/docs/fr/overview) et
 [Codex CLI](https://github.com/openai/codex).
 
-![Agent Mission Workflow : le propriétaire prend les décisions clés, l'agent pilote cadre et distribue le travail à des agents exécutants distincts, un agent relecteur indépendant vérifie le résultat, et des registres en fichiers simples servent de mémoire partagée.](docs/assets/amw-overview.png)
+![Herdr App avec la mise en page d'Agent Mission Workflow : en haut le compteur ATTENTION et les compteurs de missions, à gauche les missions en cours et l'équipe (pilote, exécutant, agent éditorial, relecteur Codex), à droite le contexte d'une mission d'article et ses critères de validation encore à faire ; le terminal du pilote est masqué](docs/assets/amw-herdr-app.png)
 
 ## Pourquoi
 
