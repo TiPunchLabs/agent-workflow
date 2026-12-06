@@ -22,7 +22,7 @@ and 5) say so where they appear. Paths like `/home/you/...` stand for your own a
 | `inotifywait` (package `inotify-tools`), optional | `command -v inotifywait` | notifications (`bin/aw-watch`) |
 
 Each check prints a version (or a path for `inotifywait`). Versions checked for this guide:
-Herdr App 0.1.18, hc 0.1.22, Herdr 0.9.1, Claude Code 2.1.332, Codex CLI 0.172.0.
+Herdr App 0.1.20, hc 0.1.23, Herdr 0.9.5, Claude Code 2.1.337, Codex CLI 0.172.0.
 
 ## 2. Clone
 

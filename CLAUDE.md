@@ -346,13 +346,16 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
 | Video | storyboard or previewable cut, subtitles, audio checks, asset rights | decisive creative choice; release |
 | Course / social content | objectives, sequence, verified sources, preview in target format | decisive editorial/teaching call; publication |
 
-Checked 2026-11-28, Herdr components re-checked 2026-12-03 (re-check before relying on one).
+Checked 2026-11-28, Herdr components re-checked 2026-12-03, ffmpeg and Remotion re-checked 2026-12-06
+(re-check before relying on one).
 Available: Claude Code 2.1.332, Codex CLI 0.172.0, Herdr 0.9.5 (TUI), Herdr App 0.1.20
 (`herdr-app`) with herdr-core 0.1.23 (`hc`), Docker 29.10.1 +
 Compose, act 0.2.97 (copy in a scratchpad), gh 2.46.0 (host), Playwright via
 `uv run --with playwright` + Chrome, Python 3.14, uv 0.13.5, pnpm 12.21.0, pre-commit,
-gitleaks (pre-commit hook).
-Not available / not verified: ffmpeg, subtitle tooling, social preview tooling → for
+gitleaks (pre-commit hook), ffmpeg/ffprobe 8.0.1-3ubuntu2 (APT, NVENC encoders).
+Remotion is qualified for video as a local pnpm project per mission, rendering with the APT
+Google Chrome (mission `2026-12-05-amw-showcase-s1`).
+Not available / not verified: subtitle tooling, social preview tooling → for
 video and social content prepare drafts, scripts and checkable elements, and state the
 missing capability and its impact.
 

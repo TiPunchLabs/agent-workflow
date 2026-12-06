@@ -23,7 +23,7 @@ démarrent un agent (sections 4 et 5) le signalent là où elles apparaissent. L
 | `inotifywait` (paquet `inotify-tools`), optionnel | `command -v inotifywait` | notifications (`bin/aw-watch`) |
 
 Chaque vérification affiche une version (ou un chemin pour `inotifywait`). Versions vérifiées
-pour ce guide : Herdr App 0.1.18, hc 0.1.22, Herdr 0.9.1, Claude Code 2.1.332, Codex CLI 0.172.0.
+pour ce guide : Herdr App 0.1.20, hc 0.1.23, Herdr 0.9.5, Claude Code 2.1.337, Codex CLI 0.172.0.
 
 ## 2. Cloner
 
