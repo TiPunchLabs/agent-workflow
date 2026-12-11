@@ -181,6 +181,11 @@ courte reste petite ; une longue est plafonnée par Herdr près de la hauteur de
   conséquences et preuves. Les champs absents sont nommés (« Non enregistrées : … »), jamais
   inventés. Les champs viennent de `[[missions.decisions]]` (`question`, `recommendation`,
   `alternative`, `consequences`, `evidence`, `opened_at`).
+- **Copie.** L'identifiant de la décision, la question, la recommandation, l'alternative, les
+  conséquences et le chemin de la preuve sont du texte sélectionnable : sélection à la souris,
+  puis collage ailleurs. Une sélection terminée
+  est copiée dans le presse-papiers système, comme dans les terminaux de Herdr (`copy_on_select`).
+  Sélectionner n'enregistre ni n'envoie rien.
 - **Durée d'attente.** « en attente depuis … » uniquement depuis le `at` d'un message ou
   l'`opened_at` d'une décision. Le reste n'affiche aucune durée. Un agent bloqué affiche « agent
   bloqué depuis … (état Herdr) », l'heure de son état, pas l'attente du propriétaire.
@@ -352,6 +357,7 @@ validation globale du 2026-12-04) :
 | Toasts avec action | `notify` |
 | Commandes | entrées `palette` dans `mod.json`, un seul écouteur `nextCommand` dans `tp-brand` |
 | Rendu du rapport | `TextView.markdown` |
+| Champs de décision sélectionnables (centre d'attention) | `TextView.html(…).selectable(true)`, `on_selection_change` + `cx.write_to_clipboard` |
 | Sélection partagée entre panneaux ; éléments vus | `setShared` ; `localStorage` |
 | États et durées des agents | `agents()`, `AgentInfo.since` ; `agent.focus` pour aller à un terminal |
 | Tests isolés, captures, diagnostic | `HERDR_APP_HOME`, `herdr-app shot`, `herdr-app status` |

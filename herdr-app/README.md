@@ -178,6 +178,9 @@ and the keyboard goes back to the terminal that had it.
   consequences and evidence. Missing fields are named (« Non enregistrées : … »), never
   invented. Fields come from `[[missions.decisions]]` (`question`, `recommendation`,
   `alternative`, `consequences`, `evidence`, `opened_at`).
+- **Copy.** The decision id, question, recommendation, alternative, consequences and evidence
+  path are selectable text: select with the mouse, then paste elsewhere. A settled selection is copied to the system clipboard, as in
+  Herdr's terminals (`copy_on_select`). Selecting never records or sends anything.
 - **Wait time.** « en attente depuis … » only from a message's `at` or a decision's `opened_at`.
   Anything else shows no duration. A blocked agent shows « agent bloqué depuis … (état Herdr) »,
   the agent's state time, not the owner's wait.
@@ -341,6 +344,7 @@ global validation of 2026-12-04):
 | Toasts with an action | `notify` |
 | Commands | `palette` entries in `mod.json`, one `nextCommand` listener in `tp-brand` |
 | Report rendering | `TextView.markdown` |
+| Selectable decision fields (Attention Center) | `TextView.html(…).selectable(true)`, `on_selection_change` + `cx.write_to_clipboard` |
 | Selection shared between panels; seen items | `setShared`; `localStorage` |
 | Agent states and durations | `agents()`, `AgentInfo.since`; `agent.focus` to go to a terminal |
 | Isolated tests, captures, diagnosis | `HERDR_APP_HOME`, `herdr-app shot`, `herdr-app status` |

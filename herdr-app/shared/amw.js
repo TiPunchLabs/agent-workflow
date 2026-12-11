@@ -824,6 +824,15 @@ export function decisionDetail(data, i) {
   return out;
 }
 
+/**
+ * A recorded value as TextView HTML, so the owner can select and copy it (Attention Center):
+ * escaped (a path or id keeps its _ and *, a < stays text), line breaks kept.
+ */
+export function selectableHtml(value) {
+  const s = String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return "<span>" + s.replace(/\r?\n/g, "<br>") + "</span>";
+}
+
 /** One French line for the empty fields of a decision ("" when nothing is missing). */
 export function missingLine(names) {
   if (!names?.length) return "";

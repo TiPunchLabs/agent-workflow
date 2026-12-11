@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {attentionView, attentionKey, attentionCounts, attentionGroups, missionList, metricsView, waitStart, waitText,
-  agentStateText, durationText, notifyPlan, parseKeys, keysSlot, decisionDetail, missingLine, NOTIFY_KINDS,
+  agentStateText, durationText, notifyPlan, parseKeys, keysSlot, decisionDetail, missingLine, selectableHtml, NOTIFY_KINDS,
   NOTIFY_TIMEOUT_MS, OPEN_CENTER, liveWaiting, PICK_KEY, CONTEXT_TABS, focusPilotCommand, focusAgentCommand,
   contextCommands, selectMissionWrite, pickDecisionWrite, runCommands, SELECTED_KEY} from "../herdr-app/shared/amw.js";
 
@@ -177,6 +177,25 @@ test("AC-08..AC-11/SC-19: decision detail shows what exists and names what is mi
   assert.equal(missingLine(decisionDetail(data, d2).missing), "Non enregistrée : conséquences.");
   assert.equal(decisionDetail(data, data.attention[5]), null, "not a decision");
   assert.equal(decisionDetail(data, {...d1, id: "gone"}), null, "closed since: no stale detail");
+});
+
+test("attention-copy AC1: recorded values reach TextView escaped, never as markup", () => {
+  assert.equal(selectableHtml("/a/b_c/*x*/review-2.md"), "<span>/a/b_c/*x*/review-2.md</span>");
+  assert.equal(selectableHtml("a < b && c > d"), "<span>a &lt; b &amp;&amp; c &gt; d</span>");
+  assert.equal(selectableHtml("<b>x</b>"), "<span>&lt;b&gt;x&lt;/b&gt;</span>");
+  assert.equal(selectableHtml("one\ntwo\r\nthree"), "<span>one<br>two<br>three</span>");
+  assert.equal(selectableHtml(""), "<span></span>");
+  assert.equal(selectableHtml(undefined), "<span></span>");
+});
+
+test("attention-copy AC1/AC2: every decision field is selectable text, copied to the clipboard only", () => {
+  const code = readFileSync(new URL("../herdr-app/mods/tp-attention/main.js", import.meta.url), "utf8");
+  for (const f of ["question", "recommendation", "alternative", "consequences", "evidence"]) {
+    assert.match(code, new RegExp(`field\\(t, key \\+ "${f}"`), f);
+  }
+  assert.match(code, /selectable\("dv-id-"/, "the decision id is selectable on its own");
+  assert.match(code, /TextView\.html\(id, selectableHtml\(value\)\)\.selectable\(true\)/);
+  assert.match(code, /on_selection_change\(\(sel, cx\) => \{ if \(sel\?\.text\) cx\.write_to_clipboard\(sel\.text\); \}\)/);
 });
 
 test("AC-22/AC-23/SC-27: tp-* run only navigation commands; one notifier; the center has no write path", () => {
