@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {attentionView, attentionKey, attentionCounts, attentionGroups, missionList, metricsView, waitStart, waitText,
-  agentStateText, durationText, notifyPlan, parseKeys, keysSlot, decisionDetail, missingLine, NOTIFY_KINDS,
+  agentStateText, durationText, notifyPlan, parseKeys, keysSlot, decisionDetail, missingLine, copyableId, COPIED_MS, attentionLine, NOTIFY_KINDS,
   NOTIFY_TIMEOUT_MS, OPEN_CENTER, liveWaiting, PICK_KEY, CONTEXT_TABS, focusPilotCommand, focusAgentCommand,
   contextCommands, selectMissionWrite, pickDecisionWrite, runCommands, SELECTED_KEY} from "../herdr-app/shared/amw.js";
 
@@ -177,6 +177,24 @@ test("AC-08..AC-11/SC-19: decision detail shows what exists and names what is mi
   assert.equal(missingLine(decisionDetail(data, d2).missing), "Non enregistrée : conséquences.");
   assert.equal(decisionDetail(data, data.attention[5]), null, "not a decision");
   assert.equal(decisionDetail(data, {...d1, id: "gone"}), null, "closed since: no stale detail");
+});
+
+test("attention-copy (scope change): one click copies exactly the decision id, nothing else", () => {
+  const d = {kind: "decision", label: "Décision", mission: "app/m1", project: "app", id: "D-AW-ATTN-COPY-2", text: "Merge?", recommendation: "Yes"};
+  assert.equal(copyableId(d), "D-AW-ATTN-COPY-2");
+  assert.equal(copyableId({...d, id: " D_x*1 "}), " D_x*1 ", "the recorded id, byte for byte");
+  for (const other of [{...d, kind: "message"}, {...d, kind: "dialog"}, {...d, id: undefined}, null]) assert.equal(copyableId(other), "");
+  assert.equal(attentionLine(d, false), "app · m1 · Merge? (reco : Yes)", "the id is shown apart, not twice");
+  assert.equal(attentionLine(d), "app · m1 · D-AW-ATTN-COPY-2 — Merge? (reco : Yes)", "default unchanged");
+  assert.ok(COPIED_MS >= 1000 && COPIED_MS <= 2000);
+  const dir = new URL("../herdr-app/mods/", import.meta.url);
+  for (const m of ["tp-decision", "tp-attention"]) {
+    const code = readFileSync(new URL(m + "/main.js", dir), "utf8");
+    assert.deepEqual([...code.matchAll(/write_to_clipboard\(([^)]*)\)/g)].map(x => x[1]), ["id"], `${m}: the only clipboard write is the id`);
+    assert.match(code, /\.on_click\(\(_e, cx\) => \{\s*cx\.stop_propagation\(\);\s*cx\.write_to_clipboard\(id\);/, `${m}: the id click stops before the row's click`);
+    assert.match(code, /this\.idChip\(t, (id|d\.id), /, `${m}: the id is rendered as the copy chip`);
+    assert.doesNotMatch(code, /TextView|selectable\(|on_selection_change/, `${m}: no selectable-field leftovers`);
+  }
 });
 
 test("AC-22/AC-23/SC-27: tp-* run only navigation commands; one notifier; the center has no write path", () => {

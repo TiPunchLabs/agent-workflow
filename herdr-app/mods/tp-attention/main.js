@@ -4,7 +4,8 @@ import {agents, spaces, terminals, readTextFile, run, theme, props, shared, setS
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionCounts, attentionGroups,
   attentionKey, waitText, agentStateText, decisionDetail, missingLine, parseKeys, keysSlot, followData,
-  PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands} from "./amw.js";
+  PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands,
+  copyableId, COPIED_MS} from "./amw.js";
 
 /*
  * Attention Center (S3, F02/F03/F05): a dialog opened by `mod.open {name: "tp-attention"}` from the
@@ -84,6 +85,30 @@ export default class AttentionCenter extends View {
     this.life?.end();
   }
 
+  /**
+   * A decision id as a button: one click copies exactly the id (owner scope change 2026-12-11),
+   * then « copié » shows for COPIED_MS. The click stops there: the row's own click never runs.
+   */
+  idChip(t, id, key, size) {
+    const done = this.copied === key;
+    return div().id("copy-" + key).flex_none().text_size(size).text_color(done ? t.accent : t.muted)
+      .hover(s => s.text_color(t.foreground)).cursor_pointer().role("button").accessibility_label("Copier " + id)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        cx.write_to_clipboard(id);
+        this.copied = key;
+        cx.notify();
+        cx.spawn(async c => {
+          await this.life.sleep(c, COPIED_MS);
+          if (this.life.dead || this.copied !== key) return;
+          this.copied = "";
+          c.notify();
+        });
+      })
+      .child(done ? id + " · copié" : id);
+  }
+
   sync(cx) {
     const {root} = current();
     if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, ""]))) return;
@@ -151,9 +176,11 @@ export default class AttentionCenter extends View {
     const key = attentionKey(i);
     const fresh = this.seen && !this.seen.has(key);
     const strong = NEEDS_OWNER.has(i.kind);
-    const meta = [i.id || "", waitText(i, now) || agentStateText(i, now)].filter(Boolean).join(" · ");
+    const id = copyableId(i);
+    const meta = [id ? "" : i.id || "", waitText(i, now) || agentStateText(i, now)].filter(Boolean).join(" · ");
     const head = h_flex().gap(8).items_center()
       .child(text(i.label || i.kind, 12, strong ? t.blocked : t.muted).font_semibold().flex_none());
+    if (id) head.child(this.idChip(t, id, "it-" + n, 12));
     if (meta) head.child(text(meta, 12, t.muted).min_w_0());
     if (fresh) head.child(text("nouveau", 11, t.accent).flex_none());
     const box = v_flex().id("item-" + n).gap(4).px(12).py(8).border_l(2).border_color(strong ? t.blocked : t.border)
@@ -184,10 +211,13 @@ export default class AttentionCenter extends View {
     if (!d) return v_flex().gap(10).child(back).child(text("Cette décision n'est plus ouverte : elle a été traitée dans le registre.", 14, t.muted));
     const m = data?.missions?.[item.mission];
     const head = [item.project, typeof m?.title === "string" && m.title ? m.title : item.mission].filter(Boolean).join(" · ");
-    const meta = [d.id, waitText(item, now)].filter(Boolean).join(" · ");
+    const wait = waitText(item, now);
+    const meta = h_flex().gap(8).items_center();
+    if (d.id) meta.child(this.idChip(t, d.id, "dv", 12));
+    if (wait) meta.child(text(wait, 12, t.dim));
     const v = v_flex().gap(14)
       .child(h_flex().gap(10).items_center().child(back).child(text(head, 12, t.muted).min_w_0()))
-      .child(text(meta, 12, t.dim));
+      .child(meta);
     v.child(field(t, "QUESTION", d.question) || text("Question non enregistrée.", 13, t.dim));
     // Order (visual review F6): the choice and what each option changes, then evidence, the action last.
     for (const f of [field(t, "RECOMMANDATION DU PILOTE", d.recommendation, true), field(t, "ALTERNATIVE", d.alternative),

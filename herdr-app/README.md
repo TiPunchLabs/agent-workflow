@@ -178,6 +178,10 @@ and the keyboard goes back to the terminal that had it.
   consequences and evidence. Missing fields are named (« Non enregistrées : … »), never
   invented. Fields come from `[[missions.decisions]]` (`question`, `recommendation`,
   `alternative`, `consequences`, `evidence`, `opened_at`).
+- **Copy the decision id.** One click on a decision's id (e.g. `D-AW-ATTN-COPY-2`, after the
+  « Décision » label) copies exactly that id to the system clipboard and shows « copié » for
+  1.5 s. It works in the center's list and decision view and in 02 — Attention; there the click
+  does not also open the pilot. Nothing is recorded or sent.
 - **Wait time.** « en attente depuis … » only from a message's `at` or a decision's `opened_at`.
   Anything else shows no duration. A blocked agent shows « agent bloqué depuis … (état Herdr) »,
   the agent's state time, not the owner's wait.
@@ -341,6 +345,7 @@ global validation of 2026-12-04):
 | Toasts with an action | `notify` |
 | Commands | `palette` entries in `mod.json`, one `nextCommand` listener in `tp-brand` |
 | Report rendering | `TextView.markdown` |
+| Copy a decision id | `cx.write_to_clipboard` on click (as the shipped `machine-add`) |
 | Selection shared between panels; seen items | `setShared`; `localStorage` |
 | Agent states and durations | `agents()`, `AgentInfo.since`; `agent.focus` to go to a terminal |
 | Isolated tests, captures, diagnosis | `HERDR_APP_HOME`, `herdr-app shot`, `herdr-app status` |
