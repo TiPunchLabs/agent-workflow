@@ -1,10 +1,10 @@
 import {View, div} from "gpui-kit";
-import {v_flex, h_flex, TextView} from "gpui-base";
+import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, run, theme, props, shared, setShared, layout, closeOverlay} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionCounts, attentionGroups,
   attentionKey, waitText, agentStateText, decisionDetail, missingLine, parseKeys, keysSlot, followData,
-  PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands, selectableHtml, selectionCopy} from "./amw.js";
+  PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands} from "./amw.js";
 
 /*
  * Attention Center (S3, F02/F03/F05): a dialog opened by `mod.open {name: "tp-attention"}` from the
@@ -13,8 +13,7 @@ import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView,
  * navigates with S2 commands only (agent.focus, amw.selected, layout.show/select), through the
  * exported entry points of amw.js that S4 reuses. A caller can open a given decision by writing
  * pickDecisionWrite() (UI key amw.attention.pick) before OPEN_CENTER. The owner still answers in the
- * pilot's terminal; nothing here records, sends or changes a decision. The recorded fields of a
- * decision are native selectable text (TextView), so the owner can select and copy them.
+ * pilot's terminal; nothing here records, sends or changes a decision.
  */
 
 const SEEN_KEY = "tp-attention.seen";
@@ -48,26 +47,12 @@ function action(t, id, label, fn, strong = false, quiet = false) {
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(fn).child(label);
 }
 
-/**
- * A recorded value the owner can select and copy, native TextView. A settled selection is also copied
- * to the clipboard, as Herdr's terminals do (copy_on_select); the whole field copies the recorded value
- * exactly (selectionCopy). Mouse down stopped so a drag selects text instead of moving the dialog.
- */
-function selectable(id, value, size, color) {
-  return div().id(id + "-box").text_size(size).text_color(color).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .child(TextView.html(id, selectableHtml(value)).selectable(true)
-      .on_selection_change((sel, cx) => {
-        const copy = selectionCopy(value, sel?.text);
-        if (copy) cx.write_to_clipboard(copy);
-      }));
-}
-
 /** A titled block of the decision view; nothing when the field is empty. */
-function field(t, id, title, value, emphasis = false, size = 14, color = t.foreground) {
+function field(t, title, value, emphasis = false) {
   if (!value) return null;
   return v_flex().gap(3)
     .child(text(title, 11, emphasis ? t.blocked : t.dim).font_semibold())
-    .child(selectable(id, value, size, color).w_full());
+    .child(text(value, 14, t.foreground).w_full());
 }
 
 const NEEDS_OWNER = new Set(["decision", "blocked", "awaiting_decision", "owner"]);
@@ -199,24 +184,18 @@ export default class AttentionCenter extends View {
     if (!d) return v_flex().gap(10).child(back).child(text("Cette décision n'est plus ouverte : elle a été traitée dans le registre.", 14, t.muted));
     const m = data?.missions?.[item.mission];
     const head = [item.project, typeof m?.title === "string" && m.title ? m.title : item.mission].filter(Boolean).join(" · ");
-    // The id stands alone so a copy never takes the wait text, which moves every minute.
-    const wait = waitText(item, now);
-    const meta = h_flex().gap(4).items_center();
-    if (d.id) meta.child(selectable("dv-id-" + d.id, d.id, 12, t.dim).flex_none());
-    if (wait) meta.child(text((d.id ? "· " : "") + wait, 12, t.dim));
-    const key = "dv-" + attentionKey(item) + "-";
+    const meta = [d.id, waitText(item, now)].filter(Boolean).join(" · ");
     const v = v_flex().gap(14)
       .child(h_flex().gap(10).items_center().child(back).child(text(head, 12, t.muted).min_w_0()))
-      .child(meta);
-    v.child(field(t, key + "question", "QUESTION", d.question) || text("Question non enregistrée.", 13, t.dim));
+      .child(text(meta, 12, t.dim));
+    v.child(field(t, "QUESTION", d.question) || text("Question non enregistrée.", 13, t.dim));
     // Order (visual review F6): the choice and what each option changes, then evidence, the action last.
-    for (const f of [field(t, key + "recommendation", "RECOMMANDATION DU PILOTE", d.recommendation, true),
-      field(t, key + "alternative", "ALTERNATIVE", d.alternative),
-      field(t, key + "consequences", "CONSÉQUENCES", d.consequences)]) if (f) v.child(f);
+    for (const f of [field(t, "RECOMMANDATION DU PILOTE", d.recommendation, true), field(t, "ALTERNATIVE", d.alternative),
+      field(t, "CONSÉQUENCES", d.consequences)]) if (f) v.child(f);
     const missing = missingLine(d.missing);
     if (missing) v.child(text(missing, 12, t.dim));
-    const evidence = field(t, key + "evidence", "PREUVES", d.evidence, false, 13, t.muted);
-    if (evidence) v.child(evidence);
+    if (d.evidence) v.child(v_flex().gap(3)
+      .child(text("PREUVES", 11, t.dim).font_semibold()).child(text(d.evidence, 13, t.muted).w_full()));
     v.child(v_flex().gap(6).pt(12).border_t(1).border_color(t.border)
       .child(text("ACTION ATTENDUE", 11, t.dim).font_semibold())
       .child(text("Répondre dans le terminal du pilote. Ce centre n'enregistre aucune réponse.", 14, t.foreground).w_full())
