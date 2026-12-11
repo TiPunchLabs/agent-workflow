@@ -4,7 +4,7 @@ import {agents, spaces, terminals, readTextFile, run, theme, props, shared, setS
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionCounts, attentionGroups,
   attentionKey, waitText, agentStateText, decisionDetail, missingLine, parseKeys, keysSlot, followData,
-  PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands, selectableHtml} from "./amw.js";
+  PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands, selectableHtml, selectionCopy} from "./amw.js";
 
 /*
  * Attention Center (S3, F02/F03/F05): a dialog opened by `mod.open {name: "tp-attention"}` from the
@@ -50,13 +50,16 @@ function action(t, id, label, fn, strong = false, quiet = false) {
 
 /**
  * A recorded value the owner can select and copy, native TextView. A settled selection is also copied
- * to the clipboard, as Herdr's terminals do (copy_on_select). Mouse down stopped so a drag selects
- * text instead of moving the dialog.
+ * to the clipboard, as Herdr's terminals do (copy_on_select); the whole field copies the recorded value
+ * exactly (selectionCopy). Mouse down stopped so a drag selects text instead of moving the dialog.
  */
 function selectable(id, value, size, color) {
   return div().id(id + "-box").text_size(size).text_color(color).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .child(TextView.html(id, selectableHtml(value)).selectable(true)
-      .on_selection_change((sel, cx) => { if (sel?.text) cx.write_to_clipboard(sel.text); }));
+      .on_selection_change((sel, cx) => {
+        const copy = selectionCopy(value, sel?.text);
+        if (copy) cx.write_to_clipboard(copy);
+      }));
 }
 
 /** A titled block of the decision view; nothing when the field is empty. */

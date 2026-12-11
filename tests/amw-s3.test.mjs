@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {attentionView, attentionKey, attentionCounts, attentionGroups, missionList, metricsView, waitStart, waitText,
-  agentStateText, durationText, notifyPlan, parseKeys, keysSlot, decisionDetail, missingLine, selectableHtml, NOTIFY_KINDS,
+  agentStateText, durationText, notifyPlan, parseKeys, keysSlot, decisionDetail, missingLine, selectableHtml, selectionCopy, NOTIFY_KINDS,
   NOTIFY_TIMEOUT_MS, OPEN_CENTER, liveWaiting, PICK_KEY, CONTEXT_TABS, focusPilotCommand, focusAgentCommand,
   contextCommands, selectMissionWrite, pickDecisionWrite, runCommands, SELECTED_KEY} from "../herdr-app/shared/amw.js";
 
@@ -195,7 +195,30 @@ test("attention-copy AC1/AC2: every decision field is selectable text, copied to
   }
   assert.match(code, /selectable\("dv-id-"/, "the decision id is selectable on its own");
   assert.match(code, /TextView\.html\(id, selectableHtml\(value\)\)\.selectable\(true\)/);
-  assert.match(code, /on_selection_change\(\(sel, cx\) => \{ if \(sel\?\.text\) cx\.write_to_clipboard\(sel\.text\); \}\)/);
+  assert.match(code, /const copy = selectionCopy\(value, sel\?\.text\);\s*if \(copy\) cx\.write_to_clipboard\(copy\);/);
+});
+
+test("attention-copy review-1 F1: a whole-field copy is the registry value, byte for byte", () => {
+  const raw = {
+    id: " D-X_1 ", question: "  first\n  second\tcolumn  ", recommendation: "a  <b>  &amp; *c*_d_\r\nnext ",
+    alternative: "\tindented", consequences: "x\n\ny", evidence: "/p/a  b/review-2.md\n",
+  };
+  const fixture = {missions: {m: {decisions: [{...raw, opened_at: "2026-12-11T00:00:00Z"}]}}};
+  const d = decisionDetail(fixture, {kind: "decision", mission: "m", id: " D-X_1 "});
+  // What the TextView shows, then what its native selection may report (trimmed, whitespace collapsed).
+  const shown = html => html.slice(6, -7).replace(/<br>/g, "\n").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  for (const [k, value] of Object.entries(raw)) {
+    assert.equal(d[k], value, `${k}: decisionDetail keeps the recorded value`);
+    const text = shown(selectableHtml(d[k]));
+    assert.equal(text, value.replace(/\r\n/g, "\n"), `${k}: rendered text carries the value`);
+    for (const native of [text.trim(), text.replace(/\s+/g, " ").trim()]) {
+      assert.equal(selectionCopy(d[k], native), value, `${k}: whole-field selection copies the exact value`);
+    }
+  }
+  assert.equal(selectionCopy("first second", "second"), "second", "a partial selection is copied as selected");
+  assert.equal(selectionCopy("x", undefined), "");
+  assert.equal(decisionDetail({missions: {m: {decisions: [{id: "b", recommendation: "   "}]}}},
+    {kind: "decision", mission: "m", id: "b"}).missing.includes("recommandation"), true, "blank still counts as missing");
 });
 
 test("AC-22/AC-23/SC-27: tp-* run only navigation commands; one notifier; the center has no write path", () => {

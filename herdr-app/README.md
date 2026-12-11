@@ -180,7 +180,7 @@ and the keyboard goes back to the terminal that had it.
   `alternative`, `consequences`, `evidence`, `opened_at`).
 - **Copy.** The decision id, question, recommendation, alternative, consequences and evidence
   path are selectable text: select with the mouse, then paste elsewhere. A settled selection is copied to the system clipboard, as in
-  Herdr's terminals (`copy_on_select`). Selecting never records or sends anything.
+  Herdr's terminals (`copy_on_select`); a whole field copies its recorded value unchanged. Selecting never records or sends anything.
 - **Wait time.** « en attente depuis … » only from a message's `at` or a decision's `opened_at`.
   Anything else shows no duration. A blocked agent shows « agent bloqué depuis … (état Herdr) »,
   the agent's state time, not the owner's wait.

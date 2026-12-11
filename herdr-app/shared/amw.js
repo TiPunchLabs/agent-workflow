@@ -810,14 +810,15 @@ const DECISION_FIELDS = [["recommendation", "recommandation"], ["alternative", "
  * The decision behind a decision item, from the published mission (never invented):
  * {id, question, recommendation, alternative, consequences, evidence, opened_at, missing}.
  * `missing` lists the French names of the empty fields among recommendation, alternative,
- * consequences. Null when the item is not a decision or the decision is no longer published.
+ * consequences. Values are kept exactly as recorded (the owner copies them); blank counts as empty.
+ * Null when the item is not a decision or the decision is no longer published.
  */
 export function decisionDetail(data, i) {
   if (i?.kind !== "decision") return null;
   const list = data?.missions?.[i.mission]?.decisions;
   const d = Array.isArray(list) ? list.find(x => x && x.id === i.id) : null;
   if (!d) return null;
-  const str = k => typeof d[k] === "string" ? d[k].trim() : "";
+  const str = k => typeof d[k] === "string" && d[k].trim() ? d[k] : "";
   const out = {id: str("id"), question: str("question") || i.text || "", evidence: str("evidence"), opened_at: str("opened_at")};
   for (const [k] of DECISION_FIELDS) out[k] = str(k);
   out.missing = DECISION_FIELDS.filter(([k]) => !out[k]).map(([, name]) => name);
@@ -831,6 +832,19 @@ export function decisionDetail(data, i) {
 export function selectableHtml(value) {
   const s = String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return "<span>" + s.replace(/\r?\n/g, "<br>") + "</span>";
+}
+
+const squash = s => String(s ?? "").replace(/\s+/g, " ").trim();
+
+/**
+ * What to put on the clipboard for a settled TextView selection of `value`. The native selection
+ * trims its text and HTML collapses whitespace: when the whole field is selected, the recorded
+ * value is copied unchanged; a partial selection is copied as selected. "" for no selection.
+ */
+export function selectionCopy(value, selected) {
+  if (!selected) return "";
+  const raw = String(value ?? "");
+  return squash(selected) === squash(raw) ? raw : selected;
 }
 
 /** One French line for the empty fields of a decision ("" when nothing is missing). */

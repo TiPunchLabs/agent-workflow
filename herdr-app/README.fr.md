@@ -184,7 +184,7 @@ courte reste petite ; une longue est plafonnée par Herdr près de la hauteur de
 - **Copie.** L'identifiant de la décision, la question, la recommandation, l'alternative, les
   conséquences et le chemin de la preuve sont du texte sélectionnable : sélection à la souris,
   puis collage ailleurs. Une sélection terminée
-  est copiée dans le presse-papiers système, comme dans les terminaux de Herdr (`copy_on_select`).
+  est copiée dans le presse-papiers système, comme dans les terminaux de Herdr (`copy_on_select`) ; un champ entier copie sa valeur enregistrée telle quelle.
   Sélectionner n'enregistre ni n'envoie rien.
 - **Durée d'attente.** « en attente depuis … » uniquement depuis le `at` d'un message ou
   l'`opened_at` d'une décision. Le reste n'affiche aucune durée. Un agent bloqué affiche « agent
