@@ -213,7 +213,8 @@ export default class AttentionCenter extends View {
     const head = [item.project, typeof m?.title === "string" && m.title ? m.title : item.mission].filter(Boolean).join(" · ");
     const wait = waitText(item, now);
     const meta = h_flex().gap(8).items_center();
-    if (d.id) meta.child(this.idChip(t, d.id, "dv", 12));
+    const id = copyableId(item);
+    if (id) meta.child(this.idChip(t, id, "dv", 12));
     if (wait) meta.child(text(wait, 12, t.dim));
     const v = v_flex().gap(14)
       .child(h_flex().gap(10).items_center().child(back).child(text(head, 12, t.muted).min_w_0()))

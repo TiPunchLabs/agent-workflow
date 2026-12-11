@@ -231,11 +231,12 @@ export function attentionLine(i, withId = true) {
 export const COPIED_MS = 1500;
 
 /**
- * The text one click on a decision's id puts on the clipboard: exactly the recorded id
- * (owner scope change 2026-12-11). "" when the item is not a decision or has no id.
+ * The text one click on a decision's id puts on the clipboard (owner scope change 2026-12-11): the
+ * recorded id without edge spaces, the same in every panel and view. "" when the item is not a
+ * decision or has no id.
  */
 export function copyableId(i) {
-  return i?.kind === "decision" && typeof i.id === "string" ? i.id : "";
+  return i?.kind === "decision" && typeof i.id === "string" ? i.id.trim() : "";
 }
 
 /**
