@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, run, theme, props, shared, layout, layoutOptions} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionLine, activeMission,
-  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE} from "./amw.js";
+  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE, copyableId, COPIED_MS} from "./amw.js";
 
 function line(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
@@ -72,6 +72,30 @@ export default class AttentionPanel extends View {
     this.state = null;
     this.guard = loadGuard();
     this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-decision");
+  }
+
+  /**
+   * A decision id as a button: one click copies exactly the id (owner scope change 2026-12-11),
+   * then « copié » shows for COPIED_MS. The click stops there: the row's own click never runs.
+   */
+  idChip(t, id, key, size) {
+    const done = this.copied === key;
+    return div().id("copy-" + key).flex_none().text_size(size).text_color(done ? t.accent : t.muted)
+      .hover(s => s.text_color(t.foreground)).cursor_pointer().role("button").accessibility_label("Copier " + id)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        cx.write_to_clipboard(id);
+        this.copied = key;
+        cx.notify();
+        cx.spawn(async c => {
+          await this.life.sleep(c, COPIED_MS);
+          if (this.life.dead || this.copied !== key) return;
+          this.copied = "";
+          c.notify();
+        });
+      })
+      .child(done ? id + " · copié" : id);
   }
 
   /** Releases every pending wait of this copy (AC-29). */
@@ -174,8 +198,10 @@ export default class AttentionPanel extends View {
     view.items.forEach((i, n) => {
       const strong = i.kind === "decision" || i.kind === "dialog";
       const row = h_flex().id("att-" + n).when(native, el => el.on_size_change(size => this.rowSize(n, size.height))).gap(8).items_start().px(6).py(2).border(1).border_color(strong ? t.blocked : t.border)
-        .child(line(i.label + (clock(i.at) ? " " + clock(i.at) : ""), 12, strong ? t.blocked : t.muted).flex_none())
-        .child(line(attentionLine(i), 13, t.foreground).flex_1().min_w_0());
+        .child(line(i.label + (clock(i.at) ? " " + clock(i.at) : ""), 12, strong ? t.blocked : t.muted).flex_none());
+      const id = copyableId(i);
+      if (id) row.child(this.idChip(t, id, "row-" + n, 12));
+      row.child(line(attentionLine(i, !id), 13, t.foreground).flex_1().min_w_0());
       const target = i.kind === "dialog" ? i.address : r?.pilot?.address;
       if (target) row.hover(s => s.bg(t.hover)).on_click(() => run("agent.focus", {terminal: target}));
       col.child(row);

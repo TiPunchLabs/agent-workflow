@@ -220,11 +220,23 @@ export function attentionView(data, focusId, members) {
   return {items, outdated, summary: plural(items.length, "élément") + " en attente · " + plural(projects.size, "projet") + " — " + parts.join(", ")};
 }
 
-/** One line for an item: project · mission slug · text (decision id and recommendation kept). */
-export function attentionLine(i) {
+/** One line for an item: project · mission slug · text (decision id and recommendation kept; `withId` false: shown apart). */
+export function attentionLine(i, withId = true) {
   const slug = i.mission ? i.mission.slice(i.mission.indexOf("/") + 1) : "";
-  const text = (i.id ? i.id + " — " : "") + i.text + (i.recommendation ? " (reco : " + i.recommendation + ")" : "");
+  const text = (withId && i.id ? i.id + " — " : "") + i.text + (i.recommendation ? " (reco : " + i.recommendation + ")" : "");
   return [i.project, slug, text].filter(Boolean).join(" · ");
+}
+
+/** How long « copié » shows after a decision id is copied. */
+export const COPIED_MS = 1500;
+
+/**
+ * The text one click on a decision's id puts on the clipboard (owner scope change 2026-12-11): the
+ * recorded id without edge spaces, the same in every panel and view. "" when the item is not a
+ * decision or has no id.
+ */
+export function copyableId(i) {
+  return i?.kind === "decision" && typeof i.id === "string" ? i.id.trim() : "";
 }
 
 /**

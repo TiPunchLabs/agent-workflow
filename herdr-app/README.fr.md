@@ -181,6 +181,11 @@ courte reste petite ; une longue est plafonnée par Herdr près de la hauteur de
   conséquences et preuves. Les champs absents sont nommés (« Non enregistrées : … »), jamais
   inventés. Les champs viennent de `[[missions.decisions]]` (`question`, `recommendation`,
   `alternative`, `consequences`, `evidence`, `opened_at`).
+- **Copier l'id de la décision.** Un clic sur l'id d'une décision (par exemple `D-AW-ATTN-COPY-2`,
+  après le libellé « Décision ») copie exactement cet id dans le presse-papiers système et
+  affiche « copié » pendant 1,5 s. Cela fonctionne dans la liste et la vue de décision du centre,
+  et dans 02 — Attention ; là, le clic n'ouvre pas aussi le pilote. Rien n'est enregistré ni
+  envoyé.
 - **Durée d'attente.** « en attente depuis … » uniquement depuis le `at` d'un message ou
   l'`opened_at` d'une décision. Le reste n'affiche aucune durée. Un agent bloqué affiche « agent
   bloqué depuis … (état Herdr) », l'heure de son état, pas l'attente du propriétaire.
@@ -352,6 +357,7 @@ validation globale du 2026-12-04) :
 | Toasts avec action | `notify` |
 | Commandes | entrées `palette` dans `mod.json`, un seul écouteur `nextCommand` dans `tp-brand` |
 | Rendu du rapport | `TextView.markdown` |
+| Copier l'id d'une décision | `cx.write_to_clipboard` au clic (comme `machine-add` livré) |
 | Sélection partagée entre panneaux ; éléments vus | `setShared` ; `localStorage` |
 | États et durées des agents | `agents()`, `AgentInfo.since` ; `agent.focus` pour aller à un terminal |
 | Tests isolés, captures, diagnostic | `HERDR_APP_HOME`, `herdr-app shot`, `herdr-app status` |
