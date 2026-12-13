@@ -138,6 +138,13 @@ with their own `workflow_doc` keep its specific rules (isolation, snapshots).
    evidence bound to that head and URL; (4) you check the preview, then the owner tests it
    (desktop, phone when relevant) and says OK; (5) only then merge = production, then live check.
    An earlier production authorization applies only after (4); a review PASS never opens the merge.
+6. **Evidence cleanup** (owner rule 2026-12-13) — 7 days after a mission closes (`status = "done"`), if
+   its evidence folder (`evidence/missions/<id>/` or the project's missions folder) is over 100 MB, a
+   worker cleans it, without a new owner approval, with the classes of mission
+   `2026-12-13-evidence-cleanup`: KEEP (text records, cited paths, final deliverables) never moves; C1
+   (caches, `node_modules`, `tmp/`) is trashed then purged; C2 (raw captures) is trashed, purged 7 days
+   later. Purge only the entries the run moved (`trash-rm`); never `trash-empty` or `rm`. Report the
+   space freed in the Attention zone (`bin/aw herdr say`).
 
 Keep current in `missions.local.toml`: objective, assumptions, steps and dependencies,
 `owner_current`, `version_under_review`, `next_action`, review cycles used/max, open

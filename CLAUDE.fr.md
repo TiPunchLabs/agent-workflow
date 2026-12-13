@@ -150,6 +150,14 @@ ayant leur propre `workflow_doc` conservent ses règles spécifiques (isolation,
    preuves liées à cette tête et cette URL ; (4) tu vérifies la preview, puis le propriétaire la teste
    (ordinateur, téléphone si pertinent) et donne son OK ; (5) alors seulement merge = production, puis
    contrôle en ligne. Autorisation de prod antérieure valable seulement après (4) ; un PASS de revue n'ouvre jamais le merge.
+6. **Nettoyage des preuves** (règle du propriétaire 2026-12-13) — 7 jours après la clôture d'une mission
+   (`status = "done"`), si son dossier de preuves (`evidence/missions/<id>/` ou le dossier de missions du
+   projet) dépasse 100 Mo, un worker le nettoie, sans nouvel accord du propriétaire, avec les classes de
+   la mission `2026-12-13-evidence-cleanup` : KEEP (traces texte, chemins cités, livrables finaux) ne
+   bouge jamais ; C1 (caches, `node_modules`, `tmp/`) va à la corbeille puis est purgé ; C2 (captures
+   brutes) va à la corbeille, purgé 7 jours plus tard. Ne purger que les entrées déplacées par ce passage
+   (`trash-rm`) ; jamais `trash-empty` ni `rm`. Signaler l'espace libéré dans la zone Attention
+   (`bin/aw herdr say`).
 
 Tiens à jour dans `missions.local.toml` : objectif, hypothèses, étapes et dépendances,
 `owner_current`, `version_under_review`, `next_action`, cycles de revue utilisés/max,
