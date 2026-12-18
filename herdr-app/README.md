@@ -308,14 +308,14 @@ from `missions.local.toml` and the `state/` ledgers. No model call, no new file,
      dashed ticks where computable: 20 % of the baseline of each mission that has one, spread
      evenly over the weeks it got attention (each dash centred on its week, one width), beside
      those missions' own minutes, a hollow square for estimated and a hatched one for observed,
-     with « minutes / budget » written out (the like-for-like comparison; the curve covers every
+     with « minutes / budget » written under each week (row « obj. », two staggered rows or the caption when weeks are tight) (the like-for-like comparison; the curve covers every
      mission). Weeks read « S46 », ISO numbers;
   2. projects with an open mission: minutes of their missions with a baseline, open or done,
      against the budget (« 9 min / budget 48 min », 20 % of those baselines), ratio to the
      baseline (« 3,7 % de la baseline (objectif ≤ 20 %) »), and « dérive » in words with an icon
      above 20 %; open missions without baseline are counted and summed, never given a ratio;
   3. each project's share of the week's attention (shares add up to 100 %; six projects by total
-     minutes, then « autres » as a filled neutral and « hors registre » as an outlined one; the week's leading project is
+     minutes, then « autres » as a filled neutral and « hors registre » as an outlined one in text ink (dashed frame when observed); the week's leading project is
      written out);
   4. minutes by kind per week, one fixed colour per kind (« installation », rare, is the outlined
      neutral, « autre type » the filled one).

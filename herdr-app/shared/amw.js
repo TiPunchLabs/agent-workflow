@@ -1036,7 +1036,7 @@ export function attentionCharts(att) {
     last: weekly.length ? {week: weekShort(weekly[weekly.length - 1].week), minutes: est[est.length - 1]} : null,
     objectiveText: objWeeks.length
       ? "objectif (tirets) : " + pct(target) + " de la baseline des missions qui en ont une, réparti à parts égales sur leurs semaines sollicitées. "
-        + "Les carrés sont les minutes de ces seules missions (« minutes / budget » écrit à côté) : c'est à eux que se compare l'objectif, pas à la courbe, qui couvre toutes les missions."
+        + "Les carrés sont les minutes de ces seules missions (« minutes / budget » écrit sous chaque semaine, ligne « obj. ») : c'est à eux que se compare l'objectif, pas à la courbe, qui couvre toutes les missions."
       : "objectif non tracé : aucune mission avec baseline sollicitée sur la période",
   };
 

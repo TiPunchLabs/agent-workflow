@@ -319,7 +319,7 @@ aucun collecteur.
      mission qui en a une, réparti uniformément sur les semaines où elle a reçu de l'attention
      (chaque trait centré sur sa semaine, d'une même largeur), à côté des minutes de ces missions,
      un carré vide pour les estimées et un carré hachuré pour les observées, avec « minutes /
-     budget » écrit en toutes lettres (la comparaison à périmètre égal ; la courbe couvre toutes les
+     budget » écrit sous chaque semaine (ligne « obj. », deux lignes décalées ou la légende quand les semaines sont serrées) (la comparaison à périmètre égal ; la courbe couvre toutes les
      missions). Les semaines se lisent « S46 », numéros ISO ;
   2. projets avec une mission ouverte : minutes de leurs missions avec baseline, ouvertes ou
      terminées, face au budget (« 9 min / budget 48 min », 20 % de ces baselines), ratio à la
@@ -328,7 +328,7 @@ aucun collecteur.
      jamais dotées d'un ratio ;
   3. part de chaque projet dans l'attention de la semaine (les parts totalisent 100 % ; six
      projets par minutes totales, puis « autres » en neutre plein et « hors registre » en neutre
-     détouré ; le
+     détouré à l'encre du texte (cadre en tirets quand il est observé) ; le
      projet en tête de la semaine est écrit en toutes lettres) ;
   4. minutes par type et par semaine, une couleur fixe par type (« installation », rare, prend le
      neutre détouré, « autre type » le neutre plein).

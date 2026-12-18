@@ -58,6 +58,17 @@ function paint(path, color) {
   return globalThis.window.paint_path(path, color).absolute().top(0).left(0).size_full();
 }
 
+/** The whole box of its parent, for a painted background. */
+const RECT = () => PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
+
+/**
+ * Hatching for observed minutes. `bg()` takes a colour only: a Background (pattern) must be painted
+ * through `window.paint_path`, as the win98 mod paints its dither.
+ */
+function hatch(el, color, width = 2, interval = 5) {
+  return el.overflow_hidden().border(1).border_color(color).child(paint(RECT(), Background.pattern_slash(color, width, interval)));
+}
+
 /**
  * One mark: estimated minutes solid, observed minutes hatched, so the two never share a mark.
  * `outline`: the outlined neutral (« hors registre », « installation »), an empty frame when estimated.
@@ -65,7 +76,8 @@ function paint(path, color) {
 function mark(color, split, w, h, outline = false) {
   const m = div().w(Math.max(1, w)).h(h).flex_none().rounded(2);
   if (outline && split !== "observed") return m.border(1).border_color(color);
-  return split === "observed" ? m.bg(Background.pattern_slash(color, 2, 5)).border(1).border_color(color) : m.bg(color);
+  if (outline) m.border_dashed();
+  return split === "observed" ? hatch(m.relative(), color) : m.bg(color);
 }
 
 function swatch(color, split = "estimated", outline = false) {
@@ -73,10 +85,11 @@ function swatch(color, split = "estimated", outline = false) {
 }
 
 /**
- * A key's colour: its categorical slot; neutral ink for « autres » / « autre type » (-1, filled) and
- * « hors registre » / « installation » (-2, outlined), so the two neutrals differ by shape, not lightness.
+ * A key's colour: its categorical slot; the muted ink for « autres » / « autre type » (-1, filled) and
+ * the text ink for « hors registre » / « installation » (-2, outlined; dashed frame when observed), so
+ * the two neutrals differ by shape and ink, observed or not.
  */
-const slotColor = (t, colors, slot) => (slot >= 0 && slot < colors.length ? colors[slot] : t.muted);
+const slotColor = (t, colors, slot) => (slot >= 0 && slot < colors.length ? colors[slot] : slot === -2 ? t.foreground : t.muted);
 const outlined = slot => slot === -2;
 
 /** Legend row: a swatch and a name per key, wrapping; text in text ink. */
@@ -127,30 +140,37 @@ function curveChart(t, c, colors) {
     const o = bObs ? bObs[i] : 0;
     const both = o > 0;
     plot.child(div().absolute().left(x(i) - (both ? 9 : 4)).top(markTop(e)).w(8).h(8).border(2).border_color(t.foreground));
-    if (both) plot.child(div().absolute().left(x(i) + 1).top(markTop(o)).w(8).h(8)
-      .bg(Background.pattern_slash(t.foreground, 2, 3)).border(1).border_color(t.foreground));
-    const top = Math.min(PLOT_H - 14, Math.max(0, Math.min(markTop(e), both ? markTop(o) : PLOT_H) - 3));
-    const words = num(c.versus[i], 10, t.muted).absolute().top(top).whitespace_nowrap().px(3).rounded(2).bg(t.chrome);
-    // Past the end of the dash, on the side with room, so the words never hide the objective.
-    const gap = Math.max(half, both ? 9 : 4) + 4;
-    plot.child(x(i) > PLOT_W * 0.7 ? words.right(PLOT_W - x(i) + gap) : words.left(x(i) + gap));
+    if (both) plot.child(hatch(div().absolute().left(x(i) + 1).top(markTop(o)).w(8).h(8), t.foreground, 1.5, 3));
+  });
+  // « minutes / budget » under each baselined week, off the plot so it never hides a line or a dash:
+  // one row when every label fits its week, two staggered rows when it fits two, else the caption.
+  const step = n > 1 ? inner / (n - 1) : PLOT_W;
+  const wordsW = Math.max(0, ...c.versus.filter(Boolean).map(v => v.length * 6 + 6));
+  const rows = wordsW <= step - 4 ? 1 : wordsW <= 2 * step - 4 ? 2 : 0;
+  const versusRow = div().relative().w(PLOT_W).h(rows * 14).flex_none();
+  if (rows) c.versus.forEach((v, i) => {
+    if (v) versusRow.child(num(v, 10, t.muted).absolute().top(rows === 2 ? (i % 2) * 14 : 0).whitespace_nowrap()
+      .left(Math.max(0, Math.min(PLOT_W - wordsW, x(i) - (v.length * 6 + 6) / 2))));
   });
   const axis = v_flex().w(AXIS_W).h(PLOT_H).flex_none().justify_between()
     .child(num(frNum(c.max), 10, t.dim)).child(num(frNum(c.max / 2), 10, t.dim)).child(num("0", 10, t.dim));
   const labels = div().relative().w(PLOT_W).h(16).flex_none();
   c.weeks.forEach((w, i) => labels.child(num(w, 10, t.dim).absolute().top(2).left(Math.max(0, Math.min(PLOT_W - 24, x(i) - 10)))));
   const out = v_flex().gap(2);
-  out.child(h_flex().gap(14).items_center().mb(4)
+  out.child(h_flex().flex_wrap().gap_x(14).gap_y(4).items_center().mb(4)
     .child(h_flex().gap(5).items_center().child(div().w(14).h(2).bg(colors[0])).child(text("minutes estimées, toutes missions", 11, t.muted)))
     .when(!!c.observed, e => e.child(h_flex().gap(5).items_center().child(div().w(14).h(2).bg(colors[1])).child(text("minutes observées", 11, t.muted))))
     .child(h_flex().gap(5).items_center().child(text("- -", 11, t.foreground)).child(text("objectif des missions avec baseline", 11, t.muted)))
     .child(h_flex().gap(5).items_center().child(div().w(8).h(8).border(2).border_color(t.foreground)).child(text("leurs minutes estimées", 11, t.muted)))
     .when(!!bObs, e => e.child(h_flex().gap(5).items_center()
-      .child(div().w(8).h(8).bg(Background.pattern_slash(t.foreground, 2, 3)).border(1).border_color(t.foreground))
+      .child(hatch(div().relative().w(8).h(8), t.foreground, 1.5, 3))
       .child(text("leurs minutes observées", 11, t.muted)))));
   out.child(h_flex().items_start().child(axis.pr(6)).child(plot)
     .child(c.last ? num(frNum(c.last.minutes) + " min", 11, t.foreground).ml(6).mt(Math.max(0, y(c.last.minutes) - 7)) : div()));
   out.child(h_flex().child(div().w(AXIS_W).flex_none()).child(labels));
+  if (rows) out.child(h_flex().child(num("obj.", 10, t.dim).w(AXIS_W).flex_none()).child(versusRow));
+  else if (c.versus.some(Boolean)) out.child(text("minutes / budget : " + c.weeks.map((w, i) => (c.versus[i] ? w + " " + c.versus[i] : ""))
+    .filter(Boolean).join(" · "), 10, t.muted).ml(AXIS_W));
   out.child(text(c.objectiveText, 11, t.dim).mt(2));
   return out;
 }

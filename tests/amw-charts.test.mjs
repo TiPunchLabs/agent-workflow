@@ -107,7 +107,9 @@ test("AC5: no mark mixes estimated and observed minutes", () => {
     for (const s of row.segments) assert.ok(s.split === "estimated" || s.split === "observed");
   assert.equal(ch.hasObserved, true);
   const main = readFileSync(new URL("../herdr-app/mods/tp-stats/main.js", import.meta.url), "utf8");
-  assert.match(main, /split === "observed" \? m\.bg\(Background\.pattern_slash/);
+  assert.match(main, /split === "observed" \? hatch\(m\.relative\(\), color\)/);
+  assert.match(main, /paint\(RECT\(\), Background\.pattern_slash/, "hatching is painted, not passed to bg()");
+  assert.doesNotMatch(main, /\.bg\(Background\./, "bg() takes a colour only: a Background there breaks the dialog");
 });
 
 // Review 1 F1/F2: one baselined mission with 60 estimated + 60 observed minutes in one week, budget 20.
