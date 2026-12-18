@@ -316,13 +316,16 @@ aucun collecteur.
   palette de référence dataviz, colonne claire ou sombre choisie d'après le `chrome` du thème) :
   1. minutes hebdomadaires sur tout l'historique (semaines vides conservées sur l'axe), avec
      l'objectif en traits pointillés quand il est calculable : 20 % de la baseline de chaque
-     mission qui en a une, réparti uniformément sur les semaines où elle a reçu de l'attention ;
-  2. projets avec une mission ouverte : minutes de leurs missions avec baseline face au budget
-     (20 % de ces baselines), ratio, et « dérive » en toutes lettres avec une icône au-delà de
-     20 % ; les missions sans baseline sont comptées et sommées, jamais dotées d'un ratio ;
+     mission qui en a une, réparti uniformément sur les semaines où elle a reçu de l'attention, à
+     côté d'un carré pour les minutes de ces missions (la comparaison à périmètre égal ; la courbe
+     couvre toutes les missions) ;
+  2. projets avec une mission ouverte : minutes de leurs missions avec baseline, ouvertes ou
+     terminées, face au budget (20 % de ces baselines), ratio, et « dérive » en toutes lettres avec
+     une icône au-delà de 20 % ; les missions ouvertes sans baseline sont comptées et sommées,
+     jamais dotées d'un ratio ;
   3. part de chaque projet dans l'attention de la semaine (les parts totalisent 100 % ; six
-     projets par minutes totales, puis « autres » et « hors registre » ; le projet en tête de la
-     semaine est écrit en toutes lettres) ;
+     projets par minutes totales, puis « autres » et « hors registre » en encres neutres ; le
+     projet en tête de la semaine est écrit en toutes lettres) ;
   4. minutes par type et par semaine, une couleur fixe par type.
   Les minutes estimées sont pleines, les observées hachurées : jamais dans la même marque. Un bloc
   `stats` publié par un `bin/aw` plus ancien garde toutes les sections texte et indique que les

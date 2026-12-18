@@ -68,8 +68,8 @@ function swatch(color, split = "estimated") {
   return mark(color, split, 10, 10);
 }
 
-/** A key's colour: its categorical slot, neutral ink for a key without one (« autre type »). */
-const slotColor = (t, colors, slot) => (slot >= 0 && slot < colors.length ? colors[slot] : t.dim);
+/** A key's colour: its categorical slot; neutral inks for « autres » / « autre type » (-1) and « hors registre » (-2). */
+const slotColor = (t, colors, slot) => (slot >= 0 && slot < colors.length ? colors[slot] : slot === -1 ? t.muted : t.dim);
 
 /** Legend row: a swatch and a name per key, wrapping; text in text ink. */
 function legend(t, keys, colors, observed) {
@@ -104,6 +104,10 @@ function curveChart(t, c, colors) {
     }
     series.forEach((v, i) => plot.child(div().absolute().left(x(i) - 4).top(y(v) - 4).w(8).h(8).rounded(4).bg(color).border(2).border_color(t.chrome)));
   }
+  // The minutes of the baselined missions, the like-for-like counterpart of the objective tick.
+  c.baselined.forEach((v, i) => {
+    if (v != null) plot.child(div().absolute().left(x(i) - 4).top(y(v) - 4).w(8).h(8).border(2).border_color(t.foreground));
+  });
   const axis = v_flex().w(AXIS_W).h(PLOT_H).flex_none().justify_between()
     .child(num(frNum(c.max), 10, t.dim)).child(num(frNum(c.max / 2), 10, t.dim)).child(num("0", 10, t.dim));
   const labels = div().relative().w(PLOT_W).h(16).flex_none();
@@ -112,7 +116,8 @@ function curveChart(t, c, colors) {
   out.child(h_flex().gap(14).items_center().mb(4)
     .child(h_flex().gap(5).items_center().child(div().w(14).h(2).bg(colors[0])).child(text("minutes estimées, toutes missions", 11, t.muted)))
     .when(!!c.observed, e => e.child(h_flex().gap(5).items_center().child(div().w(14).h(2).bg(colors[1])).child(text("minutes observées", 11, t.muted))))
-    .child(h_flex().gap(5).items_center().child(text("- -", 11, t.foreground)).child(text("objectif " + "(missions avec baseline)", 11, t.muted))));
+    .child(h_flex().gap(5).items_center().child(text("- -", 11, t.foreground)).child(text("objectif des missions avec baseline", 11, t.muted)))
+    .child(h_flex().gap(5).items_center().child(div().w(8).h(8).border(2).border_color(t.foreground)).child(text("leurs minutes", 11, t.muted))));
   out.child(h_flex().items_start().child(axis.pr(6)).child(plot)
     .child(c.last ? num(frNum(c.last.minutes) + " min", 11, t.foreground).ml(6).mt(Math.max(0, y(c.last.minutes) - 7)) : div()));
   out.child(h_flex().child(div().w(AXIS_W).flex_none()).child(labels));

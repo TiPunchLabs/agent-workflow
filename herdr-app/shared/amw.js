@@ -995,7 +995,7 @@ const weekShort = w => String(w).replace(/^\d{4}-/, "");
 export function niceMax(max) {
   if (!(max > 0)) return 1;
   const p = 10 ** Math.floor(Math.log10(max));
-  return [1, 2, 2.5, 5, 10].map(f => f * p).find(v => v >= max);
+  return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(f => f * p).find(v => v >= max);
 }
 
 /**
@@ -1013,14 +1013,15 @@ export function attentionCharts(att) {
   const obs = weekly.map(w => w.observed_minutes || 0);
   const hasObs = obs.some(v => v > 0);
   const objective = weekly.map(w => (w.objective ? w.objective.budget : null));
+  const baselined = weekly.map(w => (w.objective ? w.objective.minutes : null));
   const objWeeks = weekly.filter(w => w.objective);
   const curve = {
     weeks: weekly.map(w => weekShort(w.week)),
-    estimated: est, observed: hasObs ? obs : null, objective,
+    estimated: est, observed: hasObs ? obs : null, objective, baselined,
     max: niceMax(Math.max(0, ...est, ...obs, ...objective.filter(v => v != null))),
     last: weekly.length ? {week: weekShort(weekly[weekly.length - 1].week), minutes: est[est.length - 1]} : null,
     objectiveText: objWeeks.length
-      ? "objectif (pointillés) : " + pct(target) + " de la baseline des missions qui en ont une, réparti à parts égales sur leurs semaines sollicitées ; la courbe couvre toutes les missions. Missions avec baseline : "
+      ? "objectif (tirets) : " + pct(target) + " de la baseline des missions qui en ont une, réparti à parts égales sur leurs semaines sollicitées ; à comparer au carré (leurs minutes), pas à la courbe, qui couvre toutes les missions. Missions avec baseline : "
         + objWeeks.map(w => weekShort(w.week) + " " + frNum(w.objective.minutes) + " / " + frNum(w.objective.budget) + " min").join(" · ")
       : "objectif non tracé : aucune mission avec baseline sollicitée sur la période",
   };
@@ -1047,7 +1048,7 @@ export function attentionCharts(att) {
 
   const recent = weekly.slice(-CHART_WEEKS);
   const span = weekly.length > CHART_WEEKS ? "les " + CHART_WEEKS + " dernières semaines" : "toutes les semaines";
-  const projectKeys = (se.project_keys || []).map((key, slot) => ({key, slot, label: key}));
+  const projectKeys = (se.project_keys || []).map((key, slot) => ({key, slot: key === "autres" ? -1 : key === "hors registre" ? -2 : slot, label: key}));
   const weight = recent.map(w => ({
     week: weekShort(w.week),
     total: frNum((w.estimated_minutes || 0) + (w.observed_minutes || 0)) + " min",

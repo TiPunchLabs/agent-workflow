@@ -40,6 +40,7 @@ test("AC1: the curve covers every published week, the objective only where compu
   assert.deepEqual(c.weeks, ["W49", "W50", "W51"]);
   assert.deepEqual(c.estimated, [30, 0, 16]);
   assert.deepEqual(c.objective, [50, null, 10]);
+  assert.deepEqual(c.baselined, [30, null, 10], "the like-for-like minutes of the baselined missions");
   assert.equal(c.max, 50);
   assert.deepEqual(c.observed, [0, 0, 4], "observed minutes are their own series");
   assert.match(c.objectiveText, /20 % de la baseline/);
@@ -71,7 +72,7 @@ test("AC2: drift above 20 % in words, within objective, and no invented ratio wi
 
 test("AC3: weekly project shares add up to 100 % and estimated/observed are separate segments", () => {
   const w = attentionCharts({series: SERIES}).weight;
-  assert.deepEqual(w.keys.map(k => [k.key, k.slot]), [["alpha", 0], ["beta", 1], ["autres", 2], ["hors registre", 3]]);
+  assert.deepEqual(w.keys.map(k => [k.key, k.slot]), [["alpha", 0], ["beta", 1], ["autres", -1], ["hors registre", -2]]);
   for (const row of w.rows) {
     if (!row.segments.length) continue;
     const sum = row.segments.reduce((s, x) => s + x.share, 0);
@@ -124,6 +125,6 @@ test("AC6: palette per theme lightness; helpers", () => {
   assert.equal(chartMode("#f4f1eaff"), "light");
   assert.equal(CHART_PALETTE.light.length, 8);
   assert.equal(CHART_PALETTE.dark.length, 8);
-  assert.deepEqual([niceMax(0), niceMax(286), niceMax(50), niceMax(51)], [1, 500, 50, 100]);
+  assert.deepEqual([niceMax(0), niceMax(286), niceMax(50), niceMax(51)], [1, 300, 50, 60]);
   assert.deepEqual([frNum(118.5), frNum(3), frNum(0.04)], ["118,5", "3", "0"]);
 });

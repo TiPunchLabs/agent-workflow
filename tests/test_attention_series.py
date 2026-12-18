@@ -24,6 +24,8 @@ ENTRIES: list[tuple[str, str, str, float, bool]] = [
     ("2026-11-30T10:00-04:00", "alpha/2026-12-01-a", "decision", 20.0, False),
     ("2026-12-14T10:00Z", "alpha/2026-12-01-a", "review", 6.0, False),
     ("2026-12-14T11:00Z", "alpha/2026-12-01-a", "review", 4.0, True),
+    # alpha/2026-11-20-closed: done, baseline 50 → still in alpha's ratio.
+    ("2026-11-30T15:00Z", "alpha/2026-11-20-closed", "decision", 2.0, False),
     # alpha/2026-12-02-b: open, no baseline.
     ("2026-12-15T09:00Z", "alpha/2026-12-02-b", "exchange", 5.0, False),
     # beta/2026-12-01-c: baseline 200 → budget 40; 10 min → within (5 %).
@@ -43,6 +45,7 @@ BASELINES = [
     ("alpha/2026-12-01-a", 50),  # superseded: the last baseline of a mission wins
     ("alpha/2026-12-01-a", 100),
     ("beta/2026-12-01-c", 200),
+    ("alpha/2026-11-20-closed", 50),
     ("done/2026-12-01-x", 80),  # unknown project: ignored
 ]
 
@@ -70,7 +73,7 @@ def build(root: Path) -> None:
     for mid in sorted(mids):
         project, name = mid.split("/")
         (root / project / "missions" / name).mkdir()
-        status = "done" if project not in ("alpha", "beta") else "in_progress"
+        status = "done" if project not in ("alpha", "beta") or "closed" in name else "in_progress"
         missions.append(
             f'[[missions]]\nid = "{mid}"\nproject = "{project}"\ndir = "missions/{name}"\n'
             f'title = "{name}"\nstatus = "{status}"\nnext_action = "x"\n'
@@ -187,8 +190,8 @@ def test_objective_line_only_where_a_baselined_mission_got_attention(
     registry: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     w49, w50, w51 = series(registry, monkeypatch)["series"]["weekly"]
-    # W49: alpha-a (budget 20 over its 2 weeks → 10) + beta-c (budget 40 over 1 week → 40).
-    assert w49["objective"] == {"missions": 2, "minutes": 30.0, "budget": 50.0}
+    # W49: alpha-a (budget 20 over its 2 weeks → 10) + beta-c (40 over 1 week) + alpha-closed (10).
+    assert w49["objective"] == {"missions": 3, "minutes": 32.0, "budget": 60.0}
     assert w50["objective"] is None
     assert w51["objective"] == {"missions": 1, "minutes": 10.0, "budget": 10.0}
 
@@ -199,15 +202,17 @@ def test_projects_vs_objective_with_and_without_baseline(
     rows = {p["project"]: p for p in series(registry, monkeypatch)["series"]["projects"]}
     assert set(rows) == {"alpha", "beta"}, "only projects with an open mission"
     a = rows["alpha"]
+    # alpha-a (100, 30 min) and the closed alpha mission (50, 2 min) both count: 32 / 150.
     assert a["with_baseline"] == {
-        "missions": 1,
-        "baseline": 100.0,
-        "estimated_minutes": 26.0,
+        "missions": 2,
+        "baseline": 150.0,
+        "estimated_minutes": 28.0,
         "observed_minutes": 4.0,
-        "budget": 20.0,
-        "ratio": 0.3,
+        "budget": 30.0,
+        "ratio": 0.213,
         "drift": True,
     }
+    assert a["active_missions"] == 2, "the closed mission is not an open one"
     assert a["without_baseline"] == {
         "missions": 1,
         "estimated_minutes": 5.0,
@@ -229,7 +234,11 @@ def test_numbers_match_attention_summary(registry: Path, monkeypatch: pytest.Mon
         for m in re.finditer(r"^(\S+): ([\d.]+) min.*ratio (\S+)$", out.stdout, re.MULTILINE)
     }
     ratios = {r["mission"]: r for r in att["ratio"]}
-    assert set(ratios) == {"alpha/2026-12-01-a", "beta/2026-12-01-c"}, "one row per mission"
+    assert set(ratios) == {
+        "alpha/2026-12-01-a",
+        "alpha/2026-11-20-closed",
+        "beta/2026-12-01-c",
+    }, "one row per mission"
     for mid, r in ratios.items():
         assert summary[mid][0] == pytest.approx(r["minutes"])
         assert summary[mid][1] == f"{r['ratio']:.0%}"
@@ -237,7 +246,8 @@ def test_numbers_match_attention_summary(registry: Path, monkeypatch: pytest.Mon
     assert total == pytest.approx(att["estimated"]["minutes"] + att["observed"]["minutes"])
     rows = {p["project"]: p for p in att["series"]["projects"]}
     used = rows["alpha"]["with_baseline"]
-    assert used["estimated_minutes"] + used["observed_minutes"] == summary["alpha/2026-12-01-a"][0]
+    alpha = summary["alpha/2026-12-01-a"][0] + summary["alpha/2026-11-20-closed"][0]
+    assert used["estimated_minutes"] + used["observed_minutes"] == alpha
 
 
 def test_baseline_command_records_once(registry: Path) -> None:

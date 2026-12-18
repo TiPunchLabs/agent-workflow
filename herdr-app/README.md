@@ -306,12 +306,14 @@ from `missions.local.toml` and the `state/` ledgers. No model call, no new file,
   reference palette, light or dark column picked from the theme's `chrome`):
   1. weekly minutes over the whole history (empty weeks kept on the axis), with the objective as
      dashed ticks where computable: 20 % of the baseline of each mission that has one, spread
-     evenly over the weeks it got attention;
-  2. projects with an open mission: minutes of their missions with a baseline against the budget
-     (20 % of those baselines), ratio, and « dérive » in words with an icon above 20 %; missions
-     without baseline are counted and summed, never given a ratio;
+     evenly over the weeks it got attention, beside a square for those missions' own minutes (the
+     like-for-like comparison; the curve covers every mission);
+  2. projects with an open mission: minutes of their missions with a baseline, open or done,
+     against the budget (20 % of those baselines), ratio, and « dérive » in words with an icon
+     above 20 %; open missions without baseline are counted and summed, never given a ratio;
   3. each project's share of the week's attention (shares add up to 100 %; six projects by total
-     minutes, then « autres » and « hors registre »; the week's leading project is written out);
+     minutes, then « autres » and « hors registre » in neutral inks; the week's leading project is
+     written out);
   4. minutes by kind per week, one fixed colour per kind.
   Estimated minutes are solid, observed minutes hatched: never in the same mark. A `stats` block
   published by an older `bin/aw` keeps every text section and says the charts need a republish.

@@ -1123,9 +1123,13 @@ def attention_series(
                 "budget": round(w["objective"]["budget"], 1),
             }
 
+    # Projects with an open mission. Their ratio covers every mission with a baseline, open or
+    # done, so a drift stays visible after the mission closes; « sans baseline » counts open ones.
+    open_projects = {m["project"] for m in pop if m.get("status") != "done"}
     by_project: dict[str, dict[str, Any]] = {}
     for m in pop:
-        if m.get("status") == "done":
+        done = m.get("status") == "done"
+        if m["project"] not in open_projects or (done and m["id"] not in baselines):
             continue
         p = by_project.setdefault(
             m["project"],
@@ -1136,7 +1140,7 @@ def attention_series(
                 "without_baseline": {"missions": 0, **pair()},
             },
         )
-        p["active_missions"] += 1
+        p["active_missions"] += 0 if done else 1
         used = minutes_of.get(m["id"], pair())
         side = p["with_baseline"] if m["id"] in baselines else p["without_baseline"]
         side["missions"] += 1
