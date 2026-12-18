@@ -91,10 +91,12 @@ sync_tree() {
 		mkdir -p "$(dirname -- "$target")"
 		cp "$stage/$rel" "$target.tipunch-new"
 		mv -f "$target.tipunch-new" "$target"
-		# Themes first: a layout naming a theme that is not there yet is refused by the app.
+		# Order: themes, then mods, then layouts. A layout naming a missing theme is refused by the
+		# app, and a running app loads mod fonts on the look change a layout write triggers.
 	done < <(cd "$stage" && {
 		find themes -type f | LC_ALL=C sort
-		find mods layouts -type f | LC_ALL=C sort
+		find mods -type f | LC_ALL=C sort
+		find layouts -type f | LC_ALL=C sort
 	})
 }
 
