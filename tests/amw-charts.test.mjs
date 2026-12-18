@@ -2,7 +2,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {attentionCharts, statsView, chartMode, niceMax, frNum, CHART_PALETTE, KIND_SLOTS, KIND_WORDS}
+import {attentionCharts, statsView, chartMode, niceMax, frNum, CHART_PALETTE, KIND_SLOTS, KIND_WORDS, markTop, contrast,
+  CHART_NOTE_INK_LIGHT}
   from "../herdr-app/shared/amw.js";
 
 const pair = (e, o = 0) => ({estimated_minutes: e, observed_minutes: o});
@@ -56,7 +57,7 @@ test("AC2: drift above 20 % in words, within objective, and no invented ratio wi
   const [a, b, z] = rows;
   assert.equal(a.drift, true);
   assert.equal(a.status, "dérive : 30 % de la baseline (objectif ≤ 20 %)");
-  assert.equal(a.value, "30 min / budget 20 min");
+  assert.equal(a.value, "26 est. + 4 obs. / budget 20 min");
   assert.equal(a.without, "1 mission sans baseline · 5 min");
   assert.equal(b.drift, false);
   assert.equal(b.status, "dans l'objectif : 7 % de la baseline (objectif ≤ 20 %)");
@@ -163,4 +164,30 @@ test("AC6: palette per theme lightness; helpers", () => {
   assert.equal(CHART_PALETTE.dark.length, 8);
   assert.deepEqual([niceMax(0), niceMax(286), niceMax(50), niceMax(51)], [1, 300, 50, 60]);
   assert.deepEqual([frNum(118.5), frNum(3), frNum(0.04)], ["118,5", "3", "0"]);
+});
+
+test("cycle 2 Codex F3: every 8 px point box stays inside the plot, at zero and at the domain maximum", () => {
+  for (const [v, max] of [[0, 150], [150, 150], [60, 60], [0.1, 300]]) {
+    const top = markTop(v, max, 140);
+    assert.ok(top >= 0 && top + 8 <= 140, v + " → " + top);
+  }
+  assert.equal(markTop(0, 150, 140), 132);
+  assert.equal(markTop(150, 150, 140), 0);
+  const main = readFileSync(new URL("../herdr-app/mods/tp-stats/main.js", import.meta.url), "utf8");
+  assert.doesNotMatch(main, /top\(y\(v\) - 4\)/, "curve points use the clamp too");
+  assert.match(main, /\.top\(markTop\(v\)\)\.w\(8\)\.h\(8\)\.rounded\(4\)/);
+});
+
+test("cycle 2 visual F1: light annotation ink >= 4.5:1 on the paper dialog surface", () => {
+  assert.ok(contrast(CHART_NOTE_INK_LIGHT, "#f1f1ee") >= 4.5, String(contrast(CHART_NOTE_INK_LIGHT, "#f1f1ee")));
+  assert.ok(contrast(CHART_NOTE_INK_LIGHT, "#ffffff") >= 4.5);
+  assert.ok(Math.abs(contrast("#000000", "#ffffff") - 21) < 1e-9);
+});
+
+test("cycle 2 visual F2: chart 2 writes estimated and observed apart when observed minutes exist", () => {
+  const [a, b] = attentionCharts({series: SERIES}).projects.rows;
+  assert.equal(a.value, "26 est. + 4 obs. / budget 20 min");
+  assert.equal(b.value, "14 min / budget 40 min");
+  const main = readFileSync(new URL("../herdr-app/mods/tp-stats/main.js", import.meta.url), "utf8");
+  assert.match(main, /hachuré : minutes observées\) · trait vertical/);
 });

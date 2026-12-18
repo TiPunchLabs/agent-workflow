@@ -978,6 +978,30 @@ export const KIND_SLOTS = ["framing", "exchange", "decision", "review", "manual_
 const kindSlot = key => (key === "install" ? -2 : KIND_SLOTS.indexOf(key));
 export const CHART_WEEKS = 12;
 
+/**
+ * Ink of the charts' own annotations (captions, per-week asides) in light mode: the paper theme's
+ * dim ink is about 2.8:1 on its dialog surface #f1f1ee; this one is >= 4.5:1. Dark keeps the theme's.
+ */
+export const CHART_NOTE_INK_LIGHT = "#595959";
+
+/** WCAG contrast ratio of two #rrggbb colours. */
+export function contrast(a, b) {
+  const lum = hex => {
+    const h = String(hex).replace("#", "").slice(0, 6);
+    const lin = c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const [r, g, bl] = [0, 2, 4].map(i => lin(parseInt(h.slice(i, i + 2), 16) / 255));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
+/** Top of a size-px mark centred on value v, clamped so the whole box stays inside a plotH-px plot. */
+export function markTop(v, max, plotH, size = 8) {
+  const y = plotH - (v / max) * plotH;
+  return Math.min(plotH - size, Math.max(0, y - size / 2));
+}
+
 /** "light" or "dark" from a #rgb / #rrggbb(aa) surface colour (relative luminance); dark when unreadable. */
 export function chartMode(hex) {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(String(hex || "").trim());
@@ -1048,7 +1072,9 @@ export function attentionCharts(att) {
       ratio: b.ratio ?? null, drift: b.drift === true,
       without: n.missions ? n.missions + " mission" + (n.missions > 1 ? "s" : "") + " sans baseline · "
         + frNum((n.estimated_minutes || 0) + (n.observed_minutes || 0)) + " min" : ""};
-    row.value = row.baselined ? frNum(row.estimated + row.observed) + " min / budget " + frNum(row.budget) + " min" : "sans baseline";
+    row.value = !row.baselined ? "sans baseline"
+      : (row.observed > 0 ? frNum(row.estimated) + " est. + " + frNum(row.observed) + " obs." : frNum(row.estimated) + " min")
+        + " / budget " + frNum(row.budget) + " min";
     row.status = !row.baselined ? "" : (row.drift ? "dérive : " : "dans l'objectif : ") + pct(row.ratio)
       + " de la baseline (objectif ≤ " + pct(target) + ")";
     return row;

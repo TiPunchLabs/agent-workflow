@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, theme, props, closeOverlay} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, followData, statsView, chartMode, CHART_PALETTE,
-  CHART_STATUS, frNum} from "./amw.js";
+  CHART_STATUS, CHART_NOTE_INK_LIGHT, frNum, markTop as boxTop} from "./amw.js";
 
 /*
  * AMW statistics (S4, F04/F05): a dialog opened by `mod.open {name: "tp-stats"}` from the palette
@@ -111,7 +111,7 @@ function curveChart(t, c, colors) {
   const inner = PLOT_W - 2 * PLOT_PAD;
   const x = i => (n > 1 ? PLOT_PAD + (i * inner) / (n - 1) : PLOT_W / 2);
   const y = v => PLOT_H - (v / c.max) * PLOT_H;
-  const markTop = v => Math.min(PLOT_H - 8, Math.max(0, y(v) - 4));
+  const markTop = v => boxTop(v, c.max, PLOT_H);
   const plot = div().relative().w(PLOT_W).h(PLOT_H).flex_none();
   for (const f of [0, 0.5, 1]) {
     const grid = PathBuilder.stroke(1).move_to(0, y(c.max * f)).line_to(PLOT_W, y(c.max * f)).build();
@@ -130,7 +130,7 @@ function curveChart(t, c, colors) {
       for (let i = 1; i < n; i++) b = b.line_to(x(i), y(series[i]));
       plot.child(paint(b.build(), color));
     }
-    series.forEach((v, i) => plot.child(div().absolute().left(x(i) - 4).top(y(v) - 4).w(8).h(8).rounded(4).bg(color).border(2).border_color(t.chrome)));
+    series.forEach((v, i) => plot.child(div().absolute().left(x(i) - 4).top(markTop(v)).w(8).h(8).rounded(4).bg(color).border(2).border_color(t.chrome)));
   }
   // The baselined missions' own minutes, the like-for-like counterpart of the objective tick: one
   // mark per type (never their sum), then the comparison in words.
@@ -202,7 +202,7 @@ function projectsChart(t, p, colors) {
       .when(r.baselined, e => e.child(status.ml(150)))
       .when(!!r.without && r.baselined, e => e.child(text("+ " + r.without + ", sans ratio", 11, t.dim).ml(150))));
   }
-  out.child(text("barre : minutes des missions avec baseline · trait vertical : budget = " + p.target
+  out.child(text("barre : minutes des missions avec baseline (hachuré : minutes observées) · trait vertical : budget = " + p.target
     + " de leurs baselines · sans baseline : aucun ratio calculé", 11, t.dim).mt(2));
   return out;
 }
@@ -228,7 +228,10 @@ function chartsSection(t, ch) {
   const out = v_flex().gap(2);
   out.child(title(t, "ATTENTION — GRAPHIQUES", "minutes du journal state/attention.local.toml"));
   if (!ch.available) return out.child(empty(t, ch.reason));
-  const colors = CHART_PALETTE[chartMode(t.chrome)];
+  const mode = chartMode(t.chrome);
+  const colors = CHART_PALETTE[mode];
+  // Light: the charts' annotations take a darker note ink (>= 4.5:1); dark keeps the theme's dim.
+  if (mode === "light") t = {...t, dim: CHART_NOTE_INK_LIGHT};
   out.child(text("1 · Attention globale par semaine (tout l'historique)", 12, t.foreground).font_semibold().mt(4).mb(4));
   out.child(curveChart(t, ch.curve, colors));
   out.child(text("2 · Projets en cours face à l'objectif", 12, t.foreground).font_semibold().mt(14).mb(4));
