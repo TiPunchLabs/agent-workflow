@@ -50,10 +50,11 @@ stays installed as fallback.
 | `mods/tp-missions` | 04 — Missions (tipunch-native): open missions by project; a click selects the mission the panels show |
 | `mods/tp-context` | 05 — Contexte (tipunch-native): selected mission, the folder Files/Changes show, mismatch line and « Voir l'exécuteur » |
 | `mods/tp-tabs` | tab strip of the context stack (Validation, Files, Changes, Report) |
-| `mods/tp-attention` | Attention Center (S3): a dialog opened from the header count or a toast; every waiting item by project and mission, decision detail, navigation; records nothing |
-| `mods/tp-stats` | Statistics (S4): a dialog opened from the palette or the header counters; renders the published `stats` block, read-only |
+| `mods/tp-attention` | Attention Center (S3): a dialog opened from the header count or a toast; every waiting item by project and mission, decision detail, navigation; records nothing; « Détacher ↗ » opens it in its own OS window (read-only, « Rattacher » brings it back) |
+| `mods/tp-stats` | Statistics (S4): a dialog opened from the palette or the header counters; renders the published `stats` block, read-only; « Détacher ↗ » opens it in its own OS window |
 | `mods/tp-report` | Report tab (tipunch-native): the mission's `report.md`, reviews and `mission.md`, read-only Markdown |
 | `shared/amw.js` | role binding and data loading, copied into each mod by the installer |
+| `detached/` | layouts and `tp-quiet` (silent toasts) of the detached windows: separate `herdr-app` runs with homes `<home>-amw-attention` and `<home>-amw-stats`, provisioned by `install.sh` |
 | `install.sh` | idempotent installer |
 
 ## Install or update

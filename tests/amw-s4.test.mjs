@@ -44,7 +44,10 @@ test("AC-P1: one nextCommand listener in the tp-* mods, in tp-brand", () => {
 });
 
 test("AC-22/SC-25: tp-stats is read-only: no run, setShared, notify, exec, file write or overlay API", () => {
-  const c = code("tp-stats");
+  // Exception (mission 2026-12-18-attention-float, D-S0-1/D-S0-2): its detached window closes itself
+  // after « Rattacher », and it starts windows only through launchWindow() of amw.js (scanned in amw-s2).
+  const c = code("tp-stats").replace(/run\("window\.close"\);/g, "");
+  assert.equal((code("tp-stats").match(/\brun\(/g) || []).length, 1);
   assert.doesNotMatch(c, /(^|[^.\w])run\s*\(|setShared|(^|[^.\w])notify\s*\(|host\.notify|\bexec\b|writeTextFile|openOverlay|\bhc\b|nextCommand|fetch\s*\(/);
 });
 

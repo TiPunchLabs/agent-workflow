@@ -50,10 +50,11 @@ reste installé comme repli.
 | `mods/tp-missions` | 04 — Missions (tipunch-native) : missions ouvertes par projet ; un clic sélectionne la mission que montrent les panneaux |
 | `mods/tp-context` | 05 — Contexte (tipunch-native) : mission sélectionnée, dossier montré par Files/Changes, ligne d'écart et « Voir l'exécuteur » |
 | `mods/tp-tabs` | bande d'onglets de la pile de contexte (Validation, Files, Changes, Report) |
-| `mods/tp-attention` | centre d'attention (S3) : dialogue ouvert depuis le compteur de l'en-tête ou un toast ; tout ce qui attend, par projet et mission, détail de décision, navigation ; n'enregistre rien |
-| `mods/tp-stats` | Statistiques (S4) : dialogue ouvert depuis la palette ou les compteurs de l'en-tête ; affiche le bloc `stats` publié, en lecture seule |
+| `mods/tp-attention` | centre d'attention (S3) : dialogue ouvert depuis le compteur de l'en-tête ou un toast ; tout ce qui attend, par projet et mission, détail de décision, navigation ; n'enregistre rien ; « Détacher ↗ » l'ouvre dans sa propre fenêtre du système (lecture seule, « Rattacher » la ramène) |
+| `mods/tp-stats` | Statistiques (S4) : dialogue ouvert depuis la palette ou les compteurs de l'en-tête ; affiche le bloc `stats` publié, en lecture seule ; « Détacher ↗ » l'ouvre dans sa propre fenêtre du système |
 | `mods/tp-report` | onglet Report (tipunch-native) : `report.md`, revues et `mission.md` de la mission, Markdown en lecture seule |
 | `shared/amw.js` | liaison des rôles et lecture des données, copié dans chaque mod par l'installeur |
+| `detached/` | layouts et `tp-quiet` (toasts muets) des fenêtres détachées : des `herdr-app` séparés aux dossiers `<home>-amw-attention` et `<home>-amw-stats`, préparés par `install.sh` |
 | `install.sh` | installeur idempotent |
 
 ## Installer ou mettre à jour

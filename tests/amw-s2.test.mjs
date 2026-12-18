@@ -233,6 +233,32 @@ test("AC-23/AC-30 heuristic scan: tp-* mods and amw.js import no write capabilit
   assert.deepEqual([...amw.matchAll(/return \{key: (\w+),/g)].map(m => m[1]).sort(), ["PICK_KEY", "SELECTED_KEY"]);
 });
 
+/*
+ * The one exec of the tp-* panels (mission 2026-12-18-attention-float, pilot decision D-S0-1):
+ * launchWindow() in amw.js runs launcherArgs(), a fixed `sh -c` built from the DETACHED table and the
+ * app's home only. Only tp-attention and tp-stats call it; no mod reaches exec any other way.
+ */
+test("D-S0-1: one exec, in launchWindow(), with the fixed launcher argv; only tp-attention and tp-stats use it", () => {
+  const amw = readFileSync(new URL("../herdr-app/shared/amw.js", import.meta.url), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  // Every other `.exec(` in amw.js is RegExp.prototype.exec (ISO_TIME, a /…/i literal).
+  assert.deepEqual([...amw.matchAll(/([\w/]+)\.exec\(/g)].map(m => m[1]).sort(), ["/i", "ISO_TIME", "host"]);
+  assert.doesNotMatch(amw, /(^|[^.\w])exec\s*\(/, "no bare exec() in amw.js");
+  assert.match(amw, /return host\.exec\(args\[0\], args\[1\], \{timeout: 10000\}\);/);
+  assert.deepEqual([...amw.matchAll(/return \["sh", \["-c", ([^\]]+)\]\];/g)].map(m => m[1]), [
+    'env + " herdr-app status >/dev/null 2>&1 || " + env + " setsid -f herdr-app </dev/null >/dev/null 2>&1"',
+    'env + " herdr-app do mod.open --name " + mod + " </dev/null >/dev/null 2>&1"',
+  ]);
+  const dir = new URL("../herdr-app/mods/", import.meta.url);
+  const users = readdirSync(dir).filter(n => n.startsWith("tp-"))
+    .filter(n => /\blaunchWindow\b/.test(readFileSync(new URL(n + "/main.js", dir), "utf8")));
+  assert.deepEqual(users.sort(), ["tp-attention", "tp-stats"]);
+  for (const n of users) {
+    const c = readFileSync(new URL(n + "/main.js", dir), "utf8");
+    for (const call of c.matchAll(/launchWindow\(([^)]*)\)/g)) assert.match(call[1], /^host, "(detach|main)", (ATTENTION_MOD|STATS_MOD)$/, n);
+  }
+});
+
 test("heuristic scan catches aliases, dynamic imports, namespace and bracket access", () => {
   assert.deepEqual(capabilityIssues('import {exec as launch} from "herdr"; launch("bin/aw", ["decide"]);'), ["imports exec from herdr"]);
   assert.deepEqual(capabilityIssues('const h = await import("herdr"); h.exec("x");'), ["dynamic import"]);

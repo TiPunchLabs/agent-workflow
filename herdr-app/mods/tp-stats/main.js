@@ -1,10 +1,10 @@
 import {View, div, PathBuilder, Background} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, theme, props, closeOverlay} from "herdr";
+import {agents, spaces, terminals, readTextFile, theme, props, closeOverlay, run} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, followData, statsView, chartMode, CHART_PALETTE,
   CHART_STATUS, CHART_NOTE_INK_LIGHT, frNum, markTop as boxTop, chartsLayout,
-  dialogBox, dialogSizeButtons, resizableDialog} from "./amw.js";
+  dialogBox, dialogSizeButtons, resizableDialog, STATS_MOD, isDetached, launchWindow} from "./amw.js";
 
 /*
  * AMW statistics (S4, F04/F05): a dialog opened by `mod.open {name: "tp-stats"}` from the palette
@@ -261,6 +261,8 @@ export default class Stats extends View {
   init(_props, cx) {
     this.state = null;
     this.guard = loadGuard();
+    // Its own OS window (mission 2026-12-18-attention-float): read-only, actions only toward the main window.
+    this.detached = isDetached(props());
     if (host.checking?.()) return;
     this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-stats");
     // Ages (« il y a N j ») move with the clock: one redraw a minute while open (cancellable timer).
@@ -292,9 +294,16 @@ export default class Stats extends View {
       fn => cx.spawn(fn));
   }
 
+  /** « Rattacher »: the dialog opens in the main window, then this OS window closes. */
+  async reattach() {
+    try { await launchWindow(host, "main", STATS_MOD); } catch {}
+    run("window.close");
+  }
+
   body(t, v, members) {
     const out = v_flex().gap(2);
-    const counters = h_flex().gap(36).items_start();
+    // A detached window can be narrow: the counters wrap rather than run off its right edge.
+    const counters = this.detached ? h_flex().flex_wrap().gap(36).gap_y(10).items_start() : h_flex().gap(36).items_start();
     for (const c of v.counters) {
       counters.child(v_flex().gap(2)
         .child(num(c.value == null ? "—" : String(c.value), 28, c.value == null ? t.dim : t.foreground))
@@ -359,15 +368,25 @@ export default class Stats extends View {
     const v = statsView(data, Date.now());
     const members = r ? r.members : [];
     const viewport = globalThis.window?.viewport_size?.() || {width: 0, height: 0};
-    // The panel size lives in this view while the dialog is open (owner request A2).
-    const box = dialogBox(this, viewport);
+    // The panel size lives in this view while the dialog is open (owner request A2); a detached
+    // window is the whole OS window (its own viewport).
+    const box = this.detached ? {width: viewport.width || 760} : dialogBox(this, viewport);
     ({plotW: PLOT_W, stackW: STACK_W, barW: CHART_BAR_W} = chartsLayout(box.width));
     const overlay = props()?.overlay;
     const header = h_flex().gap(10).items_center().px(20).py(12).border_b(1).border_color(t.border)
       .child(text("STATISTIQUES AMW", 15, t.foreground).font_semibold().flex_none())
-      .child(text(v.state === "ok" ? "registre publié · calcul déterministe" : "", 12, t.muted).flex_1().min_w_0().truncate())
-      .child(dialogSizeButtons(KIT, t, this, viewport))
-      .child(action(t, "close", "×", () => closeOverlay(overlay)));
+      .child(text(v.state === "ok" ? "registre publié · calcul déterministe" : "", 12, t.muted).flex_1().min_w_0().truncate());
+    if (this.detached) {
+      header.child(action(t, "main", "Fenêtre principale ↗", () => launchWindow(host, "main", STATS_MOD).catch(() => {})))
+        .child(action(t, "attach", "Rattacher", () => this.reattach()));
+    } else {
+      header.child(dialogSizeButtons(KIT, t, this, viewport))
+        .child(action(t, "detach", "Détacher ↗", () => {
+          launchWindow(host, "detach", STATS_MOD).catch(() => {});
+          closeOverlay(overlay);
+        }))
+        .child(action(t, "close", "×", () => closeOverlay(overlay)));
+    }
     let body;
     if (!space) body = text("Ouvrir un espace.", 14, t.muted);
     else if (!state) body = text(root ? "Lecture…" : "Aucun pilote : pas de données.", 14, t.muted);
@@ -376,10 +395,15 @@ export default class Stats extends View {
     else if (v.state === "old") body = text("Statistiques indisponibles : données publiées par un bin/aw sans bloc stats. Dans le terminal du pilote : bin/aw herdr publish.", 14, t.muted);
     else if (v.state === "error") body = text("Statistiques indisponibles : " + v.reason, 14, t.muted);
     else body = this.body(t, v, members);
+    const scroll = div().id("stats-scroll").flex_1().min_h_0().overflow_y_scrollbar().px(20).py(14).child(body);
+    if (this.detached) {
+      return v_flex().id("root").size_full().bg(t.chrome).child(header).child(scroll)
+        .child(h_flex().px(20).py(8).border_t(1).border_color(t.border)
+          .child(text("Fenêtre détachée, lecture seule · analyse plus poussée : demande-la au pilote", 12, t.dim)));
+    }
     const footer = h_flex().px(20).py(8).border_t(1).border_color(t.border)
       .child(text("Analyse plus poussée : demande-la au pilote dans son terminal · Échap ferme", 12, t.dim));
-    return resizableDialog(KIT, t, this, viewport, overlay, [header,
-      div().id("stats-scroll").flex_1().min_h_0().overflow_y_scrollbar().px(20).py(14).child(body),
+    return resizableDialog(KIT, t, this, viewport, overlay, [header, scroll,
       footer.child(text("coin ↘ : redimensionner", 11, t.dim).ml_auto())]);
   }
 }
