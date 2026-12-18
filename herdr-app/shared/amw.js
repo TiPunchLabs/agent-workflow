@@ -1256,7 +1256,7 @@ export const shWord = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
 /**
  * The launcher's argv: `detach` starts `mod`'s detached window unless it already runs (no second
- * instance); `main` makes sure `mod`'s dialog is open in the main window: `mod.open` toggles, so it
+ * instance), its update notice marked seen; `main` makes sure `mod`'s dialog is open in the main window: `mod.open` toggles, so it
  * runs only when `herdr-app status` does not list the dialog among the overlays (review 1 F1). Exit
  * 0 = the dialog is open there; non-zero (main window gone, command failed) = nothing changed.
  * null for anything else.
@@ -1264,7 +1264,10 @@ export const shWord = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
 export function launcherArgs(kind, home, mod) {
   if (!DETACHED[mod] || typeof home !== "string" || !home) return null;
   const env = "HERDR_APP_HOME=" + shWord(home);
-  if (kind === "detach") return ["sh", ["-c", env + " herdr-app status >/dev/null 2>&1 || " + env + " setsid -f herdr-app </dev/null >/dev/null 2>&1"]];
+  // Before a start, the running version's notes count as seen there: no « Updated to » pill, now or
+  // after a Herdr update (visual review 1 F2). The home must exist (install.sh), else nothing starts.
+  if (kind === "detach") return ["sh", ["-c", env + " herdr-app status >/dev/null 2>&1 || { printf '{\"last_run\": \"%s\", \"presented\": []}\\n' \"$(herdr-app --version | cut -d' ' -f2)\" > "
+    + shWord(home + "/update-notes.json") + " && " + env + " setsid -f herdr-app </dev/null >/dev/null 2>&1; }"]];
   if (kind === "main") return ["sh", ["-c", env + " herdr-app status </dev/null 2>/dev/null | tr -d ' \\n' | grep -q '\"overlays\":\\[[^]]*\"" + mod
     + "\"' || " + env + " herdr-app do mod.open --name " + mod + " </dev/null >/dev/null 2>&1"]];
   return null;

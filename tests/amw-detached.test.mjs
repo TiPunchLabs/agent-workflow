@@ -2,7 +2,7 @@
 // herdr-app/shared/amw.js and the detached layouts. Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync, writeFileSync, mkdtempSync, chmodSync} from "node:fs";
+import {readFileSync, writeFileSync, mkdtempSync, chmodSync, mkdirSync, existsSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -25,7 +25,9 @@ test("each detachable mod has its own home next to the main one, and back", () =
 
 test("launcherArgs: fixed sh -c shapes, quoted home, nothing for unknown kinds or mods", () => {
   assert.deepEqual(launcherArgs("detach", "/h/x-amw-stats", STATS_MOD), ["sh", ["-c",
-    "HERDR_APP_HOME='/h/x-amw-stats' herdr-app status >/dev/null 2>&1 || HERDR_APP_HOME='/h/x-amw-stats' setsid -f herdr-app </dev/null >/dev/null 2>&1"]]);
+    "HERDR_APP_HOME='/h/x-amw-stats' herdr-app status >/dev/null 2>&1 || { printf '{\"last_run\": \"%s\", \"presented\": []}\\n'"
+    + " \"$(herdr-app --version | cut -d' ' -f2)\" > '/h/x-amw-stats/update-notes.json'"
+    + " && HERDR_APP_HOME='/h/x-amw-stats' setsid -f herdr-app </dev/null >/dev/null 2>&1; }"]]);
   assert.deepEqual(launcherArgs("main", "/h/x", ATTENTION_MOD), ["sh", ["-c",
     "HERDR_APP_HOME='/h/x' herdr-app status </dev/null 2>/dev/null | tr -d ' \\n' | grep -q '\"overlays\":\\[[^]]*\"tp-attention\"'"
     + " || HERDR_APP_HOME='/h/x' herdr-app do mod.open --name tp-attention </dev/null >/dev/null 2>&1"]]);
@@ -65,6 +67,7 @@ if [ "$1" = status ]; then
   printf '{\\n  "layout": "tipunch-native",\\n  "overlays": [\\n    "frame-welcome"%s\\n  ],\\n  "errors": []\\n}\\n' "\${OPEN:+,
     \\"$OPEN\\"}"
 fi
+[ "$1" = --version ] && echo "herdr-app 9.9.9"
 [ "$1" = do ] && [ "$RUNNING" != 1 ] && exit 3
 exit 0
 `);
@@ -84,13 +87,20 @@ exit 0
   return {dir, run, lines};
 }
 
-test("the detach script: no second instance, a start when none runs, quoting holds", () => {
+test("the detach script: no second instance, a start when none runs, notes seen, quoting holds", () => {
   const {dir, run, lines} = fakeApp();
   const home = join(dir, "it's home-amw-attention");
+  mkdirSync(home);
   assert.equal(run(launcherArgs("detach", home, ATTENTION_MOD), {RUNNING: "1"}), 0);
+  assert.equal(existsSync(join(home, "update-notes.json")), false, "running: nothing written");
   assert.equal(run(launcherArgs("detach", home, ATTENTION_MOD), {RUNNING: "0"}), 0);
   // setsid -f returns before its child writes: wait for the log line.
-  assert.deepEqual(lines(3).sort(), [home + "|", home + "|status", home + "|status"].sort());
+  assert.deepEqual(lines(4).sort(), [home + "|", home + "|status", home + "|status", "|--version"].sort());
+  assert.deepEqual(JSON.parse(readFileSync(join(home, "update-notes.json"), "utf8")), {last_run: "9.9.9", presented: []});
+  // A home install.sh never made: nothing starts.
+  const {run: run2, lines: lines2} = fakeApp();
+  assert.notEqual(run2(launcherArgs("detach", join(dir, "absent-amw-attention"), ATTENTION_MOD), {RUNNING: "0"}), 0);
+  assert.deepEqual(lines2(), [join(dir, "absent-amw-attention") + "|status", "|--version"]);
 });
 
 test("review 1 F1: the main script opens the dialog only when it is closed, both mods; failure is non-zero", () => {

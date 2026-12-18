@@ -19,6 +19,10 @@ case "${1:-}" in
 	;;
 esac
 
+command -v jq >/dev/null || {
+	echo "jq not found in PATH (needed for the detached windows' settings)" >&2
+	exit 1
+}
 command -v herdr-app >/dev/null || {
 	echo "herdr-app not found in PATH" >&2
 	exit 1
@@ -84,19 +88,30 @@ sync_tree() {
 	done < <(cd "$stage" && find mods layouts -type f | LC_ALL=C sort)
 }
 
-# App-written state of a detached home, seeded once (never overwritten): its layout shown, the
-# welcome screen and the « Updated to » notice skipped, sounds off. --check reports a missing seed.
-seed() {
-	local dest=$1 file=$2 json=$3
-	[[ -e $dest/$file ]] && return
+# App-written state of a detached home: only the keys below are set (jq merge, other keys kept):
+# its layout shown, welcome screen skipped, sounds and app updates off, the « Updated to » notice of
+# this version already seen (the launcher refreshes it at each start too). --check reports drift.
+ensure_json() {
+	local dest=$1 file=$2 filter=$3 cur new
+	cur=$(jq -cS . "$dest/$file" 2>/dev/null || echo '{}')
+	new=$(jq -cS "$filter" <<<"$cur")
+	[[ $cur == "$new" && -e $dest/$file ]] && return
 	if [[ $mode == check ]]; then
-		echo "MISSING $dest/$file"
+		if [[ -e $dest/$file ]]; then echo "DIFFERS $dest/$file"; else echo "MISSING $dest/$file"; fi
 		updated=$((updated + 1))
 		return
 	fi
 	mkdir -p "$dest"
-	printf '%s\n' "$json" >"$dest/$file"
-	added=$((added + 1))
+	if [[ -e $dest/$file ]]; then
+		backup="$dest/backups/tipunch-$stamp"
+		mkdir -p "$backup"
+		cp -p "$dest/$file" "$backup/$file"
+		updated=$((updated + 1))
+	else
+		added=$((added + 1))
+	fi
+	jq -S . <<<"$new" >"$dest/$file.tipunch-new"
+	mv -f "$dest/$file.tipunch-new" "$dest/$file"
 }
 
 version=$(herdr-app --version | awk '{print $2}')
@@ -104,9 +119,9 @@ sync_tree "$stage" "$dest"
 for d in "${detached[@]}"; do
 	name=${d%%:*}
 	sync_tree "$stage_root/$name" "$dest-$name"
-	seed "$dest-$name" shared.json "{\"layout\": \"$name\", \"frame.welcomed\": \"skipped\"}"
-	seed "$dest-$name" settings.json '{"sounds": {"enabled": false}}'
-	seed "$dest-$name" update-notes.json "{\"last_run\": \"$version\", \"presented\": []}"
+	ensure_json "$dest-$name" shared.json ".layout = \"$name\" | .\"frame.welcomed\" = \"skipped\""
+	ensure_json "$dest-$name" settings.json '.sounds.enabled = false | .updates = "off"'
+	ensure_json "$dest-$name" update-notes.json ".last_run = \"$version\" | .presented = (.presented // [])"
 done
 
 if [[ $mode == check ]]; then
