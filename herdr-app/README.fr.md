@@ -166,9 +166,11 @@ pilote `amw.root` (le dossier qui contient `.amw-herdr.json`). Règles complète
 ## Le centre d'attention et les notifications (S3)
 
 `ATTENTION · N` dans l'en-tête (tipunch-native) est un bouton : il ouvre le centre d'attention,
-un dialogue au-dessus de la fenêtre, de 760 px de large et aussi haut que son contenu (une liste
-courte reste petite ; une longue est plafonnée par Herdr près de la hauteur de la fenêtre et défile). Un second clic, le « × » ou
-Échap le ferme, et le clavier revient au terminal qui l'avait.
+un dialogue au-dessus de la fenêtre, de 760 px de large et haut de 85 % de la fenêtre ; sa liste
+défile. Faire glisser le coin bas-droit, ou choisir « normale », « large » ou « plein écran » dans
+son en-tête, le redimensionne (même mécanisme et mêmes limites que le dialogue des statistiques
+plus bas ; la taille dure tant qu'il est ouvert). Un second clic, le « × », Échap ou un clic à côté
+du panneau le ferme, et le clavier revient au terminal qui l'avait.
 
 - **Le même compte partout.** L'en-tête, le centre, les marqueurs « ● N en attente » de
   04 — Missions, les métriques et la zone 02 lisent la même liste (`attentionView()` puis
@@ -303,6 +305,12 @@ retour arrière (inutilisé : seules les entrées S4 l'ouvrent) ; le retirer ave
 `missions.local.toml` et les ledgers de `state/`. Aucun appel de modèle, aucun nouveau fichier,
 aucun collecteur.
 
+Taille : faire glisser le coin bas-droit, ou choisir « normale » (760 px, l'ancienne taille),
+« large » ou « plein écran » dans l'en-tête ; minimum 760 × 360 px (la fenêtre l'emporte si elle est plus petite ; le contenu défile), au plus la fenêtre moins
+12 px ; les graphiques suivent la largeur. Herdr App ne dimensionne un dialogue qu'à son ouverture :
+`tp-stats` s'ouvre donc sans cadre sur toute la fenêtre et dessine son propre panneau ; un clic à
+côté du panneau, Échap ou × le ferment comme avant. La taille dure tant que le dialogue est ouvert.
+
 - Missions ouvertes, terminées, abandonnées ; missions ouvertes avec « ouverte le <date> (N j) »
   (préfixe date de l'id, au jour près) et la dernière activité enregistrée (instant le plus récent
   des ledgers), jamais une « durée » ; missions par projet.
@@ -311,6 +319,30 @@ aucun collecteur.
   projet (les barres montrent les minutes estimées ; les minutes observées sont écrites à côté),
   entrées dont la mission n'est pas au registre, et le ratio à une baseline quand elle nomme une
   mission. L'attention passe avant les missions par projet, pour rester visible en 1366×768.
+- Graphiques d'attention, en premier après les compteurs (`attention.series`, calculé par `bin/aw` ;
+  `PathBuilder` natif + `window.paint_path` pour la courbe, barres en div ailleurs ; couleurs de la
+  palette de référence dataviz, colonne claire ou sombre choisie d'après le `chrome` du thème) :
+  1. minutes hebdomadaires sur tout l'historique (semaines vides conservées sur l'axe), avec
+     l'objectif en traits pointillés quand il est calculable : 20 % de la baseline de chaque
+     mission qui en a une, réparti uniformément sur les semaines où elle a reçu de l'attention
+     (chaque trait centré sur sa semaine, d'une même largeur), à côté des minutes de ces missions,
+     un carré vide pour les estimées et un carré hachuré pour les observées, avec « minutes /
+     budget » écrit sous chaque semaine (ligne « obj. », deux lignes décalées ou la légende quand les semaines sont serrées) (la comparaison à périmètre égal ; la courbe couvre toutes les
+     missions). Les semaines se lisent « S46 », numéros ISO ;
+  2. projets avec une mission ouverte : minutes de leurs missions avec baseline, ouvertes ou
+     terminées, face au budget (« 9 min / budget 48 min », 20 % de ces baselines), ratio à la
+     baseline (« 3,7 % de la baseline (objectif ≤ 20 %) »), et « dérive » en toutes lettres avec
+     une icône au-delà de 20 % ; les missions ouvertes sans baseline sont comptées et sommées,
+     jamais dotées d'un ratio ;
+  3. part de chaque projet dans l'attention de la semaine (les parts totalisent 100 % ; six
+     projets par minutes totales, puis « autres » en neutre plein et « hors registre » en neutre
+     détouré à l'encre du texte (cadre en tirets quand il est observé) ; le
+     projet en tête de la semaine est écrit en toutes lettres) ;
+  4. minutes par type et par semaine, une couleur fixe par type (« installation », rare, prend le
+     neutre détouré, « autre type » le neutre plein).
+  Les minutes estimées sont pleines, les observées hachurées : jamais dans la même marque. Un bloc
+  `stats` publié par un `bin/aw` plus ancien garde toutes les sections texte et indique que les
+  graphiques demandent une republication.
 - Décisions ouvertes, tentatives de revue par type de relecteur, workers vivants (état Herdr).
 - Sans source fiable, une métrique affiche « indisponible » et la raison : missions abandonnées
   (pas de tel statut), durée moyenne des missions terminées (pas d'horodatage d'ouverture ni de

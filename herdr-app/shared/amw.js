@@ -950,7 +950,277 @@ export function statsView(data, now) {
     decisions: {open: st.decisions?.open ?? null, withOpenedAt: st.decisions?.open_with_opened_at ?? null,
       closedWait: "attente des décisions closes indisponible : " + (un.decision_wait || "aucune source")},
     reviews: st.reviews || null,
+    charts: attentionCharts(att),
     gaps: [["Durée moyenne des missions terminées", un.done_duration], ["Consommation IA", un.ai_usage]]
       .filter(([, why]) => why).map(([what, why]) => what + " — " + why),
+  };
+}
+
+/*
+ * Attention charts (mission 2026-12-18-attention-charts). Pure shaping of the `attention.series`
+ * block that bin/aw computes; colours by slot from the dataviz reference palette, light and dark
+ * columns, picked from the theme's chrome lightness. Text never wears a series colour.
+ */
+export const CHART_PALETTE = {
+  light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+  dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
+};
+export const CHART_STATUS = {good: "#0aac23", critical: "#dc3c3d"};
+export const KIND_WORDS = {framing: "cadrage", exchange: "échange", decision: "décision", review: "relecture",
+  manual_fix: "correction manuelle", copy_paste: "copier-coller", context_recovery: "reprise de contexte",
+  install: "installation", other: "autre type"};
+/**
+ * Fixed colour slot of each attention kind: a kind keeps its colour whatever kinds a week shows.
+ * « installation » is rare and takes the outlined neutral (-2), so it never sits as a red next to the
+ * pink of « correction manuelle »; « autre type » takes the filled neutral (-1).
+ */
+export const KIND_SLOTS = ["framing", "exchange", "decision", "review", "manual_fix", "copy_paste", "context_recovery"];
+const kindSlot = key => (key === "install" ? -2 : KIND_SLOTS.indexOf(key));
+export const CHART_WEEKS = 12;
+
+/**
+ * Ink of the charts' own annotations (captions, per-week asides) in light mode: the paper theme's
+ * dim ink is about 2.8:1 on its dialog surface #f1f1ee; this one is >= 4.5:1. Dark keeps the theme's.
+ */
+export const CHART_NOTE_INK_LIGHT = "#595959";
+
+/** WCAG contrast ratio of two #rrggbb colours. */
+export function contrast(a, b) {
+  const lum = hex => {
+    const h = String(hex).replace("#", "").slice(0, 6);
+    const lin = c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const [r, g, bl] = [0, 2, 4].map(i => lin(parseInt(h.slice(i, i + 2), 16) / 255));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
+/*
+ * Resizable dialogs (owner request 2026-12-18, step A2: Statistics, then the Attention Center).
+ * Herdr App sizes a dialog once, when it opens, with no resize handle and no runtime size change.
+ * Such a dialog therefore opens frameless over the whole window (mod.json overlay
+ * {kind: "dialog", width: 1, height: 1, frame: "none"}) and draws its own panel, whose size the owner
+ * drags (bottom-right corner) or picks (presets). The size lives in the view while it is open.
+ */
+export const DIALOG_MIN_W = 760, DIALOG_MIN_H = 360, DIALOG_MARGIN = 12, CHARTS_FLOOR_W = 480;
+export const DIALOG_SIZES = [["normal", "normale"], ["large", "large"], ["full", "plein écran"]];
+
+/**
+ * The panel size {width, height} clamped to a vw × vh window (12 px margin) and to the preferred
+ * minimum. The window wins (review 4 F4): below 784 × 384 the panel is the window less its margin,
+ * so its edges, grip and header stay on screen and the body scrolls. An unknown viewport (0) keeps
+ * the minimum.
+ */
+export function clampDialogSize(width, height, vw, vh) {
+  const room = (v, min) => (Number(v) > 0 ? Math.max(1, Math.round(Number(v)) - 2 * DIALOG_MARGIN) : min);
+  const maxW = Math.max(room(vw, DIALOG_MIN_W), 1), maxH = Math.max(room(vh, DIALOG_MIN_H), 1);
+  const fit = (v, lo, hi) => Math.round(Math.min(hi, Math.max(Math.min(lo, hi), Number.isFinite(v) ? v : lo)));
+  return {width: fit(width, DIALOG_MIN_W, maxW), height: fit(height, DIALOG_MIN_H, maxH)};
+}
+
+/** Panel size of a preset in a vw × vh window: normale = the former dialogs (760 px wide). */
+export function dialogSize(id, vw, vh) {
+  const h = Math.round((Number(vh) || 0) * 0.85);
+  if (id === "large") return clampDialogSize(Math.min(1280, Math.round((Number(vw) || 0) * 0.75)), h, vw, vh);
+  if (id === "full") return clampDialogSize(Number(vw) || 0, Number(vh) || 0, vw, vh);
+  return clampDialogSize(DIALOG_MIN_W, h, vw, vh);
+}
+
+/**
+ * A corner drag: the panel is centred, so the corner follows the pointer when the size changes by
+ * twice the pointer's move. `start` = {x, y, width, height} at the press.
+ */
+export function dragDialogSize(start, x, y, vw, vh) {
+  return clampDialogSize(start.width + 2 * (x - start.x), start.height + 2 * (y - start.y), vw, vh);
+}
+
+/** The view's panel size for this render: kept while open, re-clamped to the window, else normale. */
+export function dialogBox(view, viewport) {
+  view.box = view.box ? clampDialogSize(view.box.width, view.box.height, viewport.width, viewport.height)
+    : dialogSize("normal", viewport.width, viewport.height);
+  return view.box;
+}
+
+/**
+ * The size presets for a dialog header; the matching one is highlighted. `kit` carries the GPUI
+ * builders of the calling mod ({div, h_flex}), so this module imports none.
+ */
+export function dialogSizeButtons(kit, t, view, viewport) {
+  const row = kit.h_flex().gap(4).items_center().flex_none()
+    .child(kit.div().text_size(11).text_color(t.dim).mr(2).child("taille"));
+  for (const [id, label] of DIALOG_SIZES) {
+    const preset = dialogSize(id, viewport.width, viewport.height);
+    const on = !!view.box && preset.width === view.box.width && preset.height === view.box.height;
+    row.child(kit.div().id("size-" + id).flex_none().px(7).py(2).text_size(11).rounded(4).border(1)
+      .border_color(on ? t.foreground : t.border).text_color(on ? t.foreground : t.muted)
+      .hover(st => st.bg(t.hover).text_color(t.foreground)).cursor_pointer().role("button")
+      .accessibility_label("taille " + label).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { view.box = preset; cx.notify(); })
+      .child(label));
+  }
+  return row;
+}
+
+/**
+ * The frameless dialog: a centred panel of `view.box` holding `children`, a bottom-right grip, and
+ * a window-wide layer that follows the drag and closes on a press beside the panel (as beside a
+ * dialog). Esc still closes it: the overlay stays a dialog. `kit` = {div, v_flex, PathBuilder,
+ * paint(path, color), closeOverlay}; `overlay` = props().overlay read during render.
+ */
+export function resizableDialog(kit, t, view, viewport, overlay, children) {
+  const box = view.box;
+  const grip = kit.div().id("resize").absolute().right(0).bottom(0).w(18).h(18).cursor_nwse_resize()
+    .accessibility_label("redimensionner")
+    .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); view.drag = {x: e.position.x, y: e.position.y, ...box}; })
+    .child(kit.paint(kit.PathBuilder.stroke(1.5).move_to(16, 6).line_to(6, 16).move_to(16, 11).line_to(11, 16).build(), t.muted));
+  const panel = kit.v_flex().id("panel").relative().w(box.width).h(box.height).flex_none().bg(t.chrome)
+    .rounded(8).border(1).border_color(t.border).shadow_lg().overflow_hidden()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+  for (const c of children) panel.child(c);
+  panel.child(grip);
+  return kit.div().id("root").size_full().flex().items_center().justify_center()
+    .on_mouse_down("left", () => { if (!view.drag) kit.closeOverlay(overlay); })
+    .on_window_mouse_move((e, cx) => {
+      if (!view.drag) return;
+      if (e.pressed_button !== "left") { view.drag = null; return; }
+      view.box = dragDialogSize(view.drag, e.position.x, e.position.y, viewport.width, viewport.height);
+      cx.notify();
+    })
+    .on_window_mouse_up("left", () => { view.drag = null; })
+    .child(panel);
+}
+
+/** Chart widths for a dialog `width` px wide (20 px padding each side); at 760 px, the original sizes. */
+export function chartsLayout(width) {
+  // Below 760 px only when the window imposes it (review 4 F4); never below a 480 px panel.
+  const content = Math.max(CHARTS_FLOOR_W, width) - 40;
+  return {plotW: content - 120, stackW: content - 320, barW: Math.round(220 + (content - 720) * 0.4)};
+}
+
+/** Top of a size-px mark centred on value v, clamped so the whole box stays inside a plotH-px plot. */
+export function markTop(v, max, plotH, size = 8) {
+  const y = plotH - (v / max) * plotH;
+  return Math.min(plotH - size, Math.max(0, y - size / 2));
+}
+
+/** "light" or "dark" from a #rgb / #rrggbb(aa) surface colour (relative luminance); dark when unreadable. */
+export function chartMode(hex) {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(String(hex || "").trim());
+  if (!m) return "dark";
+  const h = m[1].length === 3 ? m[1].replace(/./g, c => c + c) : m[1].slice(0, 6);
+  const lin = c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = [0, 2, 4].map(i => lin(parseInt(h.slice(i, i + 2), 16) / 255));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "light" : "dark";
+}
+
+/** French number: one decimal at most, comma separator. */
+export function frNum(n) {
+  return (Math.round(n * 10) / 10).toString().replace(".", ",");
+}
+
+const pct = r => frNum(r * 100) + " %";
+/** French week label: « S51 » for 2026-W51 (ISO week number kept). */
+const weekShort = w => String(w).replace(/^\d{4}-W/, "S");
+
+/** A round axis top at or above max (1, 2, 2.5, 5 × 10^k). */
+export function niceMax(max) {
+  if (!(max > 0)) return 1;
+  const p = 10 ** Math.floor(Math.log10(max));
+  return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(f => f * p).find(v => v >= max);
+}
+
+/**
+ * Display model of the four attention charts. {available: false, reason} when the published block
+ * has no series (a bin/aw older than this mission). Numbers come from the block; ratios only for
+ * missions with a baseline; estimated and observed minutes are separate segments.
+ */
+export function attentionCharts(att) {
+  const se = att && att.series;
+  if (!se || !Array.isArray(se.weekly)) return {available: false,
+    reason: "graphiques indisponibles : données publiées par un bin/aw sans séries hebdomadaires. Dans le terminal du pilote : bin/aw herdr publish."};
+  const target = Number.isFinite(se.target) ? se.target : 0.2;
+  const weekly = se.weekly;
+  const est = weekly.map(w => w.estimated_minutes || 0);
+  const obs = weekly.map(w => w.observed_minutes || 0);
+  const hasObs = obs.some(v => v > 0);
+  const objective = weekly.map(w => (w.objective ? w.objective.budget : null));
+  // The baselined missions' own minutes, estimated and observed apart: one mark each, never summed.
+  const bEst = weekly.map(w => (w.objective ? w.objective.estimated_minutes || 0 : null));
+  const bObs = weekly.map(w => (w.objective ? w.objective.observed_minutes || 0 : null));
+  const objWeeks = weekly.filter(w => w.objective);
+  const versus = o => (o.observed_minutes > 0
+    ? frNum(o.estimated_minutes || 0) + " est. + " + frNum(o.observed_minutes) + " obs."
+    : frNum(o.estimated_minutes || 0)) + " / " + frNum(o.budget) + " min";
+  const plotted = [...est, ...(hasObs ? obs : []), ...[...objective, ...bEst, ...bObs].filter(v => v != null)];
+  const curve = {
+    weeks: weekly.map(w => weekShort(w.week)),
+    estimated: est, observed: hasObs ? obs : null, objective,
+    baselined: {estimated: bEst, observed: bObs.some(v => v > 0) ? bObs : null},
+    versus: weekly.map(w => (w.objective ? versus(w.objective) : null)),
+    max: niceMax(Math.max(0, ...plotted)),
+    last: weekly.length ? {week: weekShort(weekly[weekly.length - 1].week), minutes: est[est.length - 1]} : null,
+    objectiveText: objWeeks.length
+      ? "objectif (tirets) : " + pct(target) + " de la baseline des missions qui en ont une, réparti à parts égales sur leurs semaines sollicitées. "
+        + "Les carrés sont les minutes de ces seules missions (« minutes / budget » écrit sous chaque semaine, ligne « obj. ») : c'est à eux que se compare l'objectif, pas à la courbe, qui couvre toutes les missions."
+      : "objectif non tracé : aucune mission avec baseline sollicitée sur la période",
+  };
+
+  const rows = (se.projects || []).map(p => {
+    const b = p.with_baseline || {missions: 0};
+    const n = p.without_baseline || {missions: 0, estimated_minutes: 0, observed_minutes: 0};
+    const row = {project: p.project, active: p.active_missions, baselined: b.missions > 0,
+      estimated: b.estimated_minutes || 0, observed: b.observed_minutes || 0, budget: b.budget ?? null,
+      ratio: b.ratio ?? null, drift: b.drift === true,
+      without: n.missions ? n.missions + " mission" + (n.missions > 1 ? "s" : "") + " sans baseline · "
+        + frNum((n.estimated_minutes || 0) + (n.observed_minutes || 0)) + " min" : ""};
+    row.value = !row.baselined ? "sans baseline"
+      : (row.observed > 0 ? frNum(row.estimated) + " est. + " + frNum(row.observed) + " obs." : frNum(row.estimated) + " min")
+        + " / budget " + frNum(row.budget) + " min";
+    row.status = !row.baselined ? "" : (row.drift ? "dérive : " : "dans l'objectif : ") + pct(row.ratio)
+      + " de la baseline (objectif ≤ " + pct(target) + ")";
+    return row;
+  });
+  const scale = Math.max(1, ...rows.filter(r => r.baselined).flatMap(r => [r.estimated + r.observed, r.budget || 0]));
+  for (const r of rows) {
+    r.estShare = r.baselined ? r.estimated / scale : 0;
+    r.obsShare = r.baselined ? r.observed / scale : 0;
+    r.budgetShare = r.baselined ? (r.budget || 0) / scale : null;
+  }
+
+  const recent = weekly.slice(-CHART_WEEKS);
+  const span = weekly.length > CHART_WEEKS ? "les " + CHART_WEEKS + " dernières semaines" : "toutes les semaines";
+  const projectKeys = (se.project_keys || []).map((key, slot) => ({key, slot: key === "autres" ? -1 : key === "hors registre" ? -2 : slot, label: key}));
+  const weight = recent.map(w => ({
+    week: weekShort(w.week),
+    total: frNum((w.estimated_minutes || 0) + (w.observed_minutes || 0)) + " min",
+    segments: projectKeys.flatMap(k => {
+      const v = (w.projects || {})[k.key] || {};
+      const all = (v.estimated_minutes || 0) + (v.observed_minutes || 0);
+      const share = (w.project_shares || {})[k.key] || 0;
+      if (!(all > 0)) return [];
+      return [["estimated", v.estimated_minutes || 0], ["observed", v.observed_minutes || 0]]
+        .filter(([, m]) => m > 0).map(([split, m]) => ({key: k.key, slot: k.slot, split, share: share / 100 * m / all}));
+    }),
+    leader: w.leader ? "1er : " + w.leader.project + " " + frNum(w.leader.share) + " %" : "",
+  }));
+  const kindKeys = (se.kind_keys || []).map(key => ({key, slot: kindSlot(key), label: KIND_WORDS[key] || key}));
+  const kmax = Math.max(1, ...recent.map(w => (w.estimated_minutes || 0) + (w.observed_minutes || 0)));
+  const kinds = recent.map(w => ({
+    week: weekShort(w.week),
+    total: frNum((w.estimated_minutes || 0) + (w.observed_minutes || 0)) + " min",
+    segments: kindKeys.flatMap(k => {
+      const v = (w.kinds || {})[k.key] || {};
+      return [["estimated", v.estimated_minutes || 0], ["observed", v.observed_minutes || 0]]
+        .filter(([, m]) => m > 0).map(([split, m]) => ({key: k.key, slot: k.slot, split, share: m / kmax, minutes: m}));
+    }),
+  }));
+  return {
+    available: true, hasObserved: hasObs || rows.some(r => r.observed > 0),
+    curve,
+    projects: {rows, target: pct(target)},
+    weight: {keys: projectKeys, rows: weight, window: span,
+      folded: (se.folded_projects || []).length ? "autres : " + se.folded_projects.join(", ") : ""},
+    kinds: {keys: kindKeys, rows: kinds, window: span},
   };
 }

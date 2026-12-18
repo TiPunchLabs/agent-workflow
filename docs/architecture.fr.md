@@ -35,7 +35,7 @@
 | Missions, étapes, critères, décisions | `missions.local.toml` | pilote (à la main), puis `bin/aw check` |
 | Versions d'artefacts traitées | `state/transitions.local.toml` (ajout seul) | `bin/aw ack` |
 | Tentatives de revue | `state/reviews.local.toml` (ajout seul) | `bin/aw review-log` |
-| Attention du propriétaire | `state/attention.local.toml` | `bin/aw attention add` |
+| Attention du propriétaire | `state/attention.local.toml` | `bin/aw attention add`, `bin/aw attention baseline` (au cadrage) |
 | Artefacts de mission | dossier du projet, `missions_dir` | exécuteur, reviewer, pilote |
 | Données de la fenêtre | `.amw-herdr.json` | `bin/aw` seulement (après un `check` propre et après `ack`, si le contenu change) |
 | Rôles des agents dans Herdr App | labels des terminaux herdr-core | `bin/aw herdr pilot / launch / label` |

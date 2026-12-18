@@ -163,9 +163,11 @@ pilot `amw.root` (the folder holding `.amw-herdr.json`). Full rules: `CLAUDE.md`
 ## The Attention Center and notifications (S3)
 
 `ATTENTION · N` in the header (tipunch-native) is a button: it opens the Attention Center, a
-dialog over the window, 760 px wide and as tall as its content (a short list stays small; a long
-one is capped by Herdr near the window height and scrolls). A second click, the « × » or Escape closes it,
-and the keyboard goes back to the terminal that had it.
+dialog over the window, 760 px wide and 85 % of the window high; its list scrolls. Drag the
+bottom-right corner, or pick « normale », « large » or « plein écran » in its header, to resize it
+(same mechanism and limits as the Statistics dialog below; the size lasts while it is open). A
+second click, the « × », Escape or a press beside the panel closes it, and the keyboard goes back
+to the terminal that had it.
 
 - **Same count everywhere.** The header, the center, the « ● N en attente » markers of
   04 — Missions, the metrics and zone 02 all read the same list (`attentionView()` then
@@ -293,6 +295,12 @@ only the S4 entries open it); remove it with `trash ~/.config/herdr-app/mods/tp-
 publication (`check`, `ack`, `attention add`, `review-log`, `herdr publish|focus|say`), computed
 from `missions.local.toml` and the `state/` ledgers. No model call, no new file, no collector.
 
+Size: drag the bottom-right corner, or pick « normale » (760 px, the former size), « large » or
+« plein écran » in the header; minimum 760 × 360 px, at most the window less 12 px (the window wins when smaller; the body scrolls); the charts
+follow the width. Herdr App sizes a dialog only when it opens, so `tp-stats` opens frameless over
+the whole window and draws its own panel; a press beside the panel, Esc or × close it as before.
+The size lasts while the dialog is open.
+
 - Open, done and abandoned missions; open missions with « ouverte le <date> (N j) » (the date
   prefix of the mission id, day precision) and the last recorded activity (latest instant in the
   ledgers), never a « duration »; missions per project.
@@ -301,6 +309,26 @@ from `missions.local.toml` and the `state/` ledgers. No model call, no new file,
   show estimated minutes; observed minutes are written beside them), entries whose mission is not
   in the registry, and the ratio to a baseline when one names a mission. Attention comes before
   the missions per project, so it is visible at 1366×768.
+- Attention charts, first after the counters (`attention.series`, computed by `bin/aw`; native
+  `PathBuilder` + `window.paint_path` for the curve, div bars elsewhere; colours from the dataviz
+  reference palette, light or dark column picked from the theme's `chrome`):
+  1. weekly minutes over the whole history (empty weeks kept on the axis), with the objective as
+     dashed ticks where computable: 20 % of the baseline of each mission that has one, spread
+     evenly over the weeks it got attention (each dash centred on its week, one width), beside
+     those missions' own minutes, a hollow square for estimated and a hatched one for observed,
+     with « minutes / budget » written under each week (row « obj. », two staggered rows or the caption when weeks are tight) (the like-for-like comparison; the curve covers every
+     mission). Weeks read « S46 », ISO numbers;
+  2. projects with an open mission: minutes of their missions with a baseline, open or done,
+     against the budget (« 9 min / budget 48 min », 20 % of those baselines), ratio to the
+     baseline (« 3,7 % de la baseline (objectif ≤ 20 %) »), and « dérive » in words with an icon
+     above 20 %; open missions without baseline are counted and summed, never given a ratio;
+  3. each project's share of the week's attention (shares add up to 100 %; six projects by total
+     minutes, then « autres » as a filled neutral and « hors registre » as an outlined one in text ink (dashed frame when observed); the week's leading project is
+     written out);
+  4. minutes by kind per week, one fixed colour per kind (« installation », rare, is the outlined
+     neutral, « autre type » the filled one).
+  Estimated minutes are solid, observed minutes hatched: never in the same mark. A `stats` block
+  published by an older `bin/aw` keeps every text section and says the charts need a republish.
 - Open decisions, review attempts by reviewer kind, live workers (Herdr state).
 - Without a reliable source a metric reads « indisponible » with the reason: abandoned missions (no
   such status), mean duration of done missions (no open/close times), wait of closed decisions,

@@ -44,7 +44,7 @@ compte. Prépare tout ce qui est déjà autorisé avant de poser la moindre ques
 | `missions.local.toml` | missions : objectif, hypothèses, étapes + dépendances, responsable, version en revue, prochaine action, décisions |
 | `state/transitions.local.toml` | registre en ajout seul des versions d'artefacts traitées (`bin/aw ack` uniquement) |
 | `state/attention.local.toml` | les minutes du propriétaire (`bin/aw attention add`) + références |
-| `bin/aw` | `check`, `point [--json]` (lecture seule), `ack`, `agent-check`, `attention add/summary`, `review-status`, `review-log`, `codex-signal`, `herdr …` (Herdr App, §4c) |
+| `bin/aw` | `check`, `point [--json]` (lecture seule), `ack`, `agent-check`, `attention add/summary/baseline`, `review-status`, `review-log`, `codex-signal`, `herdr …` (Herdr App, §4c) |
 | `herdr-app/` | layouts TiPunch (`tipunch-native`, repli `tipunch-mission`) et mods `tp-*` pour Herdr App, avec `install.sh` (§4c) |
 | `.amw-herdr.json` | données des panneaux générées par `bin/aw` (`check`, `ack`, `herdr publish`) ; ignoré par git, jamais édité à la main |
 | `state/reviews.local.toml` | registre en ajout seul des tentatives de revue (relecteur, cycle, SHA, raison, statut) |
@@ -390,6 +390,16 @@ Après chaque interaction avec le propriétaire : `bin/aw attention add <mission
 review, decision, manual_fix, context_recovery, install. Le temps de calcul et d'attente
 ne compte jamais. `bin/aw attention summary` donne le ratio. Au-delà de 20 % : nomme
 l'étape à automatiser ou la décision à grouper ; conserve les validations nécessaires.
+
+**Baseline au cadrage** (règle du propriétaire 2026-12-18) : quand tu cadres une nouvelle mission,
+enregistre une baseline estimée, les minutes actives du propriétaire pour le même résultat sans le
+workflow : `bin/aw attention baseline <mission> <minutes> --basis "<comment c'est estimé>"` (écrit
+une entrée `[[baselines]]`, `estimated = true` ; refusé si la mission en a déjà une, la corriger à
+la main dans `state/attention.local.toml`). Le ratio et la dérive ne sont calculés que pour les
+missions avec baseline : n'en invente jamais une pour une mission passée. `bin/aw check` avertit
+pour une mission ouverte datée du 2026-12-18 ou après sans baseline. Le dialogue Statistiques
+(`tp-stats`) trace l'attention hebdomadaire, les projets ouverts face à l'objectif de 20 %, le
+poids hebdomadaire de chaque projet et les minutes par type.
 
 ## 7. Projets
 

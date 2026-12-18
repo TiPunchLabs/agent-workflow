@@ -56,16 +56,17 @@ STEP_STATUSES = {
     "blocked",
 }
 CRITERION_STATUSES = {"pending", "passed", "failed"}
-ATTENTION_KINDS = {
+ATTENTION_KIND_ORDER = (
     "framing",
     "exchange",
-    "copy_paste",
-    "review",
     "decision",
+    "review",
     "manual_fix",
+    "copy_paste",
     "context_recovery",
     "install",
-}
+)
+ATTENTION_KINDS = set(ATTENTION_KIND_ORDER)
 VERDICT_RE = re.compile(
     r"(?im)^(?:-\s*)?verdict\s*:\s*\**\s*(PASS_WITH_RESERVATIONS|CHANGES_REQUESTED|PASS|PARTIAL|BLOCKED|FAIL|NOT_VERIFIED)"
 )
@@ -195,6 +196,7 @@ def cmd_check(_: argparse.Namespace) -> int:
     if not Path(pilot.get("folder", "")).is_dir():
         errors.append("pilot.folder missing or not a directory")
     projects = projects_by_id()
+    baselined = {b.get("mission") for b in load(ATTENTION).get("baselines", [])}
     for pid, p in projects.items():
         for key in ("path",):
             if not Path(p.get(key, "")).is_dir():
@@ -227,6 +229,16 @@ def cmd_check(_: argparse.Namespace) -> int:
                     errors.append(f"mission {mid} step {s['id']}: unknown dependency {dep}")
         if m.get("status") != "done" and not m.get("next_action"):
             warnings.append(f"mission {mid}: active without next_action")
+        day = mission_day(mid)
+        if (
+            m.get("status") != "done"
+            and day is not None
+            and day >= BASELINE_RULE_DAY
+            and mid not in baselined
+        ):
+            warnings.append(
+                f"mission {mid}: no attention baseline (bin/aw attention baseline {mid} <minutes>)"
+            )
         crit_ids: set[str] = set()
         for c in m.get("criteria", []):
             cid = c.get("id", "?")
@@ -430,7 +442,31 @@ def cmd_agent_check(args: argparse.Namespace) -> int:
 
 
 def cmd_attention(args: argparse.Namespace) -> int:
-    """Log or summarize the owner's active minutes."""
+    """Log or summarize the owner's active minutes, or record a mission's baseline at framing."""
+    if args.action == "baseline":
+        # `attention baseline <mission> <minutes>`: the minutes land in the `kind` slot.
+        minutes = finite_number(args.kind)
+        if not args.mission or minutes is None or minutes <= 0 or args.minutes is not None:
+            print("usage: aw attention baseline <mission> <minutes> --basis TEXT", file=sys.stderr)
+            return 2
+        if not args.basis:
+            print("--basis is required: how the estimate was made", file=sys.stderr)
+            return 2
+        if any(b.get("mission") == args.mission for b in load(ATTENTION).get("baselines", [])):
+            print(
+                f"{args.mission} already has a baseline; the ledger is append-only "
+                "(edit state/attention.local.toml by hand to correct it)",
+                file=sys.stderr,
+            )
+            return 2
+        append_entry(
+            ATTENTION,
+            "baselines",
+            {"mission": args.mission, "minutes": minutes, "estimated": True, "basis": args.basis},
+        )
+        print("RECORDED")
+        auto_publish()
+        return 0
     if args.action == "add":
         if args.kind not in ATTENTION_KINDS:
             print(f"kind must be one of {sorted(ATTENTION_KINDS)}", file=sys.stderr)
@@ -965,6 +1001,183 @@ def ledger(path: Path, table: str, key: str) -> list[dict[str, Any]]:
     return rows
 
 
+ATTENTION_TARGET = 0.2  # owner's active time per mission ≤ 20 % of its baseline (CLAUDE.md §6)
+BASELINE_RULE_DAY = dt.date(
+    2026, 12, 18
+)  # « baseline at framing »: missions framed from this day on
+SERIES_PROJECT_SLOTS = 6  # + « autres » + « hors registre » = 8 categorical slots
+OTHERS, OUTSIDE = "autres", "hors registre"
+OTHER_KIND = "other"  # a hand-edited kind outside ATTENTION_KINDS (`attention add` refuses them)
+
+
+def week_range(first: str, last: str) -> list[str]:
+    """Every ISO week label from first to last inclusive, so a curve never skips an empty week."""
+    y, w = (int(x) for x in first.split("-W"))
+    day = dt.date.fromisocalendar(y, w, 1)
+    out: list[str] = []
+    while (label := iso_week(day)) <= last:
+        out.append(label)
+        day += dt.timedelta(days=7)
+    return out
+
+
+def shares(values: dict[str, float]) -> dict[str, float]:
+    """Percent shares in tenths that sum to exactly 100.0 (largest remainder); {} when the total is 0."""
+    total = sum(values.values())
+    if not math.isfinite(total):
+        raise StatsError("aggregate")
+    if total <= 0:
+        return {}
+    raw = {k: v / total * 1000 for k, v in values.items()}
+    out = {k: math.floor(r) for k, r in raw.items()}
+    rest = 1000 - sum(out.values())
+    for k in sorted(raw, key=lambda k: (-(raw[k] - out[k]), k))[:rest]:
+        out[k] += 1
+    return {k: n / 10 for k, n in out.items()}
+
+
+def attention_series(
+    rows: list[tuple[str, str, str | None, str, str, float]],
+    baselines: dict[str, float],
+    pop: list[dict[str, Any]],
+    minutes_of: dict[str, dict[str, float]],
+) -> dict[str, Any]:
+    """Weekly attention series for the Statistics charts (mission 2026-12-18-attention-charts).
+
+    rows: (week, mission, project or None outside the registry, kind, "estimated"|"observed", minutes),
+    timed entries only. minutes_of: every entry's minutes per registry mission, timed or not, so the
+    project ratios match `attention summary`.
+    Estimated and observed minutes stay apart in every bucket; shares are over both.
+    """
+
+    def pair() -> dict[str, float]:
+        return {"estimated_minutes": 0.0, "observed_minutes": 0.0}
+
+    totals: dict[str, float] = {}
+    for _, _, project, _, _, mins in rows:
+        if project is not None:
+            totals[project] = totals.get(project, 0.0) + mins
+    ranked = sorted(totals, key=lambda p: (-totals[p], p))
+    shown = ranked[:SERIES_PROJECT_SLOTS]
+    folded = ranked[SERIES_PROJECT_SLOTS:]
+
+    def key_of(project: str | None) -> str:
+        if project is None:
+            return OUTSIDE
+        return project if project in shown else OTHERS
+
+    project_keys = (
+        shown
+        + ([OTHERS] if folded else [])
+        + ([OUTSIDE] if any(r[2] is None for r in rows) else [])
+    )
+    present = {r[3] for r in rows}
+    kind_keys = [k for k in ATTENTION_KIND_ORDER if k in present] + (
+        [OTHER_KIND] if present - ATTENTION_KINDS else []
+    )
+    weeks_of: dict[str, set[str]] = {}
+    for week, mid, *_ in rows:
+        if mid in baselines:
+            weeks_of.setdefault(mid, set()).add(week)
+    labels = week_range(min(r[0] for r in rows), max(r[0] for r in rows)) if rows else []
+    weekly: dict[str, dict[str, Any]] = {
+        w: {
+            "week": w,
+            **pair(),
+            "projects": {k: pair() for k in project_keys},
+            "kinds": {k: pair() for k in kind_keys},
+            "objective": None,
+            "raw": {},
+        }
+        for w in labels
+    }
+    for week, mid, project, kind, split, mins in rows:
+        w = weekly[week]
+        w[f"{split}_minutes"] += mins
+        w["projects"][key_of(project)][f"{split}_minutes"] += mins
+        w["kinds"][kind if kind in ATTENTION_KINDS else OTHER_KIND][f"{split}_minutes"] += mins
+        raw = project or OUTSIDE
+        w["raw"][raw] = w["raw"].get(raw, 0.0) + mins
+        if mid in baselines:
+            o = w["objective"] or {"missions": [], **pair(), "budget": 0.0}
+            o[f"{split}_minutes"] += mins
+            if mid not in o["missions"]:
+                o["missions"].append(mid)
+                o["budget"] += ATTENTION_TARGET * baselines[mid] / len(weeks_of[mid])
+            w["objective"] = o
+    for w in weekly.values():
+        for side in (w, *w["projects"].values(), *w["kinds"].values()):
+            for k in ("estimated_minutes", "observed_minutes"):
+                side[k] = round(side[k], 1)
+        w["project_shares"] = shares(
+            {k: v["estimated_minutes"] + v["observed_minutes"] for k, v in w["projects"].items()}
+        )
+        # The week's leading project, never folded, so « autres » cannot hide what drove the week.
+        raw = w.pop("raw")
+        top = min(raw, key=lambda k: (-raw[k], k)) if raw else None
+        w["leader"] = {"project": top, "share": shares(raw)[top]} if top and raw[top] > 0 else None
+        if w["objective"]:
+            w["objective"] = {
+                "missions": len(w["objective"]["missions"]),
+                "estimated_minutes": round(w["objective"]["estimated_minutes"], 1),
+                "observed_minutes": round(w["objective"]["observed_minutes"], 1),
+                "budget": round(w["objective"]["budget"], 1),
+            }
+
+    # Projects with an open mission. Their ratio covers every mission with a baseline, open or
+    # done, so a drift stays visible after the mission closes; « sans baseline » counts open ones.
+    open_projects = {m["project"] for m in pop if m.get("status") != "done"}
+    by_project: dict[str, dict[str, Any]] = {}
+    for m in pop:
+        done = m.get("status") == "done"
+        if m["project"] not in open_projects or (done and m["id"] not in baselines):
+            continue
+        p = by_project.setdefault(
+            m["project"],
+            {
+                "project": m["project"],
+                "active_missions": 0,
+                "with_baseline": {"missions": 0, "baseline": 0.0, **pair()},
+                "without_baseline": {"missions": 0, **pair()},
+            },
+        )
+        p["active_missions"] += 0 if done else 1
+        used = minutes_of.get(m["id"], pair())
+        side = p["with_baseline"] if m["id"] in baselines else p["without_baseline"]
+        side["missions"] += 1
+        for k in ("estimated_minutes", "observed_minutes"):
+            side[k] += used[k]
+        if m["id"] in baselines:
+            side["baseline"] += baselines[m["id"]]
+    projects_vs: list[dict[str, Any]] = []
+    for p in by_project.values():
+        b = p["with_baseline"]
+        for side in (b, p["without_baseline"]):
+            for k in ("estimated_minutes", "observed_minutes"):
+                side[k] = round(side[k], 1)
+        if b["missions"]:
+            used = b["estimated_minutes"] + b["observed_minutes"]
+            b["budget"] = round(ATTENTION_TARGET * b["baseline"], 1)
+            b["ratio"] = round(used / b["baseline"], 3)
+            b["drift"] = used > ATTENTION_TARGET * b["baseline"]
+        projects_vs.append(p)
+    projects_vs.sort(
+        key=lambda p: (
+            p["with_baseline"]["missions"] == 0,
+            -p["with_baseline"].get("ratio", 0),
+            p["project"],
+        )
+    )
+    return {
+        "target": ATTENTION_TARGET,
+        "project_keys": project_keys,
+        "folded_projects": sorted(folded),
+        "kind_keys": kind_keys,
+        "weekly": [weekly[w] for w in labels],
+        "projects": projects_vs,
+    }
+
+
 def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Deterministic statistics from the registry and ledgers (stats-spec.md R1-R9).
 
@@ -1023,6 +1236,8 @@ def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -
     }
     weeks: dict[str, dict[str, Any]] = {}
     minutes_of: dict[str, float] = {}
+    series_rows: list[tuple[str, str, str | None, str, str, float]] = []
+    split_of: dict[str, dict[str, float]] = {}
     for e in entries:
         mins = finite_number(e.get("minutes", 0))
         if mins is None:
@@ -1044,6 +1259,16 @@ def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -
             w["entries"] += 1
             w["minutes"] += mins
             w[f"{split}_minutes"] += mins
+            series_rows.append(
+                (
+                    iso_week(t.date()),
+                    mid,
+                    ids[mid]["project"] if mid in ids else None,
+                    str(e.get("kind", "")),
+                    split,
+                    mins,
+                )
+            )
             if mid in ids and (mid not in last or t > last[mid][0]):
                 last[mid] = (t, e["at"])
         if mid in ids:
@@ -1051,6 +1276,9 @@ def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -
             per_project[ids[mid]["project"]]["attention_minutes"] += mins
             per_project[ids[mid]["project"]][f"attention_{split}_minutes"] += mins
             minutes_of[mid] = minutes_of.get(mid, 0.0) + mins
+            split_of.setdefault(mid, {"estimated_minutes": 0.0, "observed_minutes": 0.0})[
+                f"{split}_minutes"
+            ] += mins
         else:
             u = att["unattributed"]
             u["entries"] += 1
@@ -1060,21 +1288,22 @@ def stats_block(ms: list[dict[str, Any]], projects: dict[str, dict[str, Any]]) -
     att["unattributed"]["missions"].sort()
     att["by_week"] = [weeks[w] for w in sorted(weeks)]
     baselines = ledger(ATTENTION, "baselines", "attention")
-    for b in baselines:
+    base_of: dict[str, float] = {}
+    for b in baselines:  # the last baseline of a mission wins, as in `attention summary`
         mid = b.get("mission", "")
         if mid in ids and b.get("minutes"):
             base = finite_number(b["minutes"])
             if base is None:
                 raise StatsError("baselines.minutes")
-            used = minutes_of.get(mid, 0.0)
-            att["ratio"].append(
-                {
-                    "mission": mid,
-                    "minutes": used,
-                    "baseline": base,
-                    "ratio": round(used / base, 3),
-                }
-            )
+            base_of.pop(mid, None)
+            if base > 0:
+                base_of[mid] = base
+    for mid, base in base_of.items():
+        used = minutes_of.get(mid, 0.0)
+        att["ratio"].append(
+            {"mission": mid, "minutes": used, "baseline": base, "ratio": round(used / base, 3)}
+        )
+    att["series"] = attention_series(series_rows, base_of, pop, split_of)
     if not att["ratio"]:
         unavailable["attention_ratio"] = (
             f"{len(baselines)} baseline(s), aucune rattachée à une mission"
@@ -1675,12 +1904,13 @@ def main() -> int:
     p.add_argument("--cwd")
     p.set_defaults(func=cmd_agent_check)
     p = sub.add_parser("attention", help="log or summarize human attention")
-    p.add_argument("action", choices=["add", "summary"])
+    p.add_argument("action", choices=["add", "summary", "baseline"])
     p.add_argument("mission", nargs="?")
     p.add_argument("kind", nargs="?")
     p.add_argument("minutes", nargs="?")
     p.add_argument("--note")
     p.add_argument("--estimated", action="store_true")
+    p.add_argument("--basis", help="baseline: how the estimate was made")
     p.set_defaults(func=cmd_attention)
     p = sub.add_parser("review-status", help="before a review: REUSE (10), ACTIVE (11) or NONE (0)")
     p.add_argument("mission")

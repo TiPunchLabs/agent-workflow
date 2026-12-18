@@ -307,6 +307,7 @@ herdr pane run "$P" bin/aw-watch   # notification Herdr à chaque nouveau report
 bin/aw check                 # registres + chemins
 bin/aw point                 # ce que le pilote rapporterait
 bin/aw attention summary     # minutes du propriétaire vs référence
+bin/aw attention baseline <mission> <minutes> --basis "…"   # baseline au cadrage
 bin/aw herdr status          # rôles Herdr App (exit 1 sauf un unique pilote vivant)
 herdr-app/install.sh --check # layout installé vs herdr-app/
 ```

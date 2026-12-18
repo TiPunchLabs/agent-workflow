@@ -1,5 +1,6 @@
 # Owner's active attention. Copy to state/attention.local.toml (gitignored).
-# Entries are appended by `bin/aw attention add`; baselines are edited by hand.
+# Entries are appended by `bin/aw attention add`; a baseline is recorded at framing with
+# `bin/aw attention baseline <mission> <minutes> --basis "…"` (one per mission; correct it by hand).
 # Counted: framing, exchanges, copy-paste, reviews, decisions, manual fixes, context recovery.
 # Not counted: compute or waiting time.
 # transitions.local.toml and reviews.local.toml need no example: bin/aw creates them
