@@ -293,6 +293,12 @@ only the S4 entries open it); remove it with `trash ~/.config/herdr-app/mods/tp-
 publication (`check`, `ack`, `attention add`, `review-log`, `herdr publish|focus|say`), computed
 from `missions.local.toml` and the `state/` ledgers. No model call, no new file, no collector.
 
+Size: drag the bottom-right corner, or pick « normale » (760 px, the former size), « large » or
+« plein écran » in the header; minimum 760 × 360 px, at most the window less 12 px; the charts
+follow the width. Herdr App sizes a dialog only when it opens, so `tp-stats` opens frameless over
+the whole window and draws its own panel; a press beside the panel, Esc or × close it as before.
+The size lasts while the dialog is open.
+
 - Open, done and abandoned missions; open missions with « ouverte le <date> (N j) » (the date
   prefix of the mission id, day precision) and the last recorded activity (latest instant in the
   ledgers), never a « duration »; missions per project.

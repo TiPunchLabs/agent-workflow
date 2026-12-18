@@ -3,7 +3,8 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, theme, props, closeOverlay} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, followData, statsView, chartMode, CHART_PALETTE,
-  CHART_STATUS, CHART_NOTE_INK_LIGHT, frNum, markTop as boxTop} from "./amw.js";
+  CHART_STATUS, CHART_NOTE_INK_LIGHT, frNum, markTop as boxTop, STATS_SIZES, statsSize,
+  dragStatsSize, clampStatsSize, chartsLayout} from "./amw.js";
 
 /*
  * AMW statistics (S4, F04/F05): a dialog opened by `mod.open {name: "tp-stats"}` from the palette
@@ -14,8 +15,9 @@ import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, followData, st
 
 const TICK_MS = 60000;
 const BAR_W = 220;
-const PLOT_W = 600, PLOT_H = 140, AXIS_W = 48, PLOT_PAD = 28;
-const STACK_W = 400;
+const PLOT_H = 140, AXIS_W = 48, PLOT_PAD = 28;
+// Chart widths follow the dialog's size preset; set at the start of each render (one dialog at a time).
+let PLOT_W = 600, STACK_W = 400, CHART_BAR_W = 220;
 
 function current() {
   const space = spaces().find(s => s.active);
@@ -180,14 +182,14 @@ function projectsChart(t, p, colors) {
   const out = v_flex().gap(4);
   if (!p.rows.length) return out.child(empty(t, "Aucun projet avec une mission ouverte."));
   for (const r of p.rows) {
-    const track = div().relative().w(BAR_W).h(12).flex_none();
+    const track = div().relative().w(CHART_BAR_W).h(12).flex_none();
     if (r.baselined) {
       track.child(h_flex().gap(2).absolute().top(2).left(0)
-        .when(r.estimated > 0, e => e.child(mark(colors[0], "estimated", Math.round(BAR_W * r.estShare), 8)))
-        .when(r.observed > 0, e => e.child(mark(colors[0], "observed", Math.round(BAR_W * r.obsShare), 8))));
-      track.child(div().absolute().top(0).left(Math.min(BAR_W - 2, Math.round(BAR_W * r.budgetShare))).w(2).h(12).bg(t.foreground));
+        .when(r.estimated > 0, e => e.child(mark(colors[0], "estimated", Math.round(CHART_BAR_W * r.estShare), 8)))
+        .when(r.observed > 0, e => e.child(mark(colors[0], "observed", Math.round(CHART_BAR_W * r.obsShare), 8))));
+      track.child(div().absolute().top(0).left(Math.min(CHART_BAR_W - 2, Math.round(CHART_BAR_W * r.budgetShare))).w(2).h(12).bg(t.foreground));
     } else {
-      track.child(div().absolute().top(5).left(0).w(BAR_W).h(1).bg(t.border));
+      track.child(div().absolute().top(5).left(0).w(CHART_BAR_W).h(1).bg(t.border));
     }
     const status = !r.baselined ? text(r.without, 11, t.dim).truncate()
       : h_flex().gap(5).items_center()
@@ -244,6 +246,22 @@ function chartsSection(t, ch) {
   out.child(legend(t, ch.kinds.keys, colors, ch.hasObserved));
   out.child(stackChart(t, ch.kinds.rows, colors, STACK_W, r => r.total));
   return out;
+}
+
+/** Size presets (owner request A2): set the panel size in place; the matching one is highlighted. */
+function sizeButtons(t, box, viewport, pick) {
+  const row = h_flex().gap(4).items_center().flex_none().child(text("taille", 11, t.dim).mr(2));
+  for (const [id, label] of STATS_SIZES) {
+    const preset = statsSize(id, viewport.width, viewport.height);
+    const on = preset.width === box.width && preset.height === box.height;
+    row.child(div().id("size-" + id).flex_none().px(7).py(2).text_size(11).rounded(4).border(1)
+      .border_color(on ? t.foreground : t.border).text_color(on ? t.foreground : t.muted)
+      .hover(st => st.bg(t.hover).text_color(t.foreground)).cursor_pointer().role("button")
+      .accessibility_label("taille " + label).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => pick(preset, cx))
+      .child(label));
+  }
+  return row;
 }
 
 function action(t, id, label, fn) {
@@ -353,10 +371,19 @@ export default class Stats extends View {
     const data = state?.data || null;
     const v = statsView(data, Date.now());
     const members = r ? r.members : [];
+    const viewport = globalThis.window?.viewport_size?.() || {width: 0, height: 0};
+    // The panel size lives in this view while the dialog is open (owner request A2).
+    this.box = this.box ? clampStatsSize(this.box.width, this.box.height, viewport.width, viewport.height)
+      : statsSize("normal", viewport.width, viewport.height);
+    const box = this.box;
+    ({plotW: PLOT_W, stackW: STACK_W, barW: CHART_BAR_W} = chartsLayout(box.width));
+    const overlay = props()?.overlay;
+    const pick = (size, c) => { this.box = size; c.notify(); };
     const header = h_flex().gap(10).items_center().px(20).py(12).border_b(1).border_color(t.border)
       .child(text("STATISTIQUES AMW", 15, t.foreground).font_semibold().flex_none())
-      .child(text(v.state === "ok" ? "registre publié · calcul déterministe" : "", 12, t.muted).flex_1())
-      .child(action(t, "close", "×", () => closeOverlay(props()?.overlay)));
+      .child(text(v.state === "ok" ? "registre publié · calcul déterministe" : "", 12, t.muted).flex_1().min_w_0().truncate())
+      .child(sizeButtons(t, box, viewport, pick))
+      .child(action(t, "close", "×", () => closeOverlay(overlay)));
     let body;
     if (!space) body = text("Ouvrir un espace.", 14, t.muted);
     else if (!state) body = text(root ? "Lecture…" : "Aucun pilote : pas de données.", 14, t.muted);
@@ -367,9 +394,28 @@ export default class Stats extends View {
     else body = this.body(t, v, members);
     const footer = h_flex().px(20).py(8).border_t(1).border_color(t.border)
       .child(text("Analyse plus poussée : demande-la au pilote dans son terminal · Échap ferme", 12, t.dim));
-    return v_flex().id("root").size_full().bg(t.chrome)
+    // Corner handle: a press starts the drag; window-level moves follow the pointer even off the panel.
+    const grip = div().id("resize").absolute().right(0).bottom(0).w(18).h(18).cursor_nwse_resize()
+      .accessibility_label("redimensionner")
+      .on_mouse_down("left", (e, c) => { c.stop_propagation(); this.drag = {x: e.position.x, y: e.position.y, ...box}; })
+      .child(paint(PathBuilder.stroke(1.5).move_to(16, 6).line_to(6, 16).move_to(16, 11).line_to(11, 16).build(), t.muted));
+    const panel = v_flex().id("panel").relative().w(box.width).h(box.height).flex_none().bg(t.chrome)
+      .rounded(8).border(1).border_color(t.border).shadow_lg().overflow_hidden()
+      .on_mouse_down("left", (_e, c) => c.stop_propagation())
       .child(header)
       .child(div().id("stats-scroll").flex_1().min_h_0().overflow_y_scrollbar().px(20).py(14).child(body))
-      .child(footer);
+      .child(footer.child(text("coin ↘ : redimensionner", 11, t.dim).ml_auto()))
+      .child(grip);
+    // Frameless over the whole window: a press beside the panel closes it, as beside a dialog.
+    return div().id("root").size_full().flex().items_center().justify_center()
+      .on_mouse_down("left", () => { if (!this.drag) closeOverlay(overlay); })
+      .on_window_mouse_move((e, c) => {
+        if (!this.drag) return;
+        if (e.pressed_button !== "left") { this.drag = null; return; }
+        this.box = dragStatsSize(this.drag, e.position.x, e.position.y, viewport.width, viewport.height);
+        c.notify();
+      })
+      .on_window_mouse_up("left", () => { this.drag = null; })
+      .child(panel);
   }
 }

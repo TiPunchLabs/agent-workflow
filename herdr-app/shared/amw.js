@@ -996,6 +996,44 @@ export function contrast(a, b) {
   return (x + 0.05) / (y + 0.05);
 }
 
+/*
+ * Statistics dialog size (owner request 2026-12-18, step A2). Herdr App sizes a dialog once, when it
+ * opens, with no resize handle and no runtime size change. tp-stats therefore opens frameless over
+ * the whole window and draws its own panel, whose size the owner drags (corner) or picks (presets).
+ */
+export const STATS_MIN_W = 760, STATS_MIN_H = 360, STATS_MARGIN = 12;
+export const STATS_SIZES = [["normal", "normale"], ["large", "large"], ["full", "plein écran"]];
+
+/** The panel size {width, height} clamped to the minimum and to a vw × vh window (12 px margin). */
+export function clampStatsSize(width, height, vw, vh) {
+  const maxW = Math.max(STATS_MIN_W, (Number(vw) || 0) - 2 * STATS_MARGIN);
+  const maxH = Math.max(STATS_MIN_H, (Number(vh) || 0) - 2 * STATS_MARGIN);
+  const fit = (v, lo, hi) => Math.round(Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo)));
+  return {width: fit(width, STATS_MIN_W, maxW), height: fit(height, STATS_MIN_H, maxH)};
+}
+
+/** Panel size of a preset in a vw × vh window: normale = the former dialog (760 px wide). */
+export function statsSize(id, vw, vh) {
+  const h = Math.round((Number(vh) || 0) * 0.85);
+  if (id === "large") return clampStatsSize(Math.min(1280, Math.round((Number(vw) || 0) * 0.75)), h, vw, vh);
+  if (id === "full") return clampStatsSize(Number(vw) || 0, Number(vh) || 0, vw, vh);
+  return clampStatsSize(STATS_MIN_W, h, vw, vh);
+}
+
+/**
+ * A corner drag: the panel is centred, so the corner follows the pointer when the size changes by
+ * twice the pointer's move. `start` = {x, y, width, height} at the press.
+ */
+export function dragStatsSize(start, x, y, vw, vh) {
+  return clampStatsSize(start.width + 2 * (x - start.x), start.height + 2 * (y - start.y), vw, vh);
+}
+
+/** Chart widths for a dialog `width` px wide (20 px padding each side); at 760 px, the original sizes. */
+export function chartsLayout(width) {
+  const content = Math.max(STATS_MIN_W, width) - 40;
+  return {plotW: content - 120, stackW: content - 320, barW: Math.round(220 + (content - 720) * 0.4)};
+}
+
 /** Top of a size-px mark centred on value v, clamped so the whole box stays inside a plotH-px plot. */
 export function markTop(v, max, plotH, size = 8) {
   const y = plotH - (v / max) * plotH;

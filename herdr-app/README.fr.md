@@ -303,6 +303,12 @@ retour arrière (inutilisé : seules les entrées S4 l'ouvrent) ; le retirer ave
 `missions.local.toml` et les ledgers de `state/`. Aucun appel de modèle, aucun nouveau fichier,
 aucun collecteur.
 
+Taille : faire glisser le coin bas-droit, ou choisir « normale » (760 px, l'ancienne taille),
+« large » ou « plein écran » dans l'en-tête ; minimum 760 × 360 px, au plus la fenêtre moins
+12 px ; les graphiques suivent la largeur. Herdr App ne dimensionne un dialogue qu'à son ouverture :
+`tp-stats` s'ouvre donc sans cadre sur toute la fenêtre et dessine son propre panneau ; un clic à
+côté du panneau, Échap ou × le ferment comme avant. La taille dure tant que le dialogue est ouvert.
+
 - Missions ouvertes, terminées, abandonnées ; missions ouvertes avec « ouverte le <date> (N j) »
   (préfixe date de l'id, au jour près) et la dernière activité enregistrée (instant le plus récent
   des ledgers), jamais une « durée » ; missions par projet.
