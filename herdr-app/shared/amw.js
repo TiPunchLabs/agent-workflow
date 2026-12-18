@@ -1303,10 +1303,10 @@ export const isDetached = p => p?.detached === true;
  * the native name below. The fallbacks reproduce the historical look under themes/tipunch-ink.json
  * and keep any other theme (ink, graphite, paper…) usable. Text roles are attentionText, danger…;
  * attention and onAttention are a fill and the text on it (orange is under 3:1 as text on Light).
+ * canvas, surface, raised, hover and selected are native names every theme carries: read as is.
  */
 export const ROLE_FALLBACK = {
-  canvas: "canvas", surface: "chrome", raised: "raised", text: "foreground", secondary: "muted",
-  rule: "border", hover: "hover", selected: "selected", primary: "solid", onPrimary: "solid_foreground",
+  text: "foreground", secondary: "muted", rule: "border", primary: "solid", onPrimary: "solid_foreground",
   link: "accent", focus: "ring", attention: "blocked", attentionText: "blocked", onAttention: "chrome",
   success: "done", danger: "blocked", review: "accent", warning: "working", brandSeparator: "dim",
 };
@@ -1319,10 +1319,52 @@ export function role(t, name) {
   return (native && t?.[native]) || t?.foreground;
 }
 
+/** Style of a theme name: "tipunch" for the historical theme, "papier" for any other. */
+export const THEME_STYLE = {default: "papier", themes: {"tipunch-ink": "tipunch"}};
+
+export function styleOf(themeName) {
+  return THEME_STYLE.themes[themeName] || THEME_STYLE.default;
+}
+
 /** The identity of a brand descriptor (mods/tp-brand/brand.js) for the active theme's name. */
 export function identityFor(brand, themeName) {
-  const key = brand?.themes?.[themeName] || brand?.default;
-  return brand?.identities?.[key] || null;
+  return brand?.identities?.[styleOf(themeName)] || null;
+}
+
+/*
+ * Per-element type of the Papier charter (L2), by kind: title, group (block and card headings),
+ * body, code (ids, addresses, paths). Only the vendored faces (mods/tp-brand/fonts: Anton 400,
+ * Barlow Condensed 700, Barlow Semi Condensed 500) and JetBrains Mono (shipped with Herdr App).
+ * The historical style has none: elements keep the layout's ui_font, as before (PD-3).
+ */
+export const TYPE = {
+  papier: {
+    title: {family: "Anton", weight: 400},
+    group: {family: "Barlow Condensed", weight: 700},
+    body: {family: "Barlow Semi Condensed", weight: 500},
+    code: {family: "JetBrains Mono", weight: 400},
+  },
+};
+
+export function typeFor(themeName) {
+  return TYPE[styleOf(themeName)] || null;
+}
+
+/** Sets the family and weight of `kind` from `type` on `el`; `el` unchanged when type is null. */
+export function typeset(el, type, kind) {
+  const f = type?.[kind];
+  return f ? el.font_family(f.family).font_weight(f.weight) : el;
+}
+
+/*
+ * PD-9: attention orange is for human decisions. Items of these kinds ask the owner to decide or
+ * to unblock; pilot messages alone do not. "dialog" (an agent stopped on a permission or trust
+ * dialog) is included: zone 02 already marks it strong, and only the owner may answer it.
+ */
+export const DECISION_KINDS = new Set(["decision", "awaiting_decision", "blocked", "owner", "dialog"]);
+
+export function needsDecision(items) {
+  return (items || []).some(i => DECISION_KINDS.has(i?.kind));
 }
 
 /**

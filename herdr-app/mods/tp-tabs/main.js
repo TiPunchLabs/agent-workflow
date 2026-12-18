@@ -1,6 +1,7 @@
 import {View, div} from "gpui-kit";
 import {h_flex} from "gpui-base";
-import {layout, run, theme} from "herdr";
+import {layout, run, theme, settings} from "herdr";
+import {role, typeFor, typeset} from "./amw.js";
 
 // Header of the tipunch-native context stack. The built-in "tabs" strip labels children
 // "1", "2"… (sandbox probe V3, herdr-app 0.1.20), so this strip names them.
@@ -25,10 +26,10 @@ export default class ContextTabs extends View {
     const stack = find(layout(), STACK);
     const tabs = (stack?.children ?? []).filter(c => c?.id && !c.hidden).map(c => [c.id, LABELS[c.id] || c.id]);
     const active = stack?.active || tabs[0]?.[0];
-    const bar = h_flex().size_full().bg(t.chrome).px(10).gap(2).items_end().border_b(1).border_color(t.border);
+    const bar = typeset(h_flex(), typeFor(settings().theme), "body").size_full().bg(t.chrome).px(10).gap(2).items_end().border_b(1).border_color(t.border);
     for (const [id, label] of tabs) {
       const on = id === active;
-      bar.child(div().id("tab-" + id).px(10).py(5).text_size(12).border_b(2).border_color(on ? t.accent : t.chrome)
+      bar.child(div().id("tab-" + id).px(10).py(5).text_size(12).border_b(2).border_color(on ? role(t, "link") : t.chrome)
         .text_color(on ? t.foreground : t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
         .role("tab").accessibility_label("Onglet " + label)
         .on_click(() => run("layout.select", {stack: STACK, child: id})).child(label));

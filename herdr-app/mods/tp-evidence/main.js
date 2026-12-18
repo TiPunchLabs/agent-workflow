@@ -1,9 +1,9 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, theme, props, shared} from "herdr";
+import {agents, spaces, terminals, readTextFile, theme, settings, props, shared} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, criteriaOverview, criteriaRatio,
-  followData, isNative, selectedMission, SELECTED_KEY} from "./amw.js";
+  followData, isNative, selectedMission, SELECTED_KEY, role, typeFor, typeset} from "./amw.js";
 
 const BAR_WIDTH = 72;
 
@@ -21,7 +21,7 @@ function choice(label, id, selected, action) {
 
 /** Sign and colour of a criterion status. */
 function mark(status, t) {
-  return status === "passed" ? ["✓", t.done] : status === "failed" ? ["×", t.blocked] : ["○", t.muted];
+  return status === "passed" ? ["✓", role(t, "success")] : status === "failed" ? ["×", role(t, "danger")] : ["○", t.muted];
 }
 
 /** Passed / failed / remaining share of a mission's criteria, as a thin bar. */
@@ -29,8 +29,8 @@ function progress(counts, t) {
   const px = n => Math.round(BAR_WIDTH * n / counts.total);
   const passed = px(counts.passed), failed = px(counts.failed);
   return h_flex().flex_none().w(BAR_WIDTH).h(4).bg(t.border)
-    .child(div().h(4).w(passed).bg(t.done))
-    .child(div().h(4).w(failed).bg(t.blocked));
+    .child(div().h(4).w(passed).bg(role(t, "success")))
+    .child(div().h(4).w(failed).bg(role(t, "danger")));
 }
 
 /** A stored panel choice, or `fallback` when storage is empty or unavailable. */
@@ -95,7 +95,7 @@ export default class EvidencePanel extends View {
     const view = criteriaOverview(data, missionId, todo);
     const native = isNative(props());
     // Native: the summary is routine (muted); lime stays on failed criteria (visual review 1 F1).
-    ui.child(line(view.summary, 13, native ? t.muted : view.totals.failed ? t.blocked : t.foreground));
+    ui.child(line(view.summary, 13, native ? t.muted : view.totals.failed ? role(t, "danger") : t.foreground));
     ui.child(h_flex().gap(6)
       .child(choice("À faire", "filter-todo", todo, (_e, cx) => this.setFilter("todo", cx)))
       .child(choice("Tout", "filter-all", !todo, (_e, cx) => this.setFilter("all", cx))));
@@ -109,7 +109,7 @@ export default class EvidencePanel extends View {
       // Native: only the selected mission is framed; the others are plain rows (visual review 1 F8).
       const box = native && !g.focused
         ? v_flex().px(8).py(6).gap(4).border_t(1).border_color(t.border)
-        : v_flex().p(8).gap(4).border(1).border_color(g.focused ? (native ? t.accent : t.foreground) : t.border);
+        : v_flex().p(8).gap(4).border(1).border_color(g.focused ? (native ? role(t, "link") : t.foreground) : t.border);
       // Every group keeps its heading and progress, framed or not (review 2 F4).
       box.child(line(name, 13, g.onHold ? t.muted : t.foreground))
         .child(h_flex().gap(8).items_center().child(progress(g.counts, t)).child(line(meta, 12, t.muted)));
@@ -128,11 +128,12 @@ export default class EvidencePanel extends View {
     const {space, root, mission: loadId, native, pilotMission} = current();
     const state = this.state?.key === JSON.stringify([root, loadId]) ? this.state : null;
     const missionId = native ? selectedMission(shared(SELECTED_KEY), pilotMission, state?.data).id : loadId;
-    const ui = v_flex().size_full().bg(t.chrome).p(16).gap(7).overflow_y_scrollbar();
-    ui.child(line("03 — VALIDATION", 12, t.foreground));
+    const type = typeFor(settings().theme);
+    const ui = typeset(v_flex().size_full().bg(t.chrome).p(16).gap(7).overflow_y_scrollbar(), type, "body");
+    ui.child(typeset(line("03 — VALIDATION", 12, t.foreground), type, "group"));
     if (!space) return ui.child("Ouvrir un espace projet.");
     if (!state) return ui.child(line("Lecture du dossier de mission…", 13, t.muted));
-    if (state.error) ui.child(line(state.error, 13, t.blocked));
+    if (state.error) ui.child(line(state.error, 13, role(t, "danger")));
     return this.overview(ui, t, state.data, missionId);
   }
 }

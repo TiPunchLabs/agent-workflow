@@ -1,9 +1,9 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex, TextView} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, theme, shared, layout} from "herdr";
+import {agents, spaces, terminals, readTextFile, theme, settings, shared, layout} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, activeMission, followData, selectedMission,
-  reportSources, SELECTED_KEY, POLL_MS} from "./amw.js";
+  reportSources, SELECTED_KEY, POLL_MS, typeFor, typeset} from "./amw.js";
 
 function current() {
   const space = spaces().find(s => s.active);
@@ -106,7 +106,8 @@ export default class Report extends View {
   render(cx) {
     this.sync(cx);
     const t = theme();
-    const ui = v_flex().size_full().bg(t.chrome).px(14).py(10).gap(8);
+    const type = typeFor(settings().theme);
+    const ui = typeset(v_flex().size_full().bg(t.chrome).px(14).py(10).gap(8), type, "body");
     const {r, root} = current();
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
     const sel = selectedMission(shared(SELECTED_KEY), r?.mission || "", state?.data || null);
@@ -135,7 +136,7 @@ export default class Report extends View {
       .cursor_pointer().role("button").on_click((_e, cx) => this.load(dir, cx)).child("Recharger"));
     ui.child(bar);
     if (!shown) return ui.child(line("Aucun report.md, review-N.md ni mission.md dans " + dir + ".", 13, t.muted));
-    ui.child(line(shown.path, 11, t.dim).min_w_0().truncate());
+    ui.child(typeset(line(shown.path, 11, t.dim), type, "code").min_w_0().truncate());
     ui.child(TextView.markdown("report-" + shown.key, shown.text).raw_html(false).selectable(true).scrollable(true)
       .flex_1().min_h_0().text_size(13)
       .on_link_click((url, cx) => {

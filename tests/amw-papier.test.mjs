@@ -7,7 +7,7 @@ import {readFileSync, readdirSync, existsSync} from "node:fs";
 
 register("./stubs/host-loader.mjs", import.meta.url);
 const stubs = await import("./stubs/host-stubs.mjs");
-const {role, ROLE_FALLBACK, identityFor, logoFor, contrast} = await import("../herdr-app/shared/amw.js");
+const {role, ROLE_FALLBACK, identityFor, logoFor, contrast, styleOf, typeFor, typeset, TYPE, needsDecision, DECISION_KINDS} = await import("../herdr-app/shared/amw.js");
 const {default: BRAND} = await import("../herdr-app/mods/tp-brand/brand.js");
 const {default: Brand} = await import("../herdr-app/mods/tp-brand/main.js");
 
@@ -97,9 +97,11 @@ test("role(): own key first, then the native fallback, then the foreground", () 
   const t = {foreground: "#111111", blocked: "#222222", attention: "#333333", chrome: "#444444"};
   assert.equal(role(t, "attention"), "#333333");
   assert.equal(role(t, "danger"), "#222222");
-  assert.equal(role(t, "surface"), "#444444");
+  assert.equal(role({...t, surface: "#555555"}, "surface"), "#555555", "a native name is read as is");
   assert.equal(role(t, "nope"), "#111111");
-  for (const native of Object.values(ROLE_FALLBACK)) assert.ok([...NATIVE, "chrome"].includes(native), native);
+  for (const native of Object.values(ROLE_FALLBACK)) assert.ok(NATIVE.includes(native), native);
+  // L2 tidy: no fallback entry for a name every theme carries natively (it would never apply).
+  for (const name of Object.keys(ROLE_FALLBACK)) assert.ok(!NATIVE.includes(name), name);
 });
 
 test("PD-7: identity per theme name, from the descriptor", () => {
@@ -108,6 +110,9 @@ test("PD-7: identity per theme name, from the descriptor", () => {
   assert.equal(identityFor(BRAND, "tipunch-ink").style, "tipunch");
   assert.equal(identityFor(BRAND, "graphite").style, "papier");
   assert.equal(identityFor(BRAND, undefined).style, "papier");
+  for (const [name, style] of [["papier-light", "papier"], ["papier-dark", "papier"], ["tipunch-ink", "tipunch"], ["ink", "papier"]]) {
+    assert.equal(styleOf(name), style, name);
+  }
 });
 
 test("P2: wordmark per mode with a quarter clearance, symbol alone under 24 px", () => {
@@ -138,6 +143,33 @@ test("PD-7: every asset the descriptor names exists, with the vendored fonts and
     assert.ok(existsSync(new URL("herdr-app/mods/tp-brand/fonts/" + f, root)), f);
   }
   for (const f of ["AMW-Dark.svg", "AMW-Light.svg", "Pli.svg"]) assert.ok(existsSync(new URL("herdr-app/mods/tp-brand/logo/" + f, root)), f);
+});
+
+test("L2: TYPE names only vendored faces (or JetBrains Mono, shipped by Herdr App), each with its vendored weight", () => {
+  const VENDORED = {"Anton": [400, "Anton-Regular.ttf"], "Barlow Condensed": [700, "BarlowCondensed-Bold.ttf"],
+    "Barlow Semi Condensed": [500, "BarlowSemiCondensed-Medium.ttf"]};
+  for (const [kind, f] of Object.entries(TYPE.papier)) {
+    if (f.family === "JetBrains Mono") continue;
+    const [weight, file] = VENDORED[f.family] || [];
+    assert.equal(f.weight, weight, kind + " " + f.family);
+    assert.ok(existsSync(new URL("herdr-app/mods/tp-brand/fonts/" + file, root)), file);
+  }
+  assert.equal(typeFor("tipunch-ink"), null, "historical: the layout ui_font, no per-element family (PD-3)");
+  assert.equal(typeFor("papier-light"), TYPE.papier);
+  const calls = [];
+  const el = new Proxy({}, {get: (_o, k) => (...a) => (calls.push([k, ...a]), el)});
+  assert.equal(typeset(el, null, "body"), el);
+  assert.deepEqual(calls, [], "no call at all under the historical style");
+  typeset(el, TYPE.papier, "group");
+  assert.deepEqual(calls, [["font_family", "Barlow Condensed"], ["font_weight", 700]]);
+});
+
+test("PD-9: orange fill only when a decision-kind item is open", () => {
+  assert.deepEqual([...DECISION_KINDS].sort(), ["awaiting_decision", "blocked", "decision", "dialog", "owner"]);
+  assert.equal(needsDecision([]), false);
+  assert.equal(needsDecision(undefined), false);
+  assert.equal(needsDecision([{kind: "message"}, {kind: "message"}]), false, "pilot messages only");
+  for (const kind of DECISION_KINDS) assert.equal(needsDecision([{kind: "message"}, {kind}]), true, kind);
 });
 
 /*
@@ -189,4 +221,25 @@ test("tp-brand renders the identity of the active theme (native and classic layo
   assert.ok(bar("papier-light", false, false).includes("AGENT MISSION WORKFLOW"));
   stubs.state.settings = {theme: "papier-dark", dark: true};
   stubs.state.props = {native: true};
+});
+
+/** tp-brand top bar texts for published data `data` (no space in the stubs: the root is ""). */
+function barWith(themeName, data) {
+  stubs.state.settings = {theme: themeName, dark: true};
+  stubs.state.props = {native: true};
+  const b = new Brand();
+  b.state = {key: JSON.stringify(["", ""]), data};
+  const out = stubs.texts(b.render(undefined));
+  stubs.state.settings = {theme: "papier-dark", dark: true};
+  return out;
+}
+test("PD-9: tp-brand fills the attention control only for a decision-kind item, same count otherwise", () => {
+  const messages = {missions: {}, attention: [{kind: "message", text: "m1", at: "2026-12-18T10:00:00Z"}, {kind: "message", text: "m2", at: "2026-12-18T10:05:00Z"}]};
+  const decision = {missions: {}, attention: [...messages.attention, {kind: "decision", id: "D-1", mission: "x/m", text: "q?"}]};
+  const quiet = barWith("papier-dark", messages);
+  assert.ok(quiet.includes("ATTENTION · 2"), quiet.join("|"));
+  assert.ok(!quiet.some(s => s.endsWith("→")), "neutral control: no arrow");
+  const loud = barWith("papier-dark", decision);
+  assert.ok(loud.includes("ATTENTION · 3  →"), loud.join("|"));
+  assert.ok(barWith("tipunch-ink", messages).includes("ATTENTION · 2"), "historical control unchanged");
 });

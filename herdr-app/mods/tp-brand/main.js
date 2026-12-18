@@ -4,7 +4,7 @@ import {layout,run,theme,settings,props,layoutOptions,agents,spaces,terminals,re
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, metricsView, metricsParts,
   followData, copyLife, isNative, selectedMission, SELECTED_KEY, OPEN_CENTER, OPEN_STATS, notifyPlan, parseKeys, keysSlot,
-  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor} from "./amw.js";
+  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor, typeFor, typeset, needsDecision} from "./amw.js";
 import BRAND from "./brand.js";
 
 const NOTIFIED_KEY = "tp-brand.notified";
@@ -16,10 +16,10 @@ const COLUMNS = {
 /** Height of the top bar block in both layouts (brand block "size": {"px": 42}). */
 const BAR_PX = 42;
 
-/** The identity shown for the active theme (brand.js), and whether the window is dark now. */
+/** The identity and type shown for the active theme, and whether the window is dark now. */
 function look() {
   const s = settings?.() || {};
-  return {id: identityFor(BRAND, s.theme), dark: s.dark !== false};
+  return {id: identityFor(BRAND, s.theme), type: typeFor(s.theme), dark: s.dark !== false};
 }
 
 /** Finds a layout node by id (layout() carries the live `hidden` flag, keyboard toggles included). */
@@ -175,10 +175,10 @@ export default class Brand extends View {
     const sel = selectedMission(shared(SELECTED_KEY), r?.mission || "", data);
     const view = attentionView(data, sel.id, members);
     const n = data && !view.outdated ? view.items.length : null;
-    const {id: idt, dark} = look();
+    const {id: idt, type, dark} = look();
     const papier = idt?.style === "papier";
     const env = [r?.pilot ? "pilote " + r.pilot.address : "aucun pilote", space?.name || ""].filter(Boolean).join(" · ");
-    const bar = papier ? this.papierHead(t, idt, dark, env)
+    const bar = papier ? this.papierHead(t, idt, type, dark, env)
       : h_flex().size_full().bg(role(t, "surface")).px(8).gap(9).items_center()
         .child(toggle("sidebar", t, idt)).child(logo(idt, dark, BAR_PX)).children(parts(idt, t, true))
         .child(text(env, 12, role(t, "secondary")).ml(10));
@@ -195,14 +195,15 @@ export default class Brand extends View {
         .border(1).border_color(n ? role(t, "attentionText") : role(t, "surface")).text_color(n ? role(t, "attentionText") : role(t, "secondary"))
         .hover(s => s.bg(role(t, "hover")).border_color(n ? role(t, "attentionText") : role(t, "rule")))
         .child(attention));
-    } else if (n) {
-      // Charter: an open item for the owner = orange fill with number, text and arrow.
-      bar.child(count.h(30).px(12).flex().items_center().font_family(idt.fonts.group).font_weight(700).text_size(15)
+    } else if (n && needsDecision(view.items)) {
+      // Charter: a decision waiting for the owner = orange fill with number, text and arrow (PD-9).
+      bar.child(typeset(count.h(30).px(12).flex().items_center(), type, "group").text_size(15)
         .bg(role(t, "attention")).text_color(role(t, "onAttention")).border(1).border_color(role(t, "attention"))
         .hover(s => s.border_color(role(t, "onAttention")))
         .child(attention + "  →"));
     } else {
-      bar.child(count.h(30).px(12).flex().items_center().font_family(idt.fonts.group).font_weight(700).text_size(15)
+      // Nothing waiting, or pilot messages only: a neutral outlined control with the same count.
+      bar.child(typeset(count.h(30).px(12).flex().items_center(), type, "group").text_size(15)
         .border(1).border_color(role(t, "rule")).text_color(role(t, "secondary"))
         .hover(s => s.bg(role(t, "hover")).text_color(role(t, "text")))
         .child(attention));
@@ -216,7 +217,7 @@ export default class Brand extends View {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => run(OPEN_STATS.name, OPEN_STATS.args));
       if (!papier) stats.rounded(4);
-      else stats.font_family(idt.fonts.body).font_weight(500);
+      else typeset(stats, type, "body");
       const size = papier ? 15 : 12;
       parts.forEach(([value, strong], i) => {
         if (i) stats.child(text("·", size, role(t, papier ? "secondary" : "dim")));
@@ -231,21 +232,21 @@ export default class Brand extends View {
    * Papier top bar, left part (charter « Bandeau permanent »): column button, wordmark with its
    * clearance, a rule, the expanded name in condensed capitals, the real session information.
    */
-  papierHead(t, idt, dark, env) {
-    return h_flex().size_full().bg(role(t, "surface")).border_b(1).border_color(role(t, "rule"))
-      .px(12).gap(12).items_center().font_family(idt.fonts.body).font_weight(500)
+  papierHead(t, idt, type, dark, env) {
+    return typeset(h_flex().size_full().bg(role(t, "surface")).border_b(1).border_color(role(t, "rule"))
+      .px(12).gap(12).items_center(), type, "body")
       .child(toggle("sidebar", t, idt))
       .child(logo(idt, dark, BAR_PX - 1))
       .child(div().flex_none().w(1).h(24).bg(role(t, "rule")))
-      .child(text(idt.name.toLocaleUpperCase("fr"), 18, role(t, "text")).font_family(idt.fonts.group).font_weight(700))
+      .child(typeset(text(idt.name.toLocaleUpperCase("fr"), 18, role(t, "text")), type, "group"))
       .child(text(env, 13, role(t, "secondary")).ml(8));
   }
 
   render(cx) {
     const t = theme();
     if (isNative(props())) return this.native(t, cx);
-    const {id: idt, dark} = look();
-    const head = idt?.style === "papier" ? this.papierHead(t, idt, dark, "")
+    const {id: idt, type, dark} = look();
+    const head = idt?.style === "papier" ? this.papierHead(t, idt, type, dark, "")
       : h_flex().size_full().bg(role(t, "surface")).px(8).gap(9).items_center()
         .child(toggle("sidebar", t, idt)).child(logo(idt, dark, BAR_PX)).children(parts(idt, t, false));
     return head.child(div().flex_1()).child(toggle("validation", t, idt));

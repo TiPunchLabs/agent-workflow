@@ -2,12 +2,11 @@
  * Identity descriptor of the AMW top bar (mission 2026-12-18-amw-papier, PD-7). Data only: names,
  * asset paths, sizes and colour ROLES (see ROLE_FALLBACK in shared/amw.js), never a colour value.
  * Changing the identity = editing this file and the assets in mods/tp-brand/, not main.js.
- * `themes` maps a theme name (settings().theme) to an identity; any other theme gets `default`.
+ * Identities are keyed by style (styleOf() in shared/amw.js: tipunch-ink → tipunch, any other
+ * theme → papier); typography is TYPE in shared/amw.js, shared by every tp-* mod.
  * Herdr App cannot import JSON in a mod (checked on 0.1.21), hence a data-only module.
  */
 export default {
-  default: "papier",
-  themes: {"papier-light": "papier", "papier-dark": "papier", "tipunch-ink": "tipunch"},
   identities: {
     // Papier charter v1: Pli + MW wordmark, expanded name, condensed type, square shapes.
     papier: {
@@ -17,7 +16,6 @@ export default {
       wordmark: {light: "mods/tp-brand/logo/AMW-Light.png", dark: "mods/tp-brand/logo/AMW-Dark.png", ratio: 352 / 104, max: 48},
       symbol: {file: "mods/tp-brand/logo/Pli.png", ratio: 124 / 104, below: 24},
       clearance: 0.25,
-      fonts: {title: "Anton", group: "Barlow Condensed", body: "Barlow Semi Condensed", code: "JetBrains Mono"},
       toggles: {style: "pane"},
     },
     // The historical TiPunch look, kept for themes/tipunch-ink.json (pixel-identical to before).
