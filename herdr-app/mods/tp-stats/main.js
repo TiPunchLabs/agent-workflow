@@ -4,7 +4,7 @@ import {agents, spaces, terminals, readTextFile, theme, props, closeOverlay, run
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, followData, statsView, chartMode, CHART_PALETTE,
   CHART_STATUS, CHART_NOTE_INK_LIGHT, frNum, markTop as boxTop, chartsLayout,
-  dialogBox, dialogSizeButtons, resizableDialog, STATS_MOD, isDetached, launchWindow} from "./amw.js";
+  dialogBox, dialogSizeButtons, resizableDialog, STATS_MOD, isDetached, launchWindow, handoffToMain} from "./amw.js";
 
 /*
  * AMW statistics (S4, F04/F05): a dialog opened by `mod.open {name: "tp-stats"}` from the palette
@@ -295,9 +295,16 @@ export default class Stats extends View {
   }
 
   /** « Rattacher »: the dialog opens in the main window, then this OS window closes. */
-  async reattach() {
-    try { await launchWindow(host, "main", STATS_MOD); } catch {}
-    run("window.close");
+  reattach(cx) {
+    // This window closes only once the dialog is open in the main window (review 1 F1).
+    cx.spawn(async c => {
+      if (await handoffToMain(host, STATS_MOD)) {
+        run("window.close");
+        return;
+      }
+      this.handoffFailed = true;
+      c.notify();
+    });
   }
 
   body(t, v, members) {
@@ -377,8 +384,9 @@ export default class Stats extends View {
       .child(text("STATISTIQUES AMW", 15, t.foreground).font_semibold().flex_none())
       .child(text(v.state === "ok" ? "registre publié · calcul déterministe" : "", 12, t.muted).flex_1().min_w_0().truncate());
     if (this.detached) {
-      header.child(action(t, "main", "Fenêtre principale ↗", () => launchWindow(host, "main", STATS_MOD).catch(() => {})))
-        .child(action(t, "attach", "Rattacher", () => this.reattach()));
+      header.child(action(t, "main", "Fenêtre principale ↗", () => handoffToMain(host, STATS_MOD)))
+        .child(action(t, "attach", "Rattacher", (_e, cx) => this.reattach(cx)));
+      if (this.handoffFailed) header.child(text("Fenêtre principale injoignable : cette fenêtre reste ouverte", 12, t.blocked).flex_none());
     } else {
       header.child(dialogSizeButtons(KIT, t, this, viewport))
         .child(action(t, "detach", "Détacher ↗", () => {

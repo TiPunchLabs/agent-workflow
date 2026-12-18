@@ -5,7 +5,7 @@ import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionCounts, attentionGroups,
   attentionKey, waitText, agentStateText, decisionDetail, missingLine, parseKeys, keysSlot, followData,
   PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands,
-  copyableId, COPIED_MS, dialogBox, dialogSizeButtons, resizableDialog, ATTENTION_MOD, isDetached, launchWindow} from "./amw.js";
+  copyableId, COPIED_MS, dialogBox, dialogSizeButtons, resizableDialog, ATTENTION_MOD, isDetached, launchWindow, handoffToMain} from "./amw.js";
 
 /*
  * Attention Center (S3, F02/F03/F05): a dialog opened by `mod.open {name: "tp-attention"}` from the
@@ -174,9 +174,16 @@ export default class AttentionCenter extends View {
   }
 
   /** « Rattacher »: the dialog opens in the main window, then this OS window closes. */
-  async reattach() {
-    try { await launchWindow(host, "main", ATTENTION_MOD); } catch {}
-    run("window.close");
+  reattach(cx) {
+    // This window closes only once the dialog is open in the main window (review 1 F1).
+    cx.spawn(async c => {
+      if (await handoffToMain(host, ATTENTION_MOD)) {
+        run("window.close");
+        return;
+      }
+      this.handoffFailed = true;
+      c.notify();
+    });
   }
 
   /** The pilot's terminal: where every answer is typed. Not from a detached window (another home). */
@@ -289,8 +296,9 @@ export default class AttentionCenter extends View {
     const pilot = this.pilotButton(t, r, "pilot");
     if (pilot) header.child(pilot);
     if (this.detached) {
-      header.child(action(t, "main", "Fenêtre principale ↗", () => launchWindow(host, "main", ATTENTION_MOD).catch(() => {})))
-        .child(action(t, "attach", "Rattacher", () => this.reattach()));
+      header.child(action(t, "main", "Fenêtre principale ↗", () => handoffToMain(host, ATTENTION_MOD)))
+        .child(action(t, "attach", "Rattacher", (_e, cx) => this.reattach(cx)));
+      if (this.handoffFailed) header.child(text("Fenêtre principale injoignable : cette fenêtre reste ouverte", 12, t.blocked).flex_none());
     } else {
       header.child(dialogSizeButtons(KIT, t, this, viewport))
         .child(action(t, "detach", "Détacher ↗", () => this.detach()))

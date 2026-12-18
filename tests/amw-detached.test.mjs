@@ -6,7 +6,7 @@ import {readFileSync, writeFileSync, mkdtempSync, chmodSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {DETACHED, detachedHome, mainHomeOf, shWord, launcherArgs, launchWindow, isDetached, ATTENTION_MOD,
+import {DETACHED, detachedHome, mainHomeOf, shWord, launcherArgs, launchWindow, handoffToMain, isDetached, ATTENTION_MOD,
   STATS_MOD} from "../herdr-app/shared/amw.js";
 
 const HOME = "/home/u/.config/herdr-app";
@@ -27,7 +27,8 @@ test("launcherArgs: fixed sh -c shapes, quoted home, nothing for unknown kinds o
   assert.deepEqual(launcherArgs("detach", "/h/x-amw-stats", STATS_MOD), ["sh", ["-c",
     "HERDR_APP_HOME='/h/x-amw-stats' herdr-app status >/dev/null 2>&1 || HERDR_APP_HOME='/h/x-amw-stats' setsid -f herdr-app </dev/null >/dev/null 2>&1"]]);
   assert.deepEqual(launcherArgs("main", "/h/x", ATTENTION_MOD), ["sh", ["-c",
-    "HERDR_APP_HOME='/h/x' herdr-app do mod.open --name tp-attention </dev/null >/dev/null 2>&1"]]);
+    "HERDR_APP_HOME='/h/x' herdr-app status </dev/null 2>/dev/null | tr -d ' \\n' | grep -q '\"overlays\":\\[[^]]*\"tp-attention\"'"
+    + " || HERDR_APP_HOME='/h/x' herdr-app do mod.open --name tp-attention </dev/null >/dev/null 2>&1"]]);
   assert.equal(launcherArgs("rm", "/h/x", ATTENTION_MOD), null);
   assert.equal(launcherArgs("main", "/h/x", "tp-brand"), null);
   assert.equal(launcherArgs("main", "", ATTENTION_MOD), null);
@@ -48,22 +49,75 @@ test("launchWindow: detach from the main home, main from the detached home, noth
   ]);
 });
 
-test("the launcher script itself: no second instance, a start when none runs, quoting holds", () => {
+/**
+ * A fake herdr-app on PATH: `status` fails unless RUNNING=1 and lists OPEN (a mod name) as an open
+ * overlay, in the app's multi-line JSON; every call logs "<home>|<args>". Returns run(args, env) →
+ * exit code, and the log reader.
+ */
+function fakeApp() {
   const dir = mkdtempSync(join(tmpdir(), "amw-launch-"));
   const log = join(dir, "log");
-  // A fake herdr-app: `status` succeeds when RUNNING=1; every call logs its home and arguments.
-  writeFileSync(join(dir, "herdr-app"), `#!/bin/sh\necho "$HERDR_APP_HOME|$*" >> '${log}'\n[ "$1" = status ] && [ "$RUNNING" != 1 ] && exit 2\nexit 0\n`);
+  writeFileSync(log, "");
+  writeFileSync(join(dir, "herdr-app"), `#!/bin/sh
+echo "$HERDR_APP_HOME|$*" >> '${log}'
+if [ "$1" = status ]; then
+  [ "$RUNNING" = 1 ] || exit 2
+  printf '{\\n  "layout": "tipunch-native",\\n  "overlays": [\\n    "frame-welcome"%s\\n  ],\\n  "errors": []\\n}\\n' "\${OPEN:+,
+    \\"$OPEN\\"}"
+fi
+[ "$1" = do ] && [ "$RUNNING" != 1 ] && exit 3
+exit 0
+`);
   chmodSync(join(dir, "herdr-app"), 0o755);
-  const run = (args, running) => execFileSync(args[0], args[1], {env: {...process.env, PATH: dir + ":" + process.env.PATH, RUNNING: running}});
+  const run = (args, env) => {
+    try {
+      execFileSync(args[0], args[1], {env: {...process.env, PATH: dir + ":" + process.env.PATH, RUNNING: "1", OPEN: "", ...env}});
+      return 0;
+    } catch (e) {
+      return e.status;
+    }
+  };
+  const lines = (n = 0) => {
+    for (let i = 0; i < 50 && readFileSync(log, "utf8").trim().split("\n").filter(Boolean).length < n; i++) execFileSync("sleep", ["0.05"]);
+    return readFileSync(log, "utf8").trim().split("\n").filter(Boolean);
+  };
+  return {dir, run, lines};
+}
+
+test("the detach script: no second instance, a start when none runs, quoting holds", () => {
+  const {dir, run, lines} = fakeApp();
   const home = join(dir, "it's home-amw-attention");
-  run(launcherArgs("detach", home, ATTENTION_MOD), "1");
-  run(launcherArgs("detach", home, ATTENTION_MOD), "0");
-  run(launcherArgs("main", join(dir, "main"), ATTENTION_MOD), "1");
+  assert.equal(run(launcherArgs("detach", home, ATTENTION_MOD), {RUNNING: "1"}), 0);
+  assert.equal(run(launcherArgs("detach", home, ATTENTION_MOD), {RUNNING: "0"}), 0);
   // setsid -f returns before its child writes: wait for the log line.
-  for (let i = 0; i < 50 && readFileSync(log, "utf8").trim().split("\n").length < 4; i++) execFileSync("sleep", ["0.05"]);
-  assert.deepEqual(readFileSync(log, "utf8").trim().split("\n").sort(), [
-    home + "|", home + "|status", home + "|status", join(dir, "main") + "|do mod.open --name tp-attention",
-  ].sort());
+  assert.deepEqual(lines(3).sort(), [home + "|", home + "|status", home + "|status"].sort());
+});
+
+test("review 1 F1: the main script opens the dialog only when it is closed, both mods; failure is non-zero", () => {
+  for (const mod of [ATTENTION_MOD, STATS_MOD]) {
+    const {dir, run, lines} = fakeApp();
+    const main = join(dir, "main");
+    const args = launcherArgs("main", main, mod);
+    // Initially open: no mod.open (it would toggle the dialog closed), success.
+    assert.equal(run(args, {OPEN: mod}), 0, mod + " open");
+    assert.deepEqual(lines(), [main + "|status"]);
+    // Another overlay of the other mod open: still opens this one.
+    const other = mod === ATTENTION_MOD ? STATS_MOD : ATTENTION_MOD;
+    assert.equal(run(args, {OPEN: other}), 0);
+    // Initially closed: one mod.open, success.
+    assert.equal(run(args, {}), 0, mod + " closed");
+    assert.deepEqual(lines().slice(1), [main + "|status", main + "|do mod.open --name " + mod, main + "|status", main + "|do mod.open --name " + mod]);
+    // Main window gone: non-zero, so the detached window stays.
+    assert.notEqual(run(args, {RUNNING: "0"}), 0);
+  }
+});
+
+test("handoffToMain: true only on exit 0 of the main script; rejection and no main home are false", async () => {
+  const host = (home, result) => ({appHome: () => home, exec: () => result});
+  assert.equal(await handoffToMain(host(HOME + "-amw-stats", Promise.resolve({code: 0})), STATS_MOD), true);
+  assert.equal(await handoffToMain(host(HOME + "-amw-stats", Promise.resolve({code: 1})), STATS_MOD), false);
+  assert.equal(await handoffToMain(host(HOME + "-amw-stats", Promise.reject(new Error("timeout"))), STATS_MOD), false);
+  assert.equal(await handoffToMain(host(HOME, Promise.resolve({code: 0})), STATS_MOD), false, "not a detached home");
 });
 
 test("isDetached: only the explicit layout prop", () => {

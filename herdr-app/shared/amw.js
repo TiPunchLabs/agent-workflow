@@ -1256,13 +1256,17 @@ export const shWord = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
 /**
  * The launcher's argv: `detach` starts `mod`'s detached window unless it already runs (no second
- * instance); `main` opens `mod`'s dialog in the main window (mod.open). null for anything else.
+ * instance); `main` makes sure `mod`'s dialog is open in the main window: `mod.open` toggles, so it
+ * runs only when `herdr-app status` does not list the dialog among the overlays (review 1 F1). Exit
+ * 0 = the dialog is open there; non-zero (main window gone, command failed) = nothing changed.
+ * null for anything else.
  */
 export function launcherArgs(kind, home, mod) {
   if (!DETACHED[mod] || typeof home !== "string" || !home) return null;
   const env = "HERDR_APP_HOME=" + shWord(home);
   if (kind === "detach") return ["sh", ["-c", env + " herdr-app status >/dev/null 2>&1 || " + env + " setsid -f herdr-app </dev/null >/dev/null 2>&1"]];
-  if (kind === "main") return ["sh", ["-c", env + " herdr-app do mod.open --name " + mod + " </dev/null >/dev/null 2>&1"]];
+  if (kind === "main") return ["sh", ["-c", env + " herdr-app status </dev/null 2>/dev/null | tr -d ' \\n' | grep -q '\"overlays\":\\[[^]]*\"" + mod
+    + "\"' || " + env + " herdr-app do mod.open --name " + mod + " </dev/null >/dev/null 2>&1"]];
   return null;
 }
 
@@ -1272,6 +1276,19 @@ export function launchWindow(host, kind, mod) {
   const args = launcherArgs(kind, kind === "detach" ? detachedHome(appHome, mod) : mainHomeOf(appHome, mod), mod);
   if (!args) return Promise.resolve(null);
   return host.exec(args[0], args[1], {timeout: 10000});
+}
+
+/**
+ * « Rattacher » from a detached window: true once the dialog is open in the main window (then the
+ * caller closes this window); false when the handoff failed, so the detached window stays.
+ */
+export async function handoffToMain(host, mod) {
+  try {
+    const r = await launchWindow(host, "main", mod);
+    return r?.code === 0;
+  } catch {
+    return false;
+  }
 }
 
 /** True in the copy a detached window's layout shows. */

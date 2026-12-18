@@ -236,27 +236,68 @@ test("AC-23/AC-30 heuristic scan: tp-* mods and amw.js import no write capabilit
 /*
  * The one exec of the tp-* panels (mission 2026-12-18-attention-float, pilot decision D-S0-1):
  * launchWindow() in amw.js runs launcherArgs(), a fixed `sh -c` built from the DETACHED table and the
- * app's home only. Only tp-attention and tp-stats call it; no mod reaches exec any other way.
+ * app's home only (argv values: tests/amw-detached.test.mjs). amw.js gets the herdr module as a
+ * parameter named `host`, which the namespace scan above cannot see, so hostUseIssues() checks every
+ * use of `host` in amw.js against a closed list (review 1 F2). It reads text: aliasing, bracket
+ * access and spaced member access are refused outright rather than followed.
  */
+const HOST_READS = new Set(["checking", "window", "readTextFile", "appHome"]);
+const LAUNCH_BODY = `export function launchWindow(host, kind, mod) {
+  const appHome = host.appHome();
+  const args = launcherArgs(kind, kind === "detach" ? detachedHome(appHome, mod) : mainHomeOf(appHome, mod), mod);
+  if (!args) return Promise.resolve(null);
+  return host.exec(args[0], args[1], {timeout: 10000});
+}`;
+function hostUseIssues(src) {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const issues = [];
+  const parts = code.split(LAUNCH_BODY);
+  if (parts.length !== 2) issues.push(`launchWindow body found ${parts.length - 1} times`);
+  const rest = parts.join("")
+    .replace(/function \w+\(host(?=[,)])/g, "")
+    .replace(/\blaunchWindow\(host, /g, "")
+    .replace(/\bhost\.(\w+)(\?\.)?\(/g, (all, name) => (HOST_READS.has(name) ? "" : all));
+  for (const m of rest.matchAll(/\bhost\b/g)) issues.push("host use: " + rest.slice(m.index, m.index + 24).replace(/\s+/g, " "));
+  // Outside launchWindow, `exec` is only RegExp.prototype.exec on ISO_TIME and one /…/i literal.
+  const other = rest.replace(/\bISO_TIME\.exec\(/g, "").replace(/\/i\.exec\(/g, "");
+  for (const m of other.matchAll(/\bexec\b/g)) issues.push("exec: " + other.slice(Math.max(0, m.index - 12), m.index + 12).replace(/\s+/g, " "));
+  return issues;
+}
+
 test("D-S0-1: one exec, in launchWindow(), with the fixed launcher argv; only tp-attention and tp-stats use it", () => {
-  const amw = readFileSync(new URL("../herdr-app/shared/amw.js", import.meta.url), "utf8")
-    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-  // Every other `.exec(` in amw.js is RegExp.prototype.exec (ISO_TIME, a /…/i literal).
-  assert.deepEqual([...amw.matchAll(/([\w/]+)\.exec\(/g)].map(m => m[1]).sort(), ["/i", "ISO_TIME", "host"]);
-  assert.doesNotMatch(amw, /(^|[^.\w])exec\s*\(/, "no bare exec() in amw.js");
-  assert.match(amw, /return host\.exec\(args\[0\], args\[1\], \{timeout: 10000\}\);/);
-  assert.deepEqual([...amw.matchAll(/return \["sh", \["-c", ([^\]]+)\]\];/g)].map(m => m[1]), [
-    'env + " herdr-app status >/dev/null 2>&1 || " + env + " setsid -f herdr-app </dev/null >/dev/null 2>&1"',
-    'env + " herdr-app do mod.open --name " + mod + " </dev/null >/dev/null 2>&1"',
-  ]);
+  const amw = readFileSync(new URL("../herdr-app/shared/amw.js", import.meta.url), "utf8");
+  assert.deepEqual(hostUseIssues(amw), []);
   const dir = new URL("../herdr-app/mods/", import.meta.url);
   const users = readdirSync(dir).filter(n => n.startsWith("tp-"))
-    .filter(n => /\blaunchWindow\b/.test(readFileSync(new URL(n + "/main.js", dir), "utf8")));
+    .filter(n => /\b(launchWindow|handoffToMain)\b/.test(readFileSync(new URL(n + "/main.js", dir), "utf8")));
   assert.deepEqual(users.sort(), ["tp-attention", "tp-stats"]);
   for (const n of users) {
     const c = readFileSync(new URL(n + "/main.js", dir), "utf8");
-    for (const call of c.matchAll(/launchWindow\(([^)]*)\)/g)) assert.match(call[1], /^host, "(detach|main)", (ATTENTION_MOD|STATS_MOD)$/, n);
+    for (const call of c.matchAll(/\blaunchWindow\(([^)]*)\)/g)) assert.match(call[1], /^host, "detach", (ATTENTION_MOD|STATS_MOD)$/, n);
+    for (const call of c.matchAll(/\bhandoffToMain\(([^)]*)\)/g)) assert.match(call[1], /^host, (ATTENTION_MOD|STATS_MOD)$/, n);
   }
+});
+
+test("D-S0-1 review 1 F2: the guard refuses a second exec however it is spelled or reached", () => {
+  const amw = readFileSync(new URL("../herdr-app/shared/amw.js", import.meta.url), "utf8");
+  const bypasses = [
+    'export function extra(host) { return host.exec ("sh", ["-c", "false"]); }',
+    'export function extra(host) { return host.exec("sh", ["-c", "false"]); }',
+    'export function extra(host) { return host\n  .exec("sh", []); }',
+    'export function extra(host) { return host . exec("sh", []); }',
+    'export function extra(host) { return host["exec"]("sh", []); }',
+    "export function extra(host) { return host[`ex${'ec'}`](\"sh\", []); }",
+    'export function extra(host) { const h = host; return h.exec("sh", []); }',
+    'export function extra(host) { const {exec} = host; return exec("sh", []); }',
+    'export function extra(host) { return (0, host.exec)("sh", []); }',
+    'export function extra(host) { return Reflect.get(host, "run")("x"); }',
+    'export function extra(h) { return h.exec("sh", []); }',
+    'export function extra(host) { return host.run("terminal.send", {}); }',
+  ];
+  for (const b of bypasses) assert.notDeepEqual(hostUseIssues(amw + "\n" + b + "\n"), [], b);
+  // The launcher body itself cannot change shape (other argv, other options) without failing.
+  assert.notDeepEqual(hostUseIssues(amw.replace("{timeout: 10000}", "{timeout: 10000, cwd: \"/\"}")), []);
+  assert.notDeepEqual(hostUseIssues(amw.replace("host.exec(args[0], args[1]", "host.exec(\"sh\", args[1]")), []);
 });
 
 test("heuristic scan catches aliases, dynamic imports, namespace and bracket access", () => {
