@@ -3,7 +3,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {attentionCharts, statsView, chartMode, niceMax, frNum, CHART_PALETTE, KIND_SLOTS, KIND_WORDS, markTop, contrast,
-  CHART_NOTE_INK_LIGHT, dialogSize, chartsLayout, clampDialogSize, dragDialogSize, dialogBox, DIALOG_MIN_W, DIALOG_MIN_H,
+  CHART_NOTE_INK_LIGHT, DIALOG_MARGIN, dialogSize, chartsLayout, clampDialogSize, dragDialogSize, dialogBox, DIALOG_MIN_W, DIALOG_MIN_H,
   DIALOG_SIZES}
   from "../herdr-app/shared/amw.js";
 
@@ -219,7 +219,7 @@ test("A2: the charts follow the Statistics panel width", () => {
   assert.deepEqual(chartsLayout(760), {plotW: 600, stackW: 400, barW: 220}, "760 px = the cycle-2 geometry");
   const big = chartsLayout(1896);
   assert.ok(big.plotW > 600 && big.stackW > 400 && big.barW > 220);
-  assert.deepEqual(chartsLayout(500), chartsLayout(760), "never below the minimum");
+  assert.deepEqual(chartsLayout(300), chartsLayout(480), "never below a 480 px panel");
   const main = readFileSync(new URL("../herdr-app/mods/tp-stats/main.js", import.meta.url), "utf8");
   assert.match(main, /chartsLayout\(box\.width\)/);
 });
@@ -237,4 +237,45 @@ test("A2: tp-stats and tp-attention use the shared frameless resizable dialog, n
     const json = JSON.parse(readFileSync(new URL(`../herdr-app/mods/${mod}/mod.json`, import.meta.url), "utf8"));
     assert.deepEqual(json.overlay, {kind: "dialog", width: 1, height: 1, frame: "none"}, mod + ": a dialog (Esc closes it), frameless over the window");
   }
+});
+
+// Review 4 F4: below a 784 × 384 viewport the window wins over the preferred 760 × 360 minimum.
+const fitsIn = (box, vw, vh) => box.width >= 1 && box.height >= 1
+  && box.width <= vw - 2 * DIALOG_MARGIN && box.height <= vh - 2 * DIALOG_MARGIN;
+
+test("review 4 F4: undersized window 700 × 300: open gives the window less 12 px a side", () => {
+  const view = {};
+  assert.deepEqual(dialogBox(view, {width: 700, height: 300}), {width: 676, height: 276});
+  assert.ok(fitsIn(view.box, 700, 300), "the whole panel, grip included, is on screen");
+});
+
+test("review 4 F4: undersized window 700 × 300: every preset stays inside the window", () => {
+  for (const id of ["normal", "large", "full"]) {
+    const box = dialogSize(id, 700, 300);
+    assert.deepEqual(box, {width: 676, height: 276}, id);
+    assert.ok(fitsIn(box, 700, 300), id);
+  }
+  assert.deepEqual(dialogSize("normal", 784, 384), {width: 760, height: 360}, "784 × 384 is the smallest window holding the minimum");
+  assert.deepEqual(dialogSize("normal", 783, 383), {width: 759, height: 359}, "one pixel less: the window wins");
+  assert.deepEqual(dialogSize("normal", 1000, 300), {width: 760, height: 276}, "each axis on its own");
+});
+
+test("review 4 F4: shrinking the window re-clamps an open panel inside it; drags too", () => {
+  const view = {box: {width: 1700, height: 1000}};
+  assert.deepEqual(dialogBox(view, {width: 700, height: 300}), {width: 676, height: 276}, "shrink from a large panel");
+  assert.ok(fitsIn(view.box, 700, 300));
+  assert.deepEqual(dialogBox(view, {width: 1920, height: 1080}), {width: 760, height: 360}, "window grows again: the minimum is back");
+  const start = {x: 0, y: 0, width: 676, height: 276};
+  for (const [x, y] of [[500, 500], [-500, -500], [0, 0]]) {
+    const box = dragDialogSize(start, x, y, 700, 300);
+    assert.ok(fitsIn(box, 700, 300), "drag " + x + "," + y + " → " + JSON.stringify(box));
+  }
+  assert.deepEqual(clampDialogSize(760, 360, 0, 0), {width: 760, height: 360}, "unknown viewport (0): the minimum, never 0");
+  assert.deepEqual(clampDialogSize(760, 360, 20, 20), {width: 1, height: 1}, "absurdly small window: 1 px, never negative");
+});
+
+test("review 4 F4: the charts follow a panel narrower than 760 px", () => {
+  const l = chartsLayout(676);
+  assert.deepEqual(l, {plotW: 516, stackW: 316, barW: 186});
+  assert.ok(l.plotW + 48 + 72 <= 676 - 40, "plot, axis and last-value label fit the panel");
 });

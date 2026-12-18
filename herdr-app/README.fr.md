@@ -306,7 +306,7 @@ retour arrière (inutilisé : seules les entrées S4 l'ouvrent) ; le retirer ave
 aucun collecteur.
 
 Taille : faire glisser le coin bas-droit, ou choisir « normale » (760 px, l'ancienne taille),
-« large » ou « plein écran » dans l'en-tête ; minimum 760 × 360 px, au plus la fenêtre moins
+« large » ou « plein écran » dans l'en-tête ; minimum 760 × 360 px (la fenêtre l'emporte si elle est plus petite ; le contenu défile), au plus la fenêtre moins
 12 px ; les graphiques suivent la largeur. Herdr App ne dimensionne un dialogue qu'à son ouverture :
 `tp-stats` s'ouvre donc sans cadre sur toute la fenêtre et dessine son propre panneau ; un clic à
 côté du panneau, Échap ou × le ferment comme avant. La taille dure tant que le dialogue est ouvert.

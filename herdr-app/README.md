@@ -296,7 +296,7 @@ publication (`check`, `ack`, `attention add`, `review-log`, `herdr publish|focus
 from `missions.local.toml` and the `state/` ledgers. No model call, no new file, no collector.
 
 Size: drag the bottom-right corner, or pick « normale » (760 px, the former size), « large » or
-« plein écran » in the header; minimum 760 × 360 px, at most the window less 12 px; the charts
+« plein écran » in the header; minimum 760 × 360 px, at most the window less 12 px (the window wins when smaller; the body scrolls); the charts
 follow the width. Herdr App sizes a dialog only when it opens, so `tp-stats` opens frameless over
 the whole window and draws its own panel; a press beside the panel, Esc or × close it as before.
 The size lasts while the dialog is open.

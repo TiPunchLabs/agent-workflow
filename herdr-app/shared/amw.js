@@ -1003,14 +1003,19 @@ export function contrast(a, b) {
  * {kind: "dialog", width: 1, height: 1, frame: "none"}) and draws its own panel, whose size the owner
  * drags (bottom-right corner) or picks (presets). The size lives in the view while it is open.
  */
-export const DIALOG_MIN_W = 760, DIALOG_MIN_H = 360, DIALOG_MARGIN = 12;
+export const DIALOG_MIN_W = 760, DIALOG_MIN_H = 360, DIALOG_MARGIN = 12, CHARTS_FLOOR_W = 480;
 export const DIALOG_SIZES = [["normal", "normale"], ["large", "large"], ["full", "plein écran"]];
 
-/** The panel size {width, height} clamped to the minimum and to a vw × vh window (12 px margin). */
+/**
+ * The panel size {width, height} clamped to a vw × vh window (12 px margin) and to the preferred
+ * minimum. The window wins (review 4 F4): below 784 × 384 the panel is the window less its margin,
+ * so its edges, grip and header stay on screen and the body scrolls. An unknown viewport (0) keeps
+ * the minimum.
+ */
 export function clampDialogSize(width, height, vw, vh) {
-  const maxW = Math.max(DIALOG_MIN_W, (Number(vw) || 0) - 2 * DIALOG_MARGIN);
-  const maxH = Math.max(DIALOG_MIN_H, (Number(vh) || 0) - 2 * DIALOG_MARGIN);
-  const fit = (v, lo, hi) => Math.round(Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo)));
+  const room = (v, min) => (Number(v) > 0 ? Math.max(1, Math.round(Number(v)) - 2 * DIALOG_MARGIN) : min);
+  const maxW = Math.max(room(vw, DIALOG_MIN_W), 1), maxH = Math.max(room(vh, DIALOG_MIN_H), 1);
+  const fit = (v, lo, hi) => Math.round(Math.min(hi, Math.max(Math.min(lo, hi), Number.isFinite(v) ? v : lo)));
   return {width: fit(width, DIALOG_MIN_W, maxW), height: fit(height, DIALOG_MIN_H, maxH)};
 }
 
@@ -1088,7 +1093,8 @@ export function resizableDialog(kit, t, view, viewport, overlay, children) {
 
 /** Chart widths for a dialog `width` px wide (20 px padding each side); at 760 px, the original sizes. */
 export function chartsLayout(width) {
-  const content = Math.max(DIALOG_MIN_W, width) - 40;
+  // Below 760 px only when the window imposes it (review 4 F4); never below a 480 px panel.
+  const content = Math.max(CHARTS_FLOOR_W, width) - 40;
   return {plotW: content - 120, stackW: content - 320, barW: Math.round(220 + (content - 720) * 0.4)};
 }
 
