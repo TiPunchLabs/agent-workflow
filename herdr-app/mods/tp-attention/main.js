@@ -1,11 +1,11 @@
-import {View, div} from "gpui-kit";
+import {View, div, PathBuilder} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, run, theme, props, shared, setShared, layout, closeOverlay} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionCounts, attentionGroups,
   attentionKey, waitText, agentStateText, decisionDetail, missingLine, parseKeys, keysSlot, followData,
   PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands,
-  copyableId, COPIED_MS} from "./amw.js";
+  copyableId, COPIED_MS, dialogBox, dialogSizeButtons, resizableDialog} from "./amw.js";
 
 /*
  * Attention Center (S3, F02/F03/F05): a dialog opened by `mod.open {name: "tp-attention"}` from the
@@ -18,6 +18,14 @@ import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView,
  */
 
 const SEEN_KEY = "tp-attention.seen";
+
+/** A native path filling its parent (the resize grip). */
+function paint(path, color) {
+  return globalThis.window.paint_path(path, color).absolute().top(0).left(0).size_full();
+}
+
+/** GPUI builders lent to the shared resizable-dialog helper of amw.js (owner request A2). */
+const KIT = {div, h_flex, v_flex, PathBuilder, paint, closeOverlay};
 const TICK_MS = 60000;
 
 function current() {
@@ -254,12 +262,17 @@ export default class AttentionCenter extends View {
       this.keys = view.items.map(attentionKey);
     }
     const n = counts ? counts.total : null;
+    // Resizable panel (owner request A2, same helper as tp-stats): the size lasts while it is open.
+    const viewport = globalThis.window?.viewport_size?.() || {width: 0, height: 0};
+    dialogBox(this, viewport);
+    const overlay = props()?.overlay;
     const projects = new Set(view.items.map(i => i.project).filter(Boolean)).size;
     const header = h_flex().gap(10).items_center().px(20).py(12).border_b(1).border_color(t.border)
       .child(text(n == null ? "ATTENTION —" : n ? "ATTENTION · " + n : "ATTENTION", 15, n ? t.blocked : t.foreground).font_semibold().flex_none())
       .child(text(n ? projects + " projet" + (projects > 1 ? "s" : "") : "", 12, t.muted).flex_1());
     const pilot = this.pilotButton(t, r, "pilot");
     if (pilot) header.child(pilot);
+    header.child(dialogSizeButtons(KIT, t, this, viewport));
     header.child(action(t, "close", "×", () => this.close_()));
     let body;
     if (!space) body = text("Ouvrir un espace.", 14, t.muted);
@@ -271,9 +284,8 @@ export default class AttentionCenter extends View {
     else body = this.list(t, view, data, r, now);
     const footer = h_flex().px(20).py(8).border_t(1).border_color(t.border)
       .child(text("Réponse : toujours dans le terminal du pilote · Échap ferme", 12, t.dim));
-    return v_flex().id("root").size_full().bg(t.chrome)
-      .child(header)
-      .child(div().id("att-scroll").flex_1().min_h_0().overflow_y_scrollbar().px(20).py(14).child(body))
-      .child(footer);
+    return resizableDialog(KIT, t, this, viewport, overlay, [header,
+      div().id("att-scroll").flex_1().min_h_0().overflow_y_scrollbar().px(20).py(14).child(body),
+      footer.child(text("coin ↘ : redimensionner", 11, t.dim).ml_auto())]);
   }
 }

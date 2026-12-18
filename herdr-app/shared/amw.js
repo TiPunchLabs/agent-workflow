@@ -997,40 +997,98 @@ export function contrast(a, b) {
 }
 
 /*
- * Statistics dialog size (owner request 2026-12-18, step A2). Herdr App sizes a dialog once, when it
- * opens, with no resize handle and no runtime size change. tp-stats therefore opens frameless over
- * the whole window and draws its own panel, whose size the owner drags (corner) or picks (presets).
+ * Resizable dialogs (owner request 2026-12-18, step A2: Statistics, then the Attention Center).
+ * Herdr App sizes a dialog once, when it opens, with no resize handle and no runtime size change.
+ * Such a dialog therefore opens frameless over the whole window (mod.json overlay
+ * {kind: "dialog", width: 1, height: 1, frame: "none"}) and draws its own panel, whose size the owner
+ * drags (bottom-right corner) or picks (presets). The size lives in the view while it is open.
  */
-export const STATS_MIN_W = 760, STATS_MIN_H = 360, STATS_MARGIN = 12;
-export const STATS_SIZES = [["normal", "normale"], ["large", "large"], ["full", "plein écran"]];
+export const DIALOG_MIN_W = 760, DIALOG_MIN_H = 360, DIALOG_MARGIN = 12;
+export const DIALOG_SIZES = [["normal", "normale"], ["large", "large"], ["full", "plein écran"]];
 
 /** The panel size {width, height} clamped to the minimum and to a vw × vh window (12 px margin). */
-export function clampStatsSize(width, height, vw, vh) {
-  const maxW = Math.max(STATS_MIN_W, (Number(vw) || 0) - 2 * STATS_MARGIN);
-  const maxH = Math.max(STATS_MIN_H, (Number(vh) || 0) - 2 * STATS_MARGIN);
+export function clampDialogSize(width, height, vw, vh) {
+  const maxW = Math.max(DIALOG_MIN_W, (Number(vw) || 0) - 2 * DIALOG_MARGIN);
+  const maxH = Math.max(DIALOG_MIN_H, (Number(vh) || 0) - 2 * DIALOG_MARGIN);
   const fit = (v, lo, hi) => Math.round(Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo)));
-  return {width: fit(width, STATS_MIN_W, maxW), height: fit(height, STATS_MIN_H, maxH)};
+  return {width: fit(width, DIALOG_MIN_W, maxW), height: fit(height, DIALOG_MIN_H, maxH)};
 }
 
-/** Panel size of a preset in a vw × vh window: normale = the former dialog (760 px wide). */
-export function statsSize(id, vw, vh) {
+/** Panel size of a preset in a vw × vh window: normale = the former dialogs (760 px wide). */
+export function dialogSize(id, vw, vh) {
   const h = Math.round((Number(vh) || 0) * 0.85);
-  if (id === "large") return clampStatsSize(Math.min(1280, Math.round((Number(vw) || 0) * 0.75)), h, vw, vh);
-  if (id === "full") return clampStatsSize(Number(vw) || 0, Number(vh) || 0, vw, vh);
-  return clampStatsSize(STATS_MIN_W, h, vw, vh);
+  if (id === "large") return clampDialogSize(Math.min(1280, Math.round((Number(vw) || 0) * 0.75)), h, vw, vh);
+  if (id === "full") return clampDialogSize(Number(vw) || 0, Number(vh) || 0, vw, vh);
+  return clampDialogSize(DIALOG_MIN_W, h, vw, vh);
 }
 
 /**
  * A corner drag: the panel is centred, so the corner follows the pointer when the size changes by
  * twice the pointer's move. `start` = {x, y, width, height} at the press.
  */
-export function dragStatsSize(start, x, y, vw, vh) {
-  return clampStatsSize(start.width + 2 * (x - start.x), start.height + 2 * (y - start.y), vw, vh);
+export function dragDialogSize(start, x, y, vw, vh) {
+  return clampDialogSize(start.width + 2 * (x - start.x), start.height + 2 * (y - start.y), vw, vh);
+}
+
+/** The view's panel size for this render: kept while open, re-clamped to the window, else normale. */
+export function dialogBox(view, viewport) {
+  view.box = view.box ? clampDialogSize(view.box.width, view.box.height, viewport.width, viewport.height)
+    : dialogSize("normal", viewport.width, viewport.height);
+  return view.box;
+}
+
+/**
+ * The size presets for a dialog header; the matching one is highlighted. `kit` carries the GPUI
+ * builders of the calling mod ({div, h_flex}), so this module imports none.
+ */
+export function dialogSizeButtons(kit, t, view, viewport) {
+  const row = kit.h_flex().gap(4).items_center().flex_none()
+    .child(kit.div().text_size(11).text_color(t.dim).mr(2).child("taille"));
+  for (const [id, label] of DIALOG_SIZES) {
+    const preset = dialogSize(id, viewport.width, viewport.height);
+    const on = !!view.box && preset.width === view.box.width && preset.height === view.box.height;
+    row.child(kit.div().id("size-" + id).flex_none().px(7).py(2).text_size(11).rounded(4).border(1)
+      .border_color(on ? t.foreground : t.border).text_color(on ? t.foreground : t.muted)
+      .hover(st => st.bg(t.hover).text_color(t.foreground)).cursor_pointer().role("button")
+      .accessibility_label("taille " + label).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { view.box = preset; cx.notify(); })
+      .child(label));
+  }
+  return row;
+}
+
+/**
+ * The frameless dialog: a centred panel of `view.box` holding `children`, a bottom-right grip, and
+ * a window-wide layer that follows the drag and closes on a press beside the panel (as beside a
+ * dialog). Esc still closes it: the overlay stays a dialog. `kit` = {div, v_flex, PathBuilder,
+ * paint(path, color), closeOverlay}; `overlay` = props().overlay read during render.
+ */
+export function resizableDialog(kit, t, view, viewport, overlay, children) {
+  const box = view.box;
+  const grip = kit.div().id("resize").absolute().right(0).bottom(0).w(18).h(18).cursor_nwse_resize()
+    .accessibility_label("redimensionner")
+    .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); view.drag = {x: e.position.x, y: e.position.y, ...box}; })
+    .child(kit.paint(kit.PathBuilder.stroke(1.5).move_to(16, 6).line_to(6, 16).move_to(16, 11).line_to(11, 16).build(), t.muted));
+  const panel = kit.v_flex().id("panel").relative().w(box.width).h(box.height).flex_none().bg(t.chrome)
+    .rounded(8).border(1).border_color(t.border).shadow_lg().overflow_hidden()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+  for (const c of children) panel.child(c);
+  panel.child(grip);
+  return kit.div().id("root").size_full().flex().items_center().justify_center()
+    .on_mouse_down("left", () => { if (!view.drag) kit.closeOverlay(overlay); })
+    .on_window_mouse_move((e, cx) => {
+      if (!view.drag) return;
+      if (e.pressed_button !== "left") { view.drag = null; return; }
+      view.box = dragDialogSize(view.drag, e.position.x, e.position.y, viewport.width, viewport.height);
+      cx.notify();
+    })
+    .on_window_mouse_up("left", () => { view.drag = null; })
+    .child(panel);
 }
 
 /** Chart widths for a dialog `width` px wide (20 px padding each side); at 760 px, the original sizes. */
 export function chartsLayout(width) {
-  const content = Math.max(STATS_MIN_W, width) - 40;
+  const content = Math.max(DIALOG_MIN_W, width) - 40;
   return {plotW: content - 120, stackW: content - 320, barW: Math.round(220 + (content - 720) * 0.4)};
 }
 

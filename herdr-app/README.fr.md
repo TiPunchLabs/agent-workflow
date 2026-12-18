@@ -166,9 +166,11 @@ pilote `amw.root` (le dossier qui contient `.amw-herdr.json`). Règles complète
 ## Le centre d'attention et les notifications (S3)
 
 `ATTENTION · N` dans l'en-tête (tipunch-native) est un bouton : il ouvre le centre d'attention,
-un dialogue au-dessus de la fenêtre, de 760 px de large et aussi haut que son contenu (une liste
-courte reste petite ; une longue est plafonnée par Herdr près de la hauteur de la fenêtre et défile). Un second clic, le « × » ou
-Échap le ferme, et le clavier revient au terminal qui l'avait.
+un dialogue au-dessus de la fenêtre, de 760 px de large et haut de 85 % de la fenêtre ; sa liste
+défile. Faire glisser le coin bas-droit, ou choisir « normale », « large » ou « plein écran » dans
+son en-tête, le redimensionne (même mécanisme et mêmes limites que le dialogue des statistiques
+plus bas ; la taille dure tant qu'il est ouvert). Un second clic, le « × », Échap ou un clic à côté
+du panneau le ferme, et le clavier revient au terminal qui l'avait.
 
 - **Le même compte partout.** L'en-tête, le centre, les marqueurs « ● N en attente » de
   04 — Missions, les métriques et la zone 02 lisent la même liste (`attentionView()` puis

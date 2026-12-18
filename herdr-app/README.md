@@ -163,9 +163,11 @@ pilot `amw.root` (the folder holding `.amw-herdr.json`). Full rules: `CLAUDE.md`
 ## The Attention Center and notifications (S3)
 
 `ATTENTION · N` in the header (tipunch-native) is a button: it opens the Attention Center, a
-dialog over the window, 760 px wide and as tall as its content (a short list stays small; a long
-one is capped by Herdr near the window height and scrolls). A second click, the « × » or Escape closes it,
-and the keyboard goes back to the terminal that had it.
+dialog over the window, 760 px wide and 85 % of the window high; its list scrolls. Drag the
+bottom-right corner, or pick « normale », « large » or « plein écran » in its header, to resize it
+(same mechanism and limits as the Statistics dialog below; the size lasts while it is open). A
+second click, the « × », Escape or a press beside the panel closes it, and the keyboard goes back
+to the terminal that had it.
 
 - **Same count everywhere.** The header, the center, the « ● N en attente » markers of
   04 — Missions, the metrics and zone 02 all read the same list (`attentionView()` then

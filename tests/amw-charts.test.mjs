@@ -3,7 +3,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {attentionCharts, statsView, chartMode, niceMax, frNum, CHART_PALETTE, KIND_SLOTS, KIND_WORDS, markTop, contrast,
-  CHART_NOTE_INK_LIGHT, statsSize, chartsLayout, clampStatsSize, dragStatsSize, STATS_MIN_W, STATS_MIN_H, STATS_SIZES}
+  CHART_NOTE_INK_LIGHT, dialogSize, chartsLayout, clampDialogSize, dragDialogSize, dialogBox, DIALOG_MIN_W, DIALOG_MIN_H,
+  DIALOG_SIZES}
   from "../herdr-app/shared/amw.js";
 
 const pair = (e, o = 0) => ({estimated_minutes: e, observed_minutes: o});
@@ -192,31 +193,48 @@ test("cycle 2 visual F2: chart 2 writes estimated and observed apart when observ
   assert.match(main, /hachuré : minutes observées\) · trait vertical/);
 });
 
-test("A2 owner request: the panel resizes in place: presets, corner drag, minimum, charts follow", () => {
-  assert.deepEqual(STATS_SIZES.map(([id]) => id), ["normal", "large", "full"]);
-  assert.deepEqual(statsSize("normal", 1920, 1080), {width: 760, height: 918}, "normale = the former 760 px dialog");
-  assert.deepEqual(statsSize("large", 1920, 1080), {width: 1280, height: 918});
-  assert.deepEqual(statsSize("full", 1920, 1080), {width: 1896, height: 1056}, "the window less a 12 px margin");
-  assert.deepEqual(statsSize("full", 1366, 768), {width: 1342, height: 744});
+test("A2 owner request: both dialogs resize in place: presets, corner drag, minimum", () => {
+  assert.deepEqual(DIALOG_SIZES.map(([id]) => id), ["normal", "large", "full"]);
+  assert.deepEqual(dialogSize("normal", 1920, 1080), {width: 760, height: 918}, "normale = the former 760 px dialogs");
+  assert.deepEqual(dialogSize("large", 1920, 1080), {width: 1280, height: 918});
+  assert.deepEqual(dialogSize("full", 1920, 1080), {width: 1896, height: 1056}, "the window less a 12 px margin");
+  assert.deepEqual(dialogSize("full", 1366, 768), {width: 1342, height: 744});
   for (const id of ["normal", "large", "full"]) {
-    const z = statsSize(id, 0, 0);
-    assert.ok(z.width >= STATS_MIN_W && z.height >= STATS_MIN_H, id + ": no viewport → the minimum, never 0");
+    const z = dialogSize(id, 0, 0);
+    assert.ok(z.width >= DIALOG_MIN_W && z.height >= DIALOG_MIN_H, id + ": no viewport → the minimum, never 0");
   }
   const start = {x: 100, y: 100, width: 760, height: 600};
-  assert.deepEqual(dragStatsSize(start, 150, 80, 1920, 1080), {width: 860, height: 560}, "centred panel: twice the pointer move");
-  assert.deepEqual(dragStatsSize(start, -900, -900, 1920, 1080), {width: STATS_MIN_W, height: STATS_MIN_H}, "minimum size");
-  assert.deepEqual(dragStatsSize(start, 5000, 5000, 1920, 1080), {width: 1896, height: 1056}, "never beyond the window");
-  assert.deepEqual(clampStatsSize(NaN, NaN, 1920, 1080), {width: STATS_MIN_W, height: STATS_MIN_H});
+  assert.deepEqual(dragDialogSize(start, 150, 80, 1920, 1080), {width: 860, height: 560}, "centred panel: twice the pointer move");
+  assert.deepEqual(dragDialogSize(start, -900, -900, 1920, 1080), {width: DIALOG_MIN_W, height: DIALOG_MIN_H}, "minimum size");
+  assert.deepEqual(dragDialogSize(start, 5000, 5000, 1920, 1080), {width: 1896, height: 1056}, "never beyond the window");
+  assert.deepEqual(clampDialogSize(NaN, NaN, 1920, 1080), {width: DIALOG_MIN_W, height: DIALOG_MIN_H});
+  const view = {};
+  assert.deepEqual(dialogBox(view, {width: 1920, height: 1080}), {width: 760, height: 918}, "opens at normale");
+  view.box = {width: 1700, height: 1000};
+  assert.deepEqual(dialogBox(view, {width: 1920, height: 1080}), {width: 1700, height: 1000}, "kept while open");
+  assert.deepEqual(dialogBox(view, {width: 1366, height: 768}), {width: 1342, height: 744}, "re-clamped when the window shrinks");
+});
+
+test("A2: the charts follow the Statistics panel width", () => {
   assert.deepEqual(chartsLayout(760), {plotW: 600, stackW: 400, barW: 220}, "760 px = the cycle-2 geometry");
   const big = chartsLayout(1896);
-  assert.ok(big.plotW > 600 && big.stackW > 400 && big.barW > 220, "charts reflow to the width");
+  assert.ok(big.plotW > 600 && big.stackW > 400 && big.barW > 220);
   assert.deepEqual(chartsLayout(500), chartsLayout(760), "never below the minimum");
   const main = readFileSync(new URL("../herdr-app/mods/tp-stats/main.js", import.meta.url), "utf8");
-  assert.doesNotMatch(main, /openOverlay/, "no new overlay: the read-only contract (AC-22) is unchanged");
-  assert.match(main, /on_window_mouse_move\(/, "the drag follows the pointer off the panel");
-  assert.match(main, /dragStatsSize\(this\.drag, e\.position\.x, e\.position\.y/);
-  assert.match(main, /if \(!this\.drag\) closeOverlay\(overlay\)/, "a press beside the panel still closes it");
   assert.match(main, /chartsLayout\(box\.width\)/);
-  const mod = JSON.parse(readFileSync(new URL("../herdr-app/mods/tp-stats/mod.json", import.meta.url), "utf8"));
-  assert.deepEqual(mod.overlay, {kind: "dialog", width: 1, height: 1, frame: "none"}, "a dialog (Esc closes it), frameless over the window");
+});
+
+test("A2: tp-stats and tp-attention use the shared frameless resizable dialog, no new capability", () => {
+  const amw = readFileSync(new URL("../herdr-app/shared/amw.js", import.meta.url), "utf8");
+  assert.match(amw, /on_window_mouse_move\(/, "the drag follows the pointer off the panel");
+  assert.match(amw, /if \(!view\.drag\) kit\.closeOverlay\(overlay\)/, "a press beside the panel still closes it");
+  for (const mod of ["tp-stats", "tp-attention"]) {
+    const main = readFileSync(new URL(`../herdr-app/mods/${mod}/main.js`, import.meta.url), "utf8");
+    assert.doesNotMatch(main, /openOverlay/, mod + ": no new overlay (read-only contracts unchanged)");
+    assert.match(main, /dialogBox\(this, viewport\)/, mod);
+    assert.match(main, /dialogSizeButtons\(KIT, t, this, viewport\)/, mod);
+    assert.match(main, /return resizableDialog\(KIT, t, this, viewport, overlay, \[header,/, mod);
+    const json = JSON.parse(readFileSync(new URL(`../herdr-app/mods/${mod}/mod.json`, import.meta.url), "utf8"));
+    assert.deepEqual(json.overlay, {kind: "dialog", width: 1, height: 1, frame: "none"}, mod + ": a dialog (Esc closes it), frameless over the window");
+  }
 });
