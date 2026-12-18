@@ -216,7 +216,7 @@ function capabilityIssues(src) {
     for (const cap of WRITE_CAPS) if (new RegExp("\\b" + ns + "\\s*\\.\\s*" + cap + "\\b").test(code)) issues.push(`${ns}.${cap}`);
   }
   if (/"terminal\.(send|keys|type)|"(keys|send)"/.test(code)) issues.push("send/keys action");
-  for (const m of code.matchAll(/setShared\(([^,]+),/g)) if (!["SELECTED_KEY", "PICK_KEY", "w.key", "floatOpenKey(mod)"].includes(m[1].trim())) issues.push("setShared " + m[1].trim());
+  for (const m of code.matchAll(/setShared\(([^,]+),/g)) if (!["SELECTED_KEY", "PICK_KEY", "w.key"].includes(m[1].trim())) issues.push("setShared " + m[1].trim());
   return issues;
 }
 
@@ -231,13 +231,6 @@ test("AC-23/AC-30 heuristic scan: tp-* mods and amw.js import no write capabilit
   assert.match(amw, /export const PICK_KEY = "amw\.attention\.pick";/);
   // `w.key` comes only from selectMissionWrite() / pickDecisionWrite(), which return one of the two keys.
   assert.deepEqual([...amw.matchAll(/return \{key: (\w+),/g)].map(m => m[1]).sort(), ["PICK_KEY", "SELECTED_KEY"]);
-  // Detachable windows (mission 2026-12-18-attention-float): the only other shared key is the live
-  // window's id, and amw.js acts on the host only through the float helpers: a window of a FLOATS
-  // mod, closing an overlay, and mod.open of that same mod.
-  assert.match(amw, /export const floatOpenKey = mod => "amw\.float\.open\." \+ mod;/);
-  const hostCalls = [...amw.matchAll(/host\.(\w+)\(([^)]*)\)?/g)].map(m => m[1] + "(" + m[2]).filter(c => !/^(props|checking|window|readTextFile|shared)\(/.test(c));
-  assert.deepEqual([...new Set(hostCalls)].sort(), ["closeOverlay(host.props?.(", "closeOverlay(overlay", "closeOverlay(p.overlay",
-    "openOverlay(floatSpec(mod, viewport?.width, viewport?.height", "openOverlay(spec", "run(\"mod.open\", {name: mod}", "setShared(floatOpenKey(mod"]);
 });
 
 test("heuristic scan catches aliases, dynamic imports, namespace and bracket access", () => {
