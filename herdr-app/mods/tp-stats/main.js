@@ -384,8 +384,9 @@ export default class Stats extends View {
       .child(text("STATISTIQUES AMW", 15, t.foreground).font_semibold().flex_none())
       .child(text(v.state === "ok" ? "registre publié · calcul déterministe" : "", 12, t.muted).flex_1().min_w_0().truncate());
     if (this.detached) {
-      header.child(action(t, "main", "Fenêtre principale ↗", () => handoffToMain(host, STATS_MOD)))
-        .child(action(t, "attach", "Rattacher", (_e, cx) => this.reattach(cx)));
+      // One action (visual review 1 F3): back to the main window's dialog, then this window closes.
+      header.child(action(t, "attach", "Rattacher", (_e, cx) => this.reattach(cx))
+        .tooltip("Rouvrir dans la fenêtre principale et fermer cette fenêtre"));
       if (this.handoffFailed) header.child(text("Fenêtre principale injoignable : cette fenêtre reste ouverte", 12, t.blocked).flex_none());
     } else {
       header.child(dialogSizeButtons(KIT, t, this, viewport))
@@ -407,7 +408,7 @@ export default class Stats extends View {
     if (this.detached) {
       return v_flex().id("root").size_full().bg(t.chrome).child(header).child(scroll)
         .child(h_flex().px(20).py(8).border_t(1).border_color(t.border)
-          .child(text("Fenêtre détachée, lecture seule · analyse plus poussée : demande-la au pilote", 12, t.dim)));
+          .child(text("Fenêtre détachée, lecture seule · analyse plus poussée : demande-la au pilote dans son terminal", 12, t.dim)));
     }
     const footer = h_flex().px(20).py(8).border_t(1).border_color(t.border)
       .child(text("Analyse plus poussée : demande-la au pilote dans son terminal · Échap ferme", 12, t.dim));
