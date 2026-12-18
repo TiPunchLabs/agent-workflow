@@ -5,7 +5,8 @@ import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionCounts, attentionGroups,
   attentionKey, waitText, agentStateText, decisionDetail, missingLine, parseKeys, keysSlot, followData,
   PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands,
-  copyableId, COPIED_MS, dialogBox, dialogSizeButtons, resizableDialog} from "./amw.js";
+  copyableId, COPIED_MS, dialogBox, dialogSizeButtons, resizableDialog, ATTENTION_MOD, isFloating, floatStart, floatDetach,
+  floatReattach, floatEnd, floatPanel} from "./amw.js";
 
 /*
  * Attention Center (S3, F02/F03/F05): a dialog opened by `mod.open {name: "tp-attention"}` from the
@@ -73,7 +74,10 @@ export default class AttentionCenter extends View {
     this.pick = "";
     this.seen = undefined;
     this.keys = [];
-    if (host.checking?.()) return;
+    // Dialog or detached window (mission 2026-12-18-attention-float); a dialog may give way to a live window.
+    if (host.checking?.()) { this.mode = isFloating(props()) ? "float" : "dialog"; return; }
+    this.mode = floatStart(host, ATTENTION_MOD, globalThis.window?.viewport_size?.());
+    if (this.mode === "yield") return;
     this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-attention");
     // Wait durations move with the clock: one redraw a minute while open (cancellable timer, AC-P4).
     cx.spawn(async cx => {
@@ -87,6 +91,7 @@ export default class AttentionCenter extends View {
 
   /** Remembers what was on screen (« nouveau » next time), then releases every wait (AC-P4). */
   async close() {
+    if (this.mode === "float") floatEnd(host, ATTENTION_MOD);
     if (this.slot && this.seen !== undefined) {
       try { localStorage.setItem(this.slot, JSON.stringify(this.keys)); } catch {}
     }
@@ -155,7 +160,7 @@ export default class AttentionCenter extends View {
 
   /** Closes the center, then moves the keyboard (a focus run before the close went back to the dialog's opener). */
   go(commands) {
-    this.close_();
+    if (this.mode !== "float") this.close_();
     runCommands(run, commands);
   }
 
@@ -243,6 +248,7 @@ export default class AttentionCenter extends View {
   }
 
   render(cx) {
+    if (this.mode === "yield") return div();
     this.sync(cx);
     // A decision asked by another caller (pickDecisionWrite): show it once, then clear the request.
     const asked = shared(PICK_KEY);
@@ -262,17 +268,28 @@ export default class AttentionCenter extends View {
       this.keys = view.items.map(attentionKey);
     }
     const n = counts ? counts.total : null;
+    const floating = this.mode === "float";
+    // A window stays open for days: what it showed counts as seen for the next opening (marker « nouveau »).
+    if (floating && counts && this.slot) {
+      const shown = JSON.stringify(this.keys);
+      if (shown !== this.saved) {
+        this.saved = shown;
+        try { localStorage.setItem(this.slot, shown); } catch {}
+      }
+    }
     // Resizable panel (owner request A2, same helper as tp-stats): the size lasts while it is open.
     const viewport = globalThis.window?.viewport_size?.() || {width: 0, height: 0};
-    dialogBox(this, viewport);
+    if (!floating) dialogBox(this, viewport);
     const overlay = props()?.overlay;
     const projects = new Set(view.items.map(i => i.project).filter(Boolean)).size;
-    const header = h_flex().gap(10).items_center().px(20).py(12).border_b(1).border_color(t.border)
+    const header = h_flex().gap(10).items_center().px(floating ? 12 : 20).py(floating ? 8 : 12).border_b(1).border_color(t.border)
       .child(text(n == null ? "ATTENTION —" : n ? "ATTENTION · " + n : "ATTENTION", 15, n ? t.blocked : t.foreground).font_semibold().flex_none())
       .child(text(n ? projects + " projet" + (projects > 1 ? "s" : "") : "", 12, t.muted).flex_1());
     const pilot = this.pilotButton(t, r, "pilot");
     if (pilot) header.child(pilot);
-    header.child(dialogSizeButtons(KIT, t, this, viewport));
+    if (floating) header.child(action(t, "attach", "Rattacher", () => floatReattach(host, ATTENTION_MOD)));
+    else header.child(dialogSizeButtons(KIT, t, this, viewport))
+      .child(action(t, "detach", "Détacher", () => floatDetach(host, ATTENTION_MOD, viewport)));
     header.child(action(t, "close", "×", () => this.close_()));
     let body;
     if (!space) body = text("Ouvrir un espace.", 14, t.muted);
@@ -282,6 +299,12 @@ export default class AttentionCenter extends View {
     else if (view.outdated) body = text(view.summary, 14, t.muted);
     else if (this.pick) body = this.decision(t, view.items.find(i => attentionKey(i) === this.pick), data, r, now);
     else body = this.list(t, view, data, r, now);
+    // The window's list keeps its presses (text, scrollbar): it is dragged by its header and footer.
+    if (floating) return floatPanel(KIT, t, [header,
+      div().id("att-scroll").flex_1().min_h_0().overflow_y_scrollbar().px(12).py(10)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(body),
+      h_flex().px(12).py(6).border_t(1).border_color(t.border)
+        .child(text("Réponse : terminal du pilote · glisser par l'en-tête", 11, t.dim))]);
     const footer = h_flex().px(20).py(8).border_t(1).border_color(t.border)
       .child(text("Réponse : toujours dans le terminal du pilote · Échap ferme", 12, t.dim));
     return resizableDialog(KIT, t, this, viewport, overlay, [header,

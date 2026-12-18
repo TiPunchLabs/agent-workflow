@@ -44,6 +44,7 @@ test("AC-P1: one nextCommand listener in the tp-* mods, in tp-brand", () => {
 });
 
 test("AC-22/SC-25: tp-stats is read-only: no run, setShared, notify, exec, file write or overlay API", () => {
+  // Its only actions are the shared float helpers (detach, reattach, window id), scanned in amw-s2.
   const c = code("tp-stats");
   assert.doesNotMatch(c, /(^|[^.\w])run\s*\(|setShared|(^|[^.\w])notify\s*\(|host\.notify|\bexec\b|writeTextFile|openOverlay|\bhc\b|nextCommand|fetch\s*\(/);
 });
