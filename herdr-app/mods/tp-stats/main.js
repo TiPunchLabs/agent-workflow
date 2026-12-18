@@ -14,7 +14,7 @@ import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, followData, st
 
 const TICK_MS = 60000;
 const BAR_W = 220;
-const PLOT_W = 600, PLOT_H = 140, AXIS_W = 48;
+const PLOT_W = 600, PLOT_H = 140, AXIS_W = 48, PLOT_PAD = 28;
 const STACK_W = 400;
 
 function current() {
@@ -58,41 +58,56 @@ function paint(path, color) {
   return globalThis.window.paint_path(path, color).absolute().top(0).left(0).size_full();
 }
 
-/** One mark: estimated minutes solid, observed minutes hatched, so the two never share a mark. */
-function mark(color, split, w, h) {
+/**
+ * One mark: estimated minutes solid, observed minutes hatched, so the two never share a mark.
+ * `outline`: the outlined neutral (« hors registre », « installation »), an empty frame when estimated.
+ */
+function mark(color, split, w, h, outline = false) {
   const m = div().w(Math.max(1, w)).h(h).flex_none().rounded(2);
+  if (outline && split !== "observed") return m.border(1).border_color(color);
   return split === "observed" ? m.bg(Background.pattern_slash(color, 2, 5)).border(1).border_color(color) : m.bg(color);
 }
 
-function swatch(color, split = "estimated") {
-  return mark(color, split, 10, 10);
+function swatch(color, split = "estimated", outline = false) {
+  return mark(color, split, 10, 10, outline);
 }
 
-/** A key's colour: its categorical slot; neutral inks for « autres » / « autre type » (-1) and « hors registre » (-2). */
-const slotColor = (t, colors, slot) => (slot >= 0 && slot < colors.length ? colors[slot] : slot === -1 ? t.muted : t.dim);
+/**
+ * A key's colour: its categorical slot; neutral ink for « autres » / « autre type » (-1, filled) and
+ * « hors registre » / « installation » (-2, outlined), so the two neutrals differ by shape, not lightness.
+ */
+const slotColor = (t, colors, slot) => (slot >= 0 && slot < colors.length ? colors[slot] : t.muted);
+const outlined = slot => slot === -2;
 
 /** Legend row: a swatch and a name per key, wrapping; text in text ink. */
 function legend(t, keys, colors, observed) {
   const row = h_flex().flex_wrap().gap_x(14).gap_y(4).mb(6);
-  for (const k of keys) row.child(h_flex().gap(5).items_center().child(swatch(slotColor(t, colors, k.slot))).child(text(k.label, 11, t.muted)));
+  for (const k of keys) row.child(h_flex().gap(5).items_center().child(swatch(slotColor(t, colors, k.slot), "estimated", outlined(k.slot))).child(text(k.label, 11, t.muted)));
   if (observed) row.child(h_flex().gap(5).items_center().child(swatch(t.muted, "observed")).child(text("hachuré : minutes observées", 11, t.muted)));
   return row;
 }
 
-/** Chart 1: weekly minutes over the whole history, objective as dashed ticks where computable. */
+/**
+ * Chart 1: weekly minutes over the whole history, objective as dashed ticks where computable, and
+ * beside each tick the baselined missions' own minutes (estimated: hollow square, observed: hatched
+ * square) with « minutes / budget » written out.
+ */
 function curveChart(t, c, colors) {
   const n = c.weeks.length;
-  const x = i => (n > 1 ? (i * PLOT_W) / (n - 1) : PLOT_W / 2);
+  // Weeks are inset by PLOT_PAD so every objective dash keeps one width, centred on its week tick.
+  const inner = PLOT_W - 2 * PLOT_PAD;
+  const x = i => (n > 1 ? PLOT_PAD + (i * inner) / (n - 1) : PLOT_W / 2);
   const y = v => PLOT_H - (v / c.max) * PLOT_H;
+  const markTop = v => Math.min(PLOT_H - 8, Math.max(0, y(v) - 4));
   const plot = div().relative().w(PLOT_W).h(PLOT_H).flex_none();
   for (const f of [0, 0.5, 1]) {
     const grid = PathBuilder.stroke(1).move_to(0, y(c.max * f)).line_to(PLOT_W, y(c.max * f)).build();
     plot.child(paint(grid, t.border));
   }
-  const half = n > 1 ? PLOT_W / (n - 1) / 2 - 4 : 20;
+  const half = Math.max(3, Math.min(PLOT_PAD - 4, n > 1 ? inner / (n - 1) / 2 - 4 : PLOT_PAD - 4));
   c.objective.forEach((v, i) => {
     if (v == null) return;
-    const tick = PathBuilder.stroke(2).dash_array([4, 3]).move_to(Math.max(0, x(i) - half), y(v)).line_to(Math.min(PLOT_W, x(i) + half), y(v)).build();
+    const tick = PathBuilder.stroke(2).dash_array([4, 3]).move_to(x(i) - half, y(v)).line_to(x(i) + half, y(v)).build();
     plot.child(paint(tick, t.foreground));
   });
   for (const [series, color] of [[c.estimated, colors[0]], [c.observed, colors[1]]]) {
@@ -104,20 +119,35 @@ function curveChart(t, c, colors) {
     }
     series.forEach((v, i) => plot.child(div().absolute().left(x(i) - 4).top(y(v) - 4).w(8).h(8).rounded(4).bg(color).border(2).border_color(t.chrome)));
   }
-  // The minutes of the baselined missions, the like-for-like counterpart of the objective tick.
-  c.baselined.forEach((v, i) => {
-    if (v != null) plot.child(div().absolute().left(x(i) - 4).top(y(v) - 4).w(8).h(8).border(2).border_color(t.foreground));
+  // The baselined missions' own minutes, the like-for-like counterpart of the objective tick: one
+  // mark per type (never their sum), then the comparison in words.
+  const bObs = c.baselined.observed;
+  c.baselined.estimated.forEach((e, i) => {
+    if (e == null) return;
+    const o = bObs ? bObs[i] : 0;
+    const both = o > 0;
+    plot.child(div().absolute().left(x(i) - (both ? 9 : 4)).top(markTop(e)).w(8).h(8).border(2).border_color(t.foreground));
+    if (both) plot.child(div().absolute().left(x(i) + 1).top(markTop(o)).w(8).h(8)
+      .bg(Background.pattern_slash(t.foreground, 2, 3)).border(1).border_color(t.foreground));
+    const top = Math.min(PLOT_H - 14, Math.max(0, Math.min(markTop(e), both ? markTop(o) : PLOT_H) - 3));
+    const words = num(c.versus[i], 10, t.muted).absolute().top(top).whitespace_nowrap().px(3).rounded(2).bg(t.chrome);
+    // Past the end of the dash, on the side with room, so the words never hide the objective.
+    const gap = Math.max(half, both ? 9 : 4) + 4;
+    plot.child(x(i) > PLOT_W * 0.7 ? words.right(PLOT_W - x(i) + gap) : words.left(x(i) + gap));
   });
   const axis = v_flex().w(AXIS_W).h(PLOT_H).flex_none().justify_between()
     .child(num(frNum(c.max), 10, t.dim)).child(num(frNum(c.max / 2), 10, t.dim)).child(num("0", 10, t.dim));
   const labels = div().relative().w(PLOT_W).h(16).flex_none();
-  c.weeks.forEach((w, i) => labels.child(num(w, 10, t.dim).absolute().top(2).left(Math.max(0, Math.min(PLOT_W - 28, x(i) - 14)))));
+  c.weeks.forEach((w, i) => labels.child(num(w, 10, t.dim).absolute().top(2).left(Math.max(0, Math.min(PLOT_W - 24, x(i) - 10)))));
   const out = v_flex().gap(2);
   out.child(h_flex().gap(14).items_center().mb(4)
     .child(h_flex().gap(5).items_center().child(div().w(14).h(2).bg(colors[0])).child(text("minutes estimées, toutes missions", 11, t.muted)))
     .when(!!c.observed, e => e.child(h_flex().gap(5).items_center().child(div().w(14).h(2).bg(colors[1])).child(text("minutes observées", 11, t.muted))))
     .child(h_flex().gap(5).items_center().child(text("- -", 11, t.foreground)).child(text("objectif des missions avec baseline", 11, t.muted)))
-    .child(h_flex().gap(5).items_center().child(div().w(8).h(8).border(2).border_color(t.foreground)).child(text("leurs minutes", 11, t.muted))));
+    .child(h_flex().gap(5).items_center().child(div().w(8).h(8).border(2).border_color(t.foreground)).child(text("leurs minutes estimées", 11, t.muted)))
+    .when(!!bObs, e => e.child(h_flex().gap(5).items_center()
+      .child(div().w(8).h(8).bg(Background.pattern_slash(t.foreground, 2, 3)).border(1).border_color(t.foreground))
+      .child(text("leurs minutes observées", 11, t.muted)))));
   out.child(h_flex().items_start().child(axis.pr(6)).child(plot)
     .child(c.last ? num(frNum(c.last.minutes) + " min", 11, t.foreground).ml(6).mt(Math.max(0, y(c.last.minutes) - 7)) : div()));
   out.child(h_flex().child(div().w(AXIS_W).flex_none()).child(labels));
@@ -147,8 +177,9 @@ function projectsChart(t, p, colors) {
       .child(h_flex().gap(10).items_center().min_h(20)
         .child(text(r.project, 12, t.foreground).w(140).flex_none().truncate())
         .child(track)
-        .child(num(r.value, 12, r.baselined ? t.muted : t.dim).w(110).flex_none())
-        .child(status.flex_1().min_w_0()))
+        .child(num(r.value, 12, r.baselined ? t.muted : t.dim).flex_none())
+        .when(!r.baselined, e => e.child(status.flex_1().min_w_0())))
+      .when(r.baselined, e => e.child(status.ml(150)))
       .when(!!r.without && r.baselined, e => e.child(text("+ " + r.without + ", sans ratio", 11, t.dim).ml(150))));
   }
   out.child(text("barre : minutes des missions avec baseline · trait vertical : budget = " + p.target
@@ -163,7 +194,7 @@ function stackChart(t, rows, colors, width, aside) {
     const bar = h_flex().gap(2).w(width + 20).h(12).flex_none().items_center();
     for (const s of r.segments) {
       const w = Math.round(width * s.share);
-      if (w >= 1) bar.child(mark(slotColor(t, colors, s.slot), s.split, w, 10));
+      if (w >= 1) bar.child(mark(slotColor(t, colors, s.slot), s.split, w, 10, outlined(s.slot)));
     }
     out.child(h_flex().gap(10).items_center().h(18)
       .child(num(r.week, 11, t.muted).w(40).flex_none())

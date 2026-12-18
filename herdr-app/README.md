@@ -306,15 +306,19 @@ from `missions.local.toml` and the `state/` ledgers. No model call, no new file,
   reference palette, light or dark column picked from the theme's `chrome`):
   1. weekly minutes over the whole history (empty weeks kept on the axis), with the objective as
      dashed ticks where computable: 20 % of the baseline of each mission that has one, spread
-     evenly over the weeks it got attention, beside a square for those missions' own minutes (the
-     like-for-like comparison; the curve covers every mission);
+     evenly over the weeks it got attention (each dash centred on its week, one width), beside
+     those missions' own minutes, a hollow square for estimated and a hatched one for observed,
+     with « minutes / budget » written out (the like-for-like comparison; the curve covers every
+     mission). Weeks read « S46 », ISO numbers;
   2. projects with an open mission: minutes of their missions with a baseline, open or done,
-     against the budget (20 % of those baselines), ratio, and « dérive » in words with an icon
+     against the budget (« 9 min / budget 48 min », 20 % of those baselines), ratio to the
+     baseline (« 3,7 % de la baseline (objectif ≤ 20 %) »), and « dérive » in words with an icon
      above 20 %; open missions without baseline are counted and summed, never given a ratio;
   3. each project's share of the week's attention (shares add up to 100 %; six projects by total
-     minutes, then « autres » and « hors registre » in neutral inks; the week's leading project is
+     minutes, then « autres » as a filled neutral and « hors registre » as an outlined one; the week's leading project is
      written out);
-  4. minutes by kind per week, one fixed colour per kind.
+  4. minutes by kind per week, one fixed colour per kind (« installation », rare, is the outlined
+     neutral, « autre type » the filled one).
   Estimated minutes are solid, observed minutes hatched: never in the same mark. A `stats` block
   published by an older `bin/aw` keeps every text section and says the charts need a republish.
 - Open decisions, review attempts by reviewer kind, live workers (Herdr state).

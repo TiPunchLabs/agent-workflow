@@ -969,8 +969,13 @@ export const CHART_STATUS = {good: "#0aac23", critical: "#dc3c3d"};
 export const KIND_WORDS = {framing: "cadrage", exchange: "échange", decision: "décision", review: "relecture",
   manual_fix: "correction manuelle", copy_paste: "copier-coller", context_recovery: "reprise de contexte",
   install: "installation", other: "autre type"};
-/** Fixed colour slot of each attention kind: a kind keeps its colour whatever kinds a week shows. */
-export const KIND_SLOTS = ["framing", "exchange", "decision", "review", "manual_fix", "copy_paste", "context_recovery", "install"];
+/**
+ * Fixed colour slot of each attention kind: a kind keeps its colour whatever kinds a week shows.
+ * « installation » is rare and takes the outlined neutral (-2), so it never sits as a red next to the
+ * pink of « correction manuelle »; « autre type » takes the filled neutral (-1).
+ */
+export const KIND_SLOTS = ["framing", "exchange", "decision", "review", "manual_fix", "copy_paste", "context_recovery"];
+const kindSlot = key => (key === "install" ? -2 : KIND_SLOTS.indexOf(key));
 export const CHART_WEEKS = 12;
 
 /** "light" or "dark" from a #rgb / #rrggbb(aa) surface colour (relative luminance); dark when unreadable. */
@@ -989,7 +994,8 @@ export function frNum(n) {
 }
 
 const pct = r => frNum(r * 100) + " %";
-const weekShort = w => String(w).replace(/^\d{4}-/, "");
+/** French week label: « S51 » for 2026-W51 (ISO week number kept). */
+const weekShort = w => String(w).replace(/^\d{4}-W/, "S");
 
 /** A round axis top at or above max (1, 2, 2.5, 5 × 10^k). */
 export function niceMax(max) {
@@ -1013,16 +1019,24 @@ export function attentionCharts(att) {
   const obs = weekly.map(w => w.observed_minutes || 0);
   const hasObs = obs.some(v => v > 0);
   const objective = weekly.map(w => (w.objective ? w.objective.budget : null));
-  const baselined = weekly.map(w => (w.objective ? w.objective.minutes : null));
+  // The baselined missions' own minutes, estimated and observed apart: one mark each, never summed.
+  const bEst = weekly.map(w => (w.objective ? w.objective.estimated_minutes || 0 : null));
+  const bObs = weekly.map(w => (w.objective ? w.objective.observed_minutes || 0 : null));
   const objWeeks = weekly.filter(w => w.objective);
+  const versus = o => (o.observed_minutes > 0
+    ? frNum(o.estimated_minutes || 0) + " est. + " + frNum(o.observed_minutes) + " obs."
+    : frNum(o.estimated_minutes || 0)) + " / " + frNum(o.budget) + " min";
+  const plotted = [...est, ...(hasObs ? obs : []), ...[...objective, ...bEst, ...bObs].filter(v => v != null)];
   const curve = {
     weeks: weekly.map(w => weekShort(w.week)),
-    estimated: est, observed: hasObs ? obs : null, objective, baselined,
-    max: niceMax(Math.max(0, ...est, ...obs, ...objective.filter(v => v != null))),
+    estimated: est, observed: hasObs ? obs : null, objective,
+    baselined: {estimated: bEst, observed: bObs.some(v => v > 0) ? bObs : null},
+    versus: weekly.map(w => (w.objective ? versus(w.objective) : null)),
+    max: niceMax(Math.max(0, ...plotted)),
     last: weekly.length ? {week: weekShort(weekly[weekly.length - 1].week), minutes: est[est.length - 1]} : null,
     objectiveText: objWeeks.length
-      ? "objectif (tirets) : " + pct(target) + " de la baseline des missions qui en ont une, réparti à parts égales sur leurs semaines sollicitées ; à comparer au carré (leurs minutes), pas à la courbe, qui couvre toutes les missions. Missions avec baseline : "
-        + objWeeks.map(w => weekShort(w.week) + " " + frNum(w.objective.minutes) + " / " + frNum(w.objective.budget) + " min").join(" · ")
+      ? "objectif (tirets) : " + pct(target) + " de la baseline des missions qui en ont une, réparti à parts égales sur leurs semaines sollicitées. "
+        + "Les carrés sont les minutes de ces seules missions (« minutes / budget » écrit à côté) : c'est à eux que se compare l'objectif, pas à la courbe, qui couvre toutes les missions."
       : "objectif non tracé : aucune mission avec baseline sollicitée sur la période",
   };
 
@@ -1034,9 +1048,9 @@ export function attentionCharts(att) {
       ratio: b.ratio ?? null, drift: b.drift === true,
       without: n.missions ? n.missions + " mission" + (n.missions > 1 ? "s" : "") + " sans baseline · "
         + frNum((n.estimated_minutes || 0) + (n.observed_minutes || 0)) + " min" : ""};
-    row.value = row.baselined ? frNum(row.estimated + row.observed) + " / " + frNum(row.budget) + " min" : "sans baseline";
-    row.status = !row.baselined ? "" : row.drift ? "dérive : " + pct(row.ratio) + " > " + pct(target)
-      : "dans l'objectif : " + pct(row.ratio);
+    row.value = row.baselined ? frNum(row.estimated + row.observed) + " min / budget " + frNum(row.budget) + " min" : "sans baseline";
+    row.status = !row.baselined ? "" : (row.drift ? "dérive : " : "dans l'objectif : ") + pct(row.ratio)
+      + " de la baseline (objectif ≤ " + pct(target) + ")";
     return row;
   });
   const scale = Math.max(1, ...rows.filter(r => r.baselined).flatMap(r => [r.estimated + r.observed, r.budget || 0]));
@@ -1062,7 +1076,7 @@ export function attentionCharts(att) {
     }),
     leader: w.leader ? "1er : " + w.leader.project + " " + frNum(w.leader.share) + " %" : "",
   }));
-  const kindKeys = (se.kind_keys || []).map(key => ({key, slot: KIND_SLOTS.indexOf(key), label: KIND_WORDS[key] || key}));
+  const kindKeys = (se.kind_keys || []).map(key => ({key, slot: kindSlot(key), label: KIND_WORDS[key] || key}));
   const kmax = Math.max(1, ...recent.map(w => (w.estimated_minutes || 0) + (w.observed_minutes || 0)));
   const kinds = recent.map(w => ({
     week: weekShort(w.week),

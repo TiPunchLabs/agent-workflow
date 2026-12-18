@@ -191,9 +191,45 @@ def test_objective_line_only_where_a_baselined_mission_got_attention(
 ) -> None:
     w49, w50, w51 = series(registry, monkeypatch)["series"]["weekly"]
     # W49: alpha-a (budget 20 over its 2 weeks → 10) + beta-c (40 over 1 week) + alpha-closed (10).
-    assert w49["objective"] == {"missions": 3, "minutes": 32.0, "budget": 60.0}
+    assert w49["objective"] == {
+        "missions": 3,
+        "estimated_minutes": 32.0,
+        "observed_minutes": 0.0,
+        "budget": 60.0,
+    }
     assert w50["objective"] is None
-    assert w51["objective"] == {"missions": 1, "minutes": 10.0, "budget": 10.0}
+    assert w51["objective"] == {
+        "missions": 1,
+        "estimated_minutes": 6.0,
+        "observed_minutes": 4.0,
+        "budget": 10.0,
+    }
+
+
+def test_mixed_baselined_week_keeps_estimated_and_observed_apart(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review 1 F1: 60 estimated + 60 observed minutes of one baselined mission in one week."""
+    aw = load_aw(registry, monkeypatch)
+    mid = "alpha/2026-12-01-a"
+    rows = [
+        ("2026-W51", mid, "alpha", "decision", "estimated", 60.0),
+        ("2026-W51", mid, "alpha", "review", "observed", 60.0),
+    ]
+    pop = [{"id": mid, "project": "alpha", "status": "in_progress"}]
+    se = aw.attention_series(
+        rows, {mid: 100.0}, pop, {mid: {"estimated_minutes": 60.0, "observed_minutes": 60.0}}
+    )
+    (w,) = se["weekly"]
+    assert w["objective"] == {
+        "missions": 1,
+        "estimated_minutes": 60.0,
+        "observed_minutes": 60.0,
+        "budget": 20.0,
+    }
+    assert w["projects"]["alpha"] == {"estimated_minutes": 60.0, "observed_minutes": 60.0}
+    assert w["kinds"]["decision"] == {"estimated_minutes": 60.0, "observed_minutes": 0.0}
+    assert w["kinds"]["review"] == {"estimated_minutes": 0.0, "observed_minutes": 60.0}
 
 
 def test_projects_vs_objective_with_and_without_baseline(

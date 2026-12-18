@@ -14,13 +14,13 @@ const SERIES = {
   weekly: [
     {week: "2026-W49", ...pair(30), projects: {alpha: pair(20), beta: pair(10), autres: pair(0), "hors registre": pair(0)},
       kinds: {framing: pair(10), decision: pair(20), review: pair(0), other: pair(0)},
-      objective: {missions: 2, minutes: 30, budget: 50}, project_shares: {alpha: 66.7, beta: 33.3, autres: 0, "hors registre": 0},
+      objective: {missions: 2, ...pair(30), budget: 50}, project_shares: {alpha: 66.7, beta: 33.3, autres: 0, "hors registre": 0},
       leader: {project: "alpha", share: 66.7}},
     {week: "2026-W50", ...pair(0), projects: {alpha: pair(0), beta: pair(0), autres: pair(0), "hors registre": pair(0)},
       kinds: {framing: pair(0), decision: pair(0), review: pair(0), other: pair(0)}, objective: null, project_shares: {}, leader: null},
     {week: "2026-W51", ...pair(16, 4), projects: {alpha: pair(11, 4), beta: pair(0), autres: pair(3), "hors registre": pair(2)},
       kinds: {framing: pair(0), decision: pair(9), review: pair(6, 4), other: pair(1)},
-      objective: {missions: 1, minutes: 10, budget: 10}, project_shares: {alpha: 75, beta: 0, autres: 15, "hors registre": 10},
+      objective: {missions: 1, ...pair(6, 4), budget: 10}, project_shares: {alpha: 75, beta: 0, autres: 15, "hors registre": 10},
       leader: {project: "alpha", share: 75}},
   ],
   projects: [
@@ -37,14 +37,15 @@ const SERIES = {
 
 test("AC1: the curve covers every published week, the objective only where computable", () => {
   const c = attentionCharts({series: SERIES}).curve;
-  assert.deepEqual(c.weeks, ["W49", "W50", "W51"]);
+  assert.deepEqual(c.weeks, ["S49", "S50", "S51"], "French week labels, ISO numbers kept");
   assert.deepEqual(c.estimated, [30, 0, 16]);
   assert.deepEqual(c.objective, [50, null, 10]);
-  assert.deepEqual(c.baselined, [30, null, 10], "the like-for-like minutes of the baselined missions");
+  assert.deepEqual(c.baselined, {estimated: [30, null, 6], observed: [0, null, 4]}, "the baselined missions' minutes, by type");
+  assert.deepEqual(c.versus, ["30 / 50 min", null, "6 est. + 4 obs. / 10 min"], "the comparison in words beside the marks");
   assert.equal(c.max, 50);
   assert.deepEqual(c.observed, [0, 0, 4], "observed minutes are their own series");
   assert.match(c.objectiveText, /20 % de la baseline/);
-  assert.match(c.objectiveText, /W49 30 \/ 50 min · W51 10 \/ 10 min/);
+  assert.match(c.objectiveText, /carrés/);
   const none = attentionCharts({series: {...SERIES, weekly: SERIES.weekly.map(w => ({...w, objective: null}))}}).curve;
   assert.deepEqual(none.objective, [null, null, null]);
   assert.match(none.objectiveText, /objectif non tracé/);
@@ -54,11 +55,11 @@ test("AC2: drift above 20 % in words, within objective, and no invented ratio wi
   const rows = attentionCharts({series: SERIES}).projects.rows;
   const [a, b, z] = rows;
   assert.equal(a.drift, true);
-  assert.equal(a.status, "dérive : 30 % > 20 %");
-  assert.equal(a.value, "30 / 20 min");
+  assert.equal(a.status, "dérive : 30 % de la baseline (objectif ≤ 20 %)");
+  assert.equal(a.value, "30 min / budget 20 min");
   assert.equal(a.without, "1 mission sans baseline · 5 min");
   assert.equal(b.drift, false);
-  assert.equal(b.status, "dans l'objectif : 7 %");
+  assert.equal(b.status, "dans l'objectif : 7 % de la baseline (objectif ≤ 20 %)");
   assert.equal(b.without, "1 mission sans baseline · 0 min");
   assert.equal(z.baselined, false);
   assert.equal(z.ratio, null);
@@ -93,8 +94,11 @@ test("AC4: minutes by kind per week, fixed colour per kind, French labels", () =
   assert.deepEqual(w51.segments.map(s => [s.key, s.split, s.minutes]),
     [["decision", "estimated", 9], ["review", "estimated", 6], ["review", "observed", 4], ["other", "estimated", 1]]);
   assert.equal(w51.total, "20 min");
-  assert.equal(KIND_SLOTS.length, 8);
-  for (const kind of KIND_SLOTS) assert.ok(KIND_WORDS[kind], kind + " has a French label");
+  assert.equal(KIND_SLOTS.length, 7);
+  for (const kind of [...KIND_SLOTS, "install", "other"]) assert.ok(KIND_WORDS[kind], kind + " has a French label");
+  const all = attentionCharts({series: {...SERIES, kind_keys: ["manual_fix", "install", "other"]}}).kinds.keys;
+  assert.deepEqual(all.map(x => [x.key, x.slot]), [["manual_fix", 4], ["install", -2], ["other", -1]],
+    "installation is the outlined neutral, never a red beside the pink of correction manuelle");
 });
 
 test("AC5: no mark mixes estimated and observed minutes", () => {
@@ -104,6 +108,36 @@ test("AC5: no mark mixes estimated and observed minutes", () => {
   assert.equal(ch.hasObserved, true);
   const main = readFileSync(new URL("../herdr-app/mods/tp-stats/main.js", import.meta.url), "utf8");
   assert.match(main, /split === "observed" \? m\.bg\(Background\.pattern_slash/);
+});
+
+// Review 1 F1/F2: one baselined mission with 60 estimated + 60 observed minutes in one week, budget 20.
+const MIXED = {target: 0.2, project_keys: ["alpha"], folded_projects: [], kind_keys: ["decision", "review"],
+  weekly: [{week: "2026-W51", ...pair(60, 60), projects: {alpha: pair(60, 60)},
+    kinds: {decision: pair(60), review: pair(0, 60)},
+    objective: {missions: 1, ...pair(60, 60), budget: 20}, project_shares: {alpha: 100}, leader: {project: "alpha", share: 100}}],
+  projects: [{project: "alpha", active_missions: 1,
+    with_baseline: {missions: 1, baseline: 100, ...pair(60, 60), budget: 20, ratio: 1.2, drift: true},
+    without_baseline: {missions: 0, ...pair(0)}}]};
+
+test("AC5 F1: a mixed baselined week gets one mark per type, never 120 in one mark", () => {
+  const ch = attentionCharts({series: MIXED});
+  assert.deepEqual(ch.curve.baselined, {estimated: [60], observed: [60]});
+  assert.ok(![...ch.curve.baselined.estimated, ...ch.curve.baselined.observed].includes(120));
+  assert.deepEqual(ch.curve.versus, ["60 est. + 60 obs. / 20 min"]);
+  assert.deepEqual(ch.weight.rows[0].segments.map(s => [s.split, s.share]), [["estimated", 0.5], ["observed", 0.5]]);
+  assert.deepEqual(ch.kinds.rows[0].segments.map(s => [s.key, s.split, s.minutes]),
+    [["decision", "estimated", 60], ["review", "observed", 60]]);
+  const main = readFileSync(new URL("../herdr-app/mods/tp-stats/main.js", import.meta.url), "utf8");
+  assert.match(main, /c\.baselined\.observed/, "the global chart draws the observed baselined minutes as their own mark");
+});
+
+test("AC1 F2: every plotted value of the global chart is inside the vertical domain", () => {
+  for (const series of [SERIES, MIXED]) {
+    const c = attentionCharts({series}).curve;
+    const plotted = [c.estimated, c.observed || [], c.objective, c.baselined.estimated, c.baselined.observed || []]
+      .flat().filter(v => v != null);
+    for (const v of plotted) assert.ok(v >= 0 && v <= c.max, v + " outside 0.." + c.max);
+  }
 });
 
 test("H5: a block without series keeps the dialog and says why the charts are missing", () => {

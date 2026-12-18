@@ -1099,8 +1099,8 @@ def attention_series(
         raw = project or OUTSIDE
         w["raw"][raw] = w["raw"].get(raw, 0.0) + mins
         if mid in baselines:
-            o = w["objective"] or {"missions": [], "minutes": 0.0, "budget": 0.0}
-            o["minutes"] += mins
+            o = w["objective"] or {"missions": [], **pair(), "budget": 0.0}
+            o[f"{split}_minutes"] += mins
             if mid not in o["missions"]:
                 o["missions"].append(mid)
                 o["budget"] += ATTENTION_TARGET * baselines[mid] / len(weeks_of[mid])
@@ -1119,7 +1119,8 @@ def attention_series(
         if w["objective"]:
             w["objective"] = {
                 "missions": len(w["objective"]["missions"]),
-                "minutes": round(w["objective"]["minutes"], 1),
+                "estimated_minutes": round(w["objective"]["estimated_minutes"], 1),
+                "observed_minutes": round(w["objective"]["observed_minutes"], 1),
                 "budget": round(w["objective"]["budget"], 1),
             }
 
