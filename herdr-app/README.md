@@ -416,7 +416,7 @@ it, and write a new mod only for what is missing. A mod reads `.amw-herdr.json` 
   exported by `shared/amw.js` (`focusPilotCommand`, `focusAgentCommand`, `contextCommands`,
   `selectMissionWrite`, `pickDecisionWrite`, `runCommands`) for reuse; a test checks
   that every `tp-*` `run()` is a navigation command and that only `tp-brand` notifies.
-- Selecting a mission (tipunch-native) changes only Herdr UI state (`amw.selected`), never a label, a file or the registry. No `tp-*` mod runs `exec`, `hc`, `send` or `keys`.
+- Selecting a mission (tipunch-native) changes only Herdr UI state (`amw.selected`), never a label, a file or the registry. No `tp-*` mod runs `hc`, `send` or `keys`, and `exec` has one exception (pilot decision D-S0-1): `launchWindow()` in `shared/amw.js`, called by « Détacher ↗ » / « Rattacher » in tp-attention and tp-stats, runs a fixed `sh -c` built only from its `DETACHED` table and the app home, never from `.amw-herdr.json` or user input. `tests/amw-s2.test.mjs` checks it is the only `exec`. That guard prevents accidental `exec` use; it is not a sandbox against deliberately crafted code (known bypass: comment delimiters inside string literals), so a review of each diff remains the control (owner decision D-F2).
 - Known, pre-existing: the shipped `tabs` strip shows « Files » / « Changes » buttons when `workspace.panels` enables them; these layouts have no `panel` node, so a click only raises two error toasts.
 - They never show the terminal title (Claude Code sets it from its conversation).
 
