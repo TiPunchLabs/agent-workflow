@@ -1,6 +1,7 @@
 {
   "id": "root",
   "type": "column",
+  "titlebar": "none",
   "toast": "tp-quiet",
   "theme": "ink",
   "font": "JetBrains Mono",
@@ -26,6 +27,20 @@
     "hover": "#191919"
   },
   "children": [
+    {
+      "id": "bar",
+      "type": "block",
+      "size": {
+        "px": 32
+      },
+      "window_drag": true,
+      "content": {
+        "mod": "tp-detached-bar",
+        "props": {
+          "title": "AMW · Attention"
+        }
+      }
+    },
     {
       "id": "main",
       "type": "block",

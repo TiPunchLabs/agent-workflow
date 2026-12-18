@@ -30,7 +30,8 @@ command -v herdr-app >/dev/null || {
 
 # Staged in fresh temp folders (left for the system's tmp cleanup: this script never deletes).
 # Main home: every mod and layout. Detached windows (mission 2026-12-18-attention-float): one home
-# each next to the main one, holding its mod, tp-quiet (no doubled toasts) and its one layout.
+# each next to the main one, holding its mod, tp-quiet (no doubled toasts), tp-detached-bar (title
+# bar: drag, window buttons) and its one layout.
 stage_root=$(mktemp -d -t tipunch-stage.XXXXXX)
 stage="$stage_root/main"
 mkdir -p "$stage/mods" "$stage/layouts"
@@ -41,17 +42,18 @@ for d in "${detached[@]}"; do
 	name=${d%%:*} mod=${d#*:}
 	ds="$stage_root/$name"
 	mkdir -p "$ds/mods" "$ds/layouts"
-	cp -R "$src/mods/$mod" "$src/detached/mods/tp-quiet" "$ds/mods/"
+	cp -R "$src/mods/$mod" "$src/detached/mods/tp-quiet" "$src/detached/mods/tp-detached-bar" "$ds/mods/"
 	cp "$src/detached/layouts/$name.json" "$ds/layouts/"
 done
 for m in "$stage_root"/*/mods/*/; do
 	if grep -q '"./amw.js"' "$m/main.js" 2>/dev/null; then cp "$src/shared/amw.js" "$m/amw.js"; fi
 done
 
-# tp-quiet is checked on a copy: herdr-app check writes typing files into a mod folder without them.
+# The detached-only mods are checked on copies: herdr-app check writes typing files into a mod
+# folder without them.
 mkdir -p "$stage_root/check"
-cp -R "$src/detached/mods/tp-quiet" "$stage_root/check/"
-for m in "$stage_root"/main/mods/*/ "$stage_root"/check/tp-quiet/; do
+cp -R "$src/detached/mods/tp-quiet" "$src/detached/mods/tp-detached-bar" "$stage_root/check/"
+for m in "$stage_root"/main/mods/*/ "$stage_root"/check/*/; do
 	herdr-app check "${m%/}" >/dev/null || {
 		echo "check failed: $(basename "$m") — nothing installed" >&2
 		exit 1

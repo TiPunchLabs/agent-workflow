@@ -240,6 +240,9 @@ test("AC-23/AC-30 heuristic scan: tp-* mods and amw.js import no write capabilit
  * parameter named `host`, which the namespace scan above cannot see, so hostUseIssues() checks every
  * use of `host` in amw.js against a closed list (review 1 F2). It reads text: aliasing, bracket
  * access and spaced member access are refused outright rather than followed.
+ * Limit (owner decision D-F2, accepted with reservation): this guard prevents accidental exec use; it is
+ * not a sandbox against deliberately crafted code. Known bypass: comment delimiters inside string
+ * literals fool the comment stripping (review-2.md F2). Codex review of each diff remains the control.
  */
 const HOST_READS = new Set(["checking", "window", "readTextFile", "appHome"]);
 const LAUNCH_BODY = `export function launchWindow(host, kind, mod) {

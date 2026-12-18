@@ -135,12 +135,18 @@ test("isDetached: only the explicit layout prop", () => {
   for (const p of [null, undefined, {}, {detached: "true"}, {native: true}]) assert.equal(isDetached(p), false);
 });
 
-test("detached layouts: one block, the mod with {detached: true}, silent toasts", () => {
+test("detached layouts: a draggable title bar, then the mod with {detached: true}; silent toasts", () => {
   for (const [mod, d] of Object.entries(DETACHED)) {
     const lay = JSON.parse(readFileSync(new URL("../herdr-app/detached/layouts/" + d.layout + ".json", import.meta.url), "utf8"));
     assert.equal(lay.toast, "tp-quiet");
-    assert.deepEqual(lay.children.map(c => c.content), [{mod, props: {detached: true}}]);
+    assert.equal(lay.titlebar, "none");
+    assert.deepEqual(lay.children.map(c => c.content.mod), ["tp-detached-bar", mod]);
+    assert.equal(lay.children[0].window_drag, true);
+    assert.deepEqual(lay.children[1].content.props, {detached: true});
   }
+  const bar = readFileSync(new URL("../herdr-app/detached/mods/tp-detached-bar/main.js", import.meta.url), "utf8");
+  assert.deepEqual([...bar.matchAll(/"(window\.\w+)"/g)].map(m => m[1]), ["window.minimize", "window.maximize", "window.close"]);
+  assert.match(bar, /on_mouse_down\("left", \(_e, cx\) => cx\.stop_propagation\(\)\)/);
   const quiet = readFileSync(new URL("../herdr-app/detached/mods/tp-quiet/main.js", import.meta.url), "utf8");
   assert.match(quiet, /closeOverlay\(props\(\)\?\.overlay\)/);
 });
