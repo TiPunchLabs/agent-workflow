@@ -1,0 +1,129 @@
+// Attention charts of the Statistics dialog (mission 2026-12-18-attention-charts) (node --test).
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {attentionCharts, statsView, chartMode, niceMax, frNum, CHART_PALETTE, KIND_SLOTS, KIND_WORDS}
+  from "../herdr-app/shared/amw.js";
+
+const pair = (e, o = 0) => ({estimated_minutes: e, observed_minutes: o});
+const SERIES = {
+  target: 0.2,
+  project_keys: ["alpha", "beta", "autres", "hors registre"],
+  folded_projects: ["gamma"],
+  kind_keys: ["framing", "decision", "review", "other"],
+  weekly: [
+    {week: "2026-W49", ...pair(30), projects: {alpha: pair(20), beta: pair(10), autres: pair(0), "hors registre": pair(0)},
+      kinds: {framing: pair(10), decision: pair(20), review: pair(0), other: pair(0)},
+      objective: {missions: 2, minutes: 30, budget: 50}, project_shares: {alpha: 66.7, beta: 33.3, autres: 0, "hors registre": 0},
+      leader: {project: "alpha", share: 66.7}},
+    {week: "2026-W50", ...pair(0), projects: {alpha: pair(0), beta: pair(0), autres: pair(0), "hors registre": pair(0)},
+      kinds: {framing: pair(0), decision: pair(0), review: pair(0), other: pair(0)}, objective: null, project_shares: {}, leader: null},
+    {week: "2026-W51", ...pair(16, 4), projects: {alpha: pair(11, 4), beta: pair(0), autres: pair(3), "hors registre": pair(2)},
+      kinds: {framing: pair(0), decision: pair(9), review: pair(6, 4), other: pair(1)},
+      objective: {missions: 1, minutes: 10, budget: 10}, project_shares: {alpha: 75, beta: 0, autres: 15, "hors registre": 10},
+      leader: {project: "alpha", share: 75}},
+  ],
+  projects: [
+    {project: "alpha", active_missions: 2,
+      with_baseline: {missions: 1, baseline: 100, ...pair(26, 4), budget: 20, ratio: 0.3, drift: true},
+      without_baseline: {missions: 1, ...pair(5)}},
+    {project: "beta", active_missions: 2,
+      with_baseline: {missions: 1, baseline: 200, ...pair(14), budget: 40, ratio: 0.07, drift: false},
+      without_baseline: {missions: 1, ...pair(0)}},
+    {project: "zeta", active_missions: 3,
+      with_baseline: {missions: 0, baseline: 0, ...pair(0)}, without_baseline: {missions: 3, ...pair(28)}},
+  ],
+};
+
+test("AC1: the curve covers every published week, the objective only where computable", () => {
+  const c = attentionCharts({series: SERIES}).curve;
+  assert.deepEqual(c.weeks, ["W49", "W50", "W51"]);
+  assert.deepEqual(c.estimated, [30, 0, 16]);
+  assert.deepEqual(c.objective, [50, null, 10]);
+  assert.equal(c.max, 50);
+  assert.deepEqual(c.observed, [0, 0, 4], "observed minutes are their own series");
+  assert.match(c.objectiveText, /20 % de la baseline/);
+  assert.match(c.objectiveText, /W49 30 \/ 50 min · W51 10 \/ 10 min/);
+  const none = attentionCharts({series: {...SERIES, weekly: SERIES.weekly.map(w => ({...w, objective: null}))}}).curve;
+  assert.deepEqual(none.objective, [null, null, null]);
+  assert.match(none.objectiveText, /objectif non tracé/);
+});
+
+test("AC2: drift above 20 % in words, within objective, and no invented ratio without baseline", () => {
+  const rows = attentionCharts({series: SERIES}).projects.rows;
+  const [a, b, z] = rows;
+  assert.equal(a.drift, true);
+  assert.equal(a.status, "dérive : 30 % > 20 %");
+  assert.equal(a.value, "30 / 20 min");
+  assert.equal(a.without, "1 mission sans baseline · 5 min");
+  assert.equal(b.drift, false);
+  assert.equal(b.status, "dans l'objectif : 7 %");
+  assert.equal(b.without, "1 mission sans baseline · 0 min");
+  assert.equal(z.baselined, false);
+  assert.equal(z.ratio, null);
+  assert.equal(z.status, "");
+  assert.equal(z.value, "sans baseline");
+  assert.equal(z.without, "3 missions sans baseline · 28 min");
+  assert.equal(z.budgetShare, null);
+  assert.equal(a.budgetShare, 20 / 40, "one scale for every row: the largest of minutes and budgets");
+  assert.ok(Math.abs(a.estShare + a.obsShare - 30 / 40) < 1e-9);
+});
+
+test("AC3: weekly project shares add up to 100 % and estimated/observed are separate segments", () => {
+  const w = attentionCharts({series: SERIES}).weight;
+  assert.deepEqual(w.keys.map(k => [k.key, k.slot]), [["alpha", 0], ["beta", 1], ["autres", 2], ["hors registre", 3]]);
+  for (const row of w.rows) {
+    if (!row.segments.length) continue;
+    const sum = row.segments.reduce((s, x) => s + x.share, 0);
+    assert.ok(Math.abs(sum - 1) < 1e-9, row.week + " sums to " + sum);
+  }
+  const w51 = w.rows[2];
+  assert.deepEqual(w51.segments.filter(s => s.key === "alpha").map(s => [s.split, s.share]), [["estimated", 0.75 * 11 / 15], ["observed", 0.75 * 4 / 15]]);
+  assert.equal(w51.leader, "1er : alpha 75 %");
+  assert.equal(w.rows[1].segments.length, 0, "an empty week draws nothing");
+  assert.equal(w.folded, "autres : gamma");
+});
+
+test("AC4: minutes by kind per week, fixed colour per kind, French labels", () => {
+  const k = attentionCharts({series: SERIES}).kinds;
+  assert.deepEqual(k.keys.map(x => [x.key, x.slot, x.label]),
+    [["framing", 0, "cadrage"], ["decision", 2, "décision"], ["review", 3, "relecture"], ["other", -1, "autre type"]]);
+  const w51 = k.rows[2];
+  assert.deepEqual(w51.segments.map(s => [s.key, s.split, s.minutes]),
+    [["decision", "estimated", 9], ["review", "estimated", 6], ["review", "observed", 4], ["other", "estimated", 1]]);
+  assert.equal(w51.total, "20 min");
+  assert.equal(KIND_SLOTS.length, 8);
+  for (const kind of KIND_SLOTS) assert.ok(KIND_WORDS[kind], kind + " has a French label");
+});
+
+test("AC5: no mark mixes estimated and observed minutes", () => {
+  const ch = attentionCharts({series: SERIES});
+  for (const row of [...ch.weight.rows, ...ch.kinds.rows])
+    for (const s of row.segments) assert.ok(s.split === "estimated" || s.split === "observed");
+  assert.equal(ch.hasObserved, true);
+  const main = readFileSync(new URL("../herdr-app/mods/tp-stats/main.js", import.meta.url), "utf8");
+  assert.match(main, /split === "observed" \? m\.bg\(Background\.pattern_slash/);
+});
+
+test("H5: a block without series keeps the dialog and says why the charts are missing", () => {
+  const ch = attentionCharts({by_kind: {}});
+  assert.equal(ch.available, false);
+  assert.match(ch.reason, /bin\/aw herdr publish/);
+  const v = statsView({stats: {missions: {}, attention: {entries: 1}}}, 0);
+  assert.equal(v.state, "ok");
+  assert.equal(v.charts.available, false);
+  assert.ok(v.attention && v.decisions, "text sections stay");
+});
+
+test("AC6: palette per theme lightness; helpers", () => {
+  assert.equal(chartMode("#000000"), "dark");
+  assert.equal(chartMode("#1e1e1e"), "dark");
+  assert.equal(chartMode("#ffffff"), "light");
+  assert.equal(chartMode("#f4f1ea"), "light");
+  assert.equal(chartMode("#fffc"), "dark", "unreadable → dark");
+  assert.equal(chartMode("#f4f1eaff"), "light");
+  assert.equal(CHART_PALETTE.light.length, 8);
+  assert.equal(CHART_PALETTE.dark.length, 8);
+  assert.deepEqual([niceMax(0), niceMax(286), niceMax(50), niceMax(51)], [1, 500, 50, 100]);
+  assert.deepEqual([frNum(118.5), frNum(3), frNum(0.04)], ["118,5", "3", "0"]);
+});

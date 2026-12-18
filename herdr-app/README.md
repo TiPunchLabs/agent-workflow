@@ -301,6 +301,20 @@ from `missions.local.toml` and the `state/` ledgers. No model call, no new file,
   show estimated minutes; observed minutes are written beside them), entries whose mission is not
   in the registry, and the ratio to a baseline when one names a mission. Attention comes before
   the missions per project, so it is visible at 1366×768.
+- Attention charts, first after the counters (`attention.series`, computed by `bin/aw`; native
+  `PathBuilder` + `window.paint_path` for the curve, div bars elsewhere; colours from the dataviz
+  reference palette, light or dark column picked from the theme's `chrome`):
+  1. weekly minutes over the whole history (empty weeks kept on the axis), with the objective as
+     dashed ticks where computable: 20 % of the baseline of each mission that has one, spread
+     evenly over the weeks it got attention;
+  2. projects with an open mission: minutes of their missions with a baseline against the budget
+     (20 % of those baselines), ratio, and « dérive » in words with an icon above 20 %; missions
+     without baseline are counted and summed, never given a ratio;
+  3. each project's share of the week's attention (shares add up to 100 %; six projects by total
+     minutes, then « autres » and « hors registre »; the week's leading project is written out);
+  4. minutes by kind per week, one fixed colour per kind.
+  Estimated minutes are solid, observed minutes hatched: never in the same mark. A `stats` block
+  published by an older `bin/aw` keeps every text section and says the charts need a republish.
 - Open decisions, review attempts by reviewer kind, live workers (Herdr state).
 - Without a reliable source a metric reads « indisponible » with the reason: abandoned missions (no
   such status), mean duration of done missions (no open/close times), wait of closed decisions,

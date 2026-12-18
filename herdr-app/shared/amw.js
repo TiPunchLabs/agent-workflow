@@ -950,7 +950,134 @@ export function statsView(data, now) {
     decisions: {open: st.decisions?.open ?? null, withOpenedAt: st.decisions?.open_with_opened_at ?? null,
       closedWait: "attente des décisions closes indisponible : " + (un.decision_wait || "aucune source")},
     reviews: st.reviews || null,
+    charts: attentionCharts(att),
     gaps: [["Durée moyenne des missions terminées", un.done_duration], ["Consommation IA", un.ai_usage]]
       .filter(([, why]) => why).map(([what, why]) => what + " — " + why),
+  };
+}
+
+/*
+ * Attention charts (mission 2026-12-18-attention-charts). Pure shaping of the `attention.series`
+ * block that bin/aw computes; colours by slot from the dataviz reference palette, light and dark
+ * columns, picked from the theme's chrome lightness. Text never wears a series colour.
+ */
+export const CHART_PALETTE = {
+  light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+  dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
+};
+export const CHART_STATUS = {good: "#0aac23", critical: "#dc3c3d"};
+export const KIND_WORDS = {framing: "cadrage", exchange: "échange", decision: "décision", review: "relecture",
+  manual_fix: "correction manuelle", copy_paste: "copier-coller", context_recovery: "reprise de contexte",
+  install: "installation", other: "autre type"};
+/** Fixed colour slot of each attention kind: a kind keeps its colour whatever kinds a week shows. */
+export const KIND_SLOTS = ["framing", "exchange", "decision", "review", "manual_fix", "copy_paste", "context_recovery", "install"];
+export const CHART_WEEKS = 12;
+
+/** "light" or "dark" from a #rgb / #rrggbb(aa) surface colour (relative luminance); dark when unreadable. */
+export function chartMode(hex) {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(String(hex || "").trim());
+  if (!m) return "dark";
+  const h = m[1].length === 3 ? m[1].replace(/./g, c => c + c) : m[1].slice(0, 6);
+  const lin = c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = [0, 2, 4].map(i => lin(parseInt(h.slice(i, i + 2), 16) / 255));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "light" : "dark";
+}
+
+/** French number: one decimal at most, comma separator. */
+export function frNum(n) {
+  return (Math.round(n * 10) / 10).toString().replace(".", ",");
+}
+
+const pct = r => frNum(r * 100) + " %";
+const weekShort = w => String(w).replace(/^\d{4}-/, "");
+
+/** A round axis top at or above max (1, 2, 2.5, 5 × 10^k). */
+export function niceMax(max) {
+  if (!(max > 0)) return 1;
+  const p = 10 ** Math.floor(Math.log10(max));
+  return [1, 2, 2.5, 5, 10].map(f => f * p).find(v => v >= max);
+}
+
+/**
+ * Display model of the four attention charts. {available: false, reason} when the published block
+ * has no series (a bin/aw older than this mission). Numbers come from the block; ratios only for
+ * missions with a baseline; estimated and observed minutes are separate segments.
+ */
+export function attentionCharts(att) {
+  const se = att && att.series;
+  if (!se || !Array.isArray(se.weekly)) return {available: false,
+    reason: "graphiques indisponibles : données publiées par un bin/aw sans séries hebdomadaires. Dans le terminal du pilote : bin/aw herdr publish."};
+  const target = Number.isFinite(se.target) ? se.target : 0.2;
+  const weekly = se.weekly;
+  const est = weekly.map(w => w.estimated_minutes || 0);
+  const obs = weekly.map(w => w.observed_minutes || 0);
+  const hasObs = obs.some(v => v > 0);
+  const objective = weekly.map(w => (w.objective ? w.objective.budget : null));
+  const objWeeks = weekly.filter(w => w.objective);
+  const curve = {
+    weeks: weekly.map(w => weekShort(w.week)),
+    estimated: est, observed: hasObs ? obs : null, objective,
+    max: niceMax(Math.max(0, ...est, ...obs, ...objective.filter(v => v != null))),
+    last: weekly.length ? {week: weekShort(weekly[weekly.length - 1].week), minutes: est[est.length - 1]} : null,
+    objectiveText: objWeeks.length
+      ? "objectif (pointillés) : " + pct(target) + " de la baseline des missions qui en ont une, réparti à parts égales sur leurs semaines sollicitées ; la courbe couvre toutes les missions. Missions avec baseline : "
+        + objWeeks.map(w => weekShort(w.week) + " " + frNum(w.objective.minutes) + " / " + frNum(w.objective.budget) + " min").join(" · ")
+      : "objectif non tracé : aucune mission avec baseline sollicitée sur la période",
+  };
+
+  const rows = (se.projects || []).map(p => {
+    const b = p.with_baseline || {missions: 0};
+    const n = p.without_baseline || {missions: 0, estimated_minutes: 0, observed_minutes: 0};
+    const row = {project: p.project, active: p.active_missions, baselined: b.missions > 0,
+      estimated: b.estimated_minutes || 0, observed: b.observed_minutes || 0, budget: b.budget ?? null,
+      ratio: b.ratio ?? null, drift: b.drift === true,
+      without: n.missions ? n.missions + " mission" + (n.missions > 1 ? "s" : "") + " sans baseline · "
+        + frNum((n.estimated_minutes || 0) + (n.observed_minutes || 0)) + " min" : ""};
+    row.value = row.baselined ? frNum(row.estimated + row.observed) + " / " + frNum(row.budget) + " min" : "sans baseline";
+    row.status = !row.baselined ? "" : row.drift ? "dérive : " + pct(row.ratio) + " > " + pct(target)
+      : "dans l'objectif : " + pct(row.ratio);
+    return row;
+  });
+  const scale = Math.max(1, ...rows.filter(r => r.baselined).flatMap(r => [r.estimated + r.observed, r.budget || 0]));
+  for (const r of rows) {
+    r.estShare = r.baselined ? r.estimated / scale : 0;
+    r.obsShare = r.baselined ? r.observed / scale : 0;
+    r.budgetShare = r.baselined ? (r.budget || 0) / scale : null;
+  }
+
+  const recent = weekly.slice(-CHART_WEEKS);
+  const span = weekly.length > CHART_WEEKS ? "les " + CHART_WEEKS + " dernières semaines" : "toutes les semaines";
+  const projectKeys = (se.project_keys || []).map((key, slot) => ({key, slot, label: key}));
+  const weight = recent.map(w => ({
+    week: weekShort(w.week),
+    total: frNum((w.estimated_minutes || 0) + (w.observed_minutes || 0)) + " min",
+    segments: projectKeys.flatMap(k => {
+      const v = (w.projects || {})[k.key] || {};
+      const all = (v.estimated_minutes || 0) + (v.observed_minutes || 0);
+      const share = (w.project_shares || {})[k.key] || 0;
+      if (!(all > 0)) return [];
+      return [["estimated", v.estimated_minutes || 0], ["observed", v.observed_minutes || 0]]
+        .filter(([, m]) => m > 0).map(([split, m]) => ({key: k.key, slot: k.slot, split, share: share / 100 * m / all}));
+    }),
+    leader: w.leader ? "1er : " + w.leader.project + " " + frNum(w.leader.share) + " %" : "",
+  }));
+  const kindKeys = (se.kind_keys || []).map(key => ({key, slot: KIND_SLOTS.indexOf(key), label: KIND_WORDS[key] || key}));
+  const kmax = Math.max(1, ...recent.map(w => (w.estimated_minutes || 0) + (w.observed_minutes || 0)));
+  const kinds = recent.map(w => ({
+    week: weekShort(w.week),
+    total: frNum((w.estimated_minutes || 0) + (w.observed_minutes || 0)) + " min",
+    segments: kindKeys.flatMap(k => {
+      const v = (w.kinds || {})[k.key] || {};
+      return [["estimated", v.estimated_minutes || 0], ["observed", v.observed_minutes || 0]]
+        .filter(([, m]) => m > 0).map(([split, m]) => ({key: k.key, slot: k.slot, split, share: m / kmax, minutes: m}));
+    }),
+  }));
+  return {
+    available: true, hasObserved: hasObs || rows.some(r => r.observed > 0),
+    curve,
+    projects: {rows, target: pct(target)},
+    weight: {keys: projectKeys, rows: weight, window: span,
+      folded: (se.folded_projects || []).length ? "autres : " + se.folded_projects.join(", ") : ""},
+    kinds: {keys: kindKeys, rows: kinds, window: span},
   };
 }

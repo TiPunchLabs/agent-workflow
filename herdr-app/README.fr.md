@@ -311,6 +311,22 @@ aucun collecteur.
   projet (les barres montrent les minutes estimées ; les minutes observées sont écrites à côté),
   entrées dont la mission n'est pas au registre, et le ratio à une baseline quand elle nomme une
   mission. L'attention passe avant les missions par projet, pour rester visible en 1366×768.
+- Graphiques d'attention, en premier après les compteurs (`attention.series`, calculé par `bin/aw` ;
+  `PathBuilder` natif + `window.paint_path` pour la courbe, barres en div ailleurs ; couleurs de la
+  palette de référence dataviz, colonne claire ou sombre choisie d'après le `chrome` du thème) :
+  1. minutes hebdomadaires sur tout l'historique (semaines vides conservées sur l'axe), avec
+     l'objectif en traits pointillés quand il est calculable : 20 % de la baseline de chaque
+     mission qui en a une, réparti uniformément sur les semaines où elle a reçu de l'attention ;
+  2. projets avec une mission ouverte : minutes de leurs missions avec baseline face au budget
+     (20 % de ces baselines), ratio, et « dérive » en toutes lettres avec une icône au-delà de
+     20 % ; les missions sans baseline sont comptées et sommées, jamais dotées d'un ratio ;
+  3. part de chaque projet dans l'attention de la semaine (les parts totalisent 100 % ; six
+     projets par minutes totales, puis « autres » et « hors registre » ; le projet en tête de la
+     semaine est écrit en toutes lettres) ;
+  4. minutes par type et par semaine, une couleur fixe par type.
+  Les minutes estimées sont pleines, les observées hachurées : jamais dans la même marque. Un bloc
+  `stats` publié par un `bin/aw` plus ancien garde toutes les sections texte et indique que les
+  graphiques demandent une republication.
 - Décisions ouvertes, tentatives de revue par type de relecteur, workers vivants (état Herdr).
 - Sans source fiable, une métrique affiche « indisponible » et la raison : missions abandonnées
   (pas de tel statut), durée moyenne des missions terminées (pas d'horodatage d'ouverture ni de
