@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install or update the TiPunch Mission layout and its tp-* mods into Herdr App, and the homes of
+# Install or update the TiPunch Mission layouts, their tp-* mods and themes into Herdr App, and the homes of
 # the detached Attention Center and Statistics windows ($HERDR_APP_HOME-amw-attention, -amw-stats).
 # Idempotent: a second run changes nothing. Never deletes; files that differ are
 # backed up under $HERDR_APP_HOME/backups/tipunch-<time>/ before being replaced.
@@ -34,15 +34,19 @@ command -v herdr-app >/dev/null || {
 # bar: drag, window buttons) and its one layout.
 stage_root=$(mktemp -d -t tipunch-stage.XXXXXX)
 stage="$stage_root/main"
-mkdir -p "$stage/mods" "$stage/layouts"
+mkdir -p "$stage/mods" "$stage/layouts" "$stage/themes"
 cp -R "$src"/mods/* "$stage/mods/"
 cp "$src"/layouts/*.json "$stage/layouts/"
+# Themes (mission 2026-12-18-amw-papier): Papier Light/Dark and the historical tipunch-ink, in every
+# home, so a detached window can name the same themes as the main one.
+cp "$src"/themes/*.json "$stage/themes/"
 detached=("amw-attention:tp-attention" "amw-stats:tp-stats")
 for d in "${detached[@]}"; do
 	name=${d%%:*} mod=${d#*:}
 	ds="$stage_root/$name"
-	mkdir -p "$ds/mods" "$ds/layouts"
+	mkdir -p "$ds/mods" "$ds/layouts" "$ds/themes"
 	cp -R "$src/mods/$mod" "$src/detached/mods/tp-quiet" "$src/detached/mods/tp-detached-bar" "$ds/mods/"
+	cp "$src"/themes/*.json "$ds/themes/"
 	cp "$src/detached/layouts/$name.json" "$ds/layouts/"
 done
 for m in "$stage_root"/*/mods/*/; do
@@ -87,7 +91,11 @@ sync_tree() {
 		mkdir -p "$(dirname -- "$target")"
 		cp "$stage/$rel" "$target.tipunch-new"
 		mv -f "$target.tipunch-new" "$target"
-	done < <(cd "$stage" && find mods layouts -type f | LC_ALL=C sort)
+		# Themes first: a layout naming a theme that is not there yet is refused by the app.
+	done < <(cd "$stage" && {
+		find themes -type f | LC_ALL=C sort
+		find mods layouts -type f | LC_ALL=C sort
+	})
 }
 
 # App-written state of a detached home: only the keys below are set (jq merge, other keys kept):

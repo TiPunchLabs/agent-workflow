@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "modes": {
+    "Light": {
+      "canvas": "#FFFCF5",
+      "surface": "#F6F3EB",
+      "raised": "#FFFFFF",
+      "text": "#16171B",
+      "secondary": "#525663",
+      "rule": "#747782",
+      "hover": "#ECE9E2",
+      "selected": "#DFE5FF",
+      "primary": "#153BEB",
+      "onPrimary": "#FFFFFF",
+      "link": "#1436BE",
+      "focus": "#1231B9",
+      "attention": "#FF592B",
+      "onAttention": "#101114",
+      "success": "#116336",
+      "danger": "#A01A2B",
+      "review": "#63329E",
+      "warning": "#794C00"
+    },
+    "Dark": {
+      "canvas": "#101114",
+      "surface": "#191B20",
+      "raised": "#22252D",
+      "text": "#FAF7EF",
+      "secondary": "#BBC1CE",
+      "rule": "#818793",
+      "hover": "#2A2D35",
+      "selected": "#29345D",
+      "primary": "#244BEE",
+      "onPrimary": "#FFFFFF",
+      "link": "#A6BBFF",
+      "focus": "#A9C0FF",
+      "attention": "#FF592B",
+      "onAttention": "#101114",
+      "success": "#70E0A2",
+      "danger": "#FF929C",
+      "review": "#C7A9FF",
+      "warning": "#F5CC77"
+    }
+  },
+  "brand": [
+    "#124BFF",
+    "#627FFF",
+    "#8095FF"
+  ],
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32
+  ],
+  "radius": 0,
+  "ruleWidth": 1,
+  "focusWidth": 2,
+  "focusOffset": 2,
+  "typeSizeLeading": {
+    "title": [
+      28,
+      34
+    ],
+    "group": [
+      18,
+      24
+    ],
+    "body": [
+      15,
+      21
+    ],
+    "meta": [
+      13,
+      18
+    ],
+    "code": [
+      14,
+      20
+    ]
+  }
+}

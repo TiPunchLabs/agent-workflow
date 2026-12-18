@@ -1,17 +1,26 @@
 import {View,div,image,svg} from "gpui-kit";
 import {h_flex} from "gpui-base";
-import {layout,run,theme,props,layoutOptions,agents,spaces,terminals,readTextFile,shared,notify,nextCommand} from "herdr";
+import {layout,run,theme,settings,props,layoutOptions,agents,spaces,terminals,readTextFile,shared,notify,nextCommand} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, metricsView, metricsParts,
   followData, copyLife, isNative, selectedMission, SELECTED_KEY, OPEN_CENTER, OPEN_STATS, notifyPlan, parseKeys, keysSlot,
-  paletteAction, runCommands, MESSAGE_LEVEL} from "./amw.js";
+  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor} from "./amw.js";
+import BRAND from "./brand.js";
 
 const NOTIFIED_KEY = "tp-brand.notified";
 
 const COLUMNS = {
-  sidebar: {side: "gauche", keys: "Ctrl+Shift+A", icon: "mods/tp-brand/panel-left.svg"},
-  validation: {side: "droite", keys: "Ctrl+Shift+D", icon: "mods/tp-brand/panel-right.svg"},
+  sidebar: {side: "gauche", keys: "Ctrl+Shift+A"},
+  validation: {side: "droite", keys: "Ctrl+Shift+D"},
 };
+/** Height of the top bar block in both layouts (brand block "size": {"px": 42}). */
+const BAR_PX = 42;
+
+/** The identity shown for the active theme (brand.js), and whether the window is dark now. */
+function look() {
+  const s = settings?.() || {};
+  return {id: identityFor(BRAND, s.theme), dark: s.dark !== false};
+}
 
 /** Finds a layout node by id (layout() carries the live `hidden` flag, keyboard toggles included). */
 function find(node, id) {
@@ -23,17 +32,38 @@ function find(node, id) {
   return null;
 }
 
-/** Collapse/expand button for one column; stays in the top bar so a hidden column can be reopened. */
-function toggle(id, t) {
+/**
+ * Collapse/expand button for one column; stays in the top bar so a hidden column can be reopened.
+ * Identity "icon": the historical Lucide icon. "pane": a split rectangle (charter), the column's
+ * pane filled when the column is open, empty when closed; the state is also in the label.
+ */
+function toggle(id, t, idt) {
   const c = COLUMNS[id];
   const hidden = Boolean(find(layout(), id)?.hidden);
   const text = `${hidden ? "Déplier" : "Replier"} la colonne de ${c.side} (${c.keys})`;
-  return div().id(`collapse-${id}`).size(26).flex_none().flex().items_center().justify_center().rounded(6)
-    .text_color(hidden ? t.muted : t.accent).hover(s => s.bg(t.hover).text_color(t.accent)).cursor_pointer()
-    .role("button").accessibility_label(text).tooltip(text)
+  const box = div().id(`collapse-${id}`).size(26).flex_none().flex().items_center().justify_center()
+    .role("button").accessibility_label(text).tooltip(text).cursor_pointer()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click(() => run("layout.toggle", {id}))
-    .child(svg(c.icon).size(16));
+    .on_click(() => run("layout.toggle", {id}));
+  if (idt?.toggles?.style !== "pane") {
+    return box.rounded(6).text_color(hidden ? role(t, "secondary") : role(t, "link"))
+      .hover(s => s.bg(role(t, "hover")).text_color(role(t, "link")))
+      .child(svg(idt?.toggles?.[id] || "").size(16));
+  }
+  const pane = div().w(6).h_full().bg(hidden ? role(t, "surface") : role(t, "link"));
+  const side = id === "sidebar" ? "border_r" : "border_l";
+  const frame = div().w(20).h(14).flex().border(1).border_color(role(t, "text"))
+    .justify_start().child(pane[side](1).border_color(role(t, "text")));
+  if (id !== "sidebar") frame.justify_end();
+  return box.hover(s => s.bg(role(t, "hover"))).child(frame);
+}
+
+/** The wordmark (or the symbol alone below its minimum height), with its accessible name. */
+function logo(idt, dark, available) {
+  const l = logoFor(idt, dark, available);
+  if (!l) return div();
+  return div().flex_none().role("image").accessibility_label(idt.accessible || idt.name)
+    .child(image(l.path).w(l.w).h(l.h));
 }
 
 /** Space, roster and data root (tipunch-native only). */
@@ -45,6 +75,14 @@ function current() {
 
 function text(value, size, color) {
   return div().flex_none().text_size(size).text_color(color).child(value);
+}
+
+/** The identity's text parts after the logo (historical look): role colours, product per layout. */
+function parts(idt, t, native) {
+  return (idt?.parts || []).map(p => {
+    const el = text(p.product ? p.product[native ? "native" : "classic"] : p.text, p.size, role(t, p.role));
+    return p.semibold ? el.font_semibold() : el;
+  });
 }
 
 export default class Brand extends View {
@@ -137,52 +175,79 @@ export default class Brand extends View {
     const sel = selectedMission(shared(SELECTED_KEY), r?.mission || "", data);
     const view = attentionView(data, sel.id, members);
     const n = data && !view.outdated ? view.items.length : null;
-    const bar = h_flex().size_full().bg("#000000").px(8).gap(9).items_center()
-      .child(toggle("sidebar", t))
-      .child(image("mods/tp-brand/logo-lime.png").w(38).h(30))
-      .child(text("TiPunch Labs", 16, "#ffffff").font_semibold())
-      .child(text("/", 14, "#aaaaaa"))
-      .child(text("AMW", 16, "#a8cf3e"));
+    const {id: idt, dark} = look();
+    const papier = idt?.style === "papier";
     const env = [r?.pilot ? "pilote " + r.pilot.address : "aucun pilote", space?.name || ""].filter(Boolean).join(" · ");
-    bar.child(text(env, 12, t.muted).ml(10));
+    const bar = papier ? this.papierHead(t, idt, dark, env)
+      : h_flex().size_full().bg(role(t, "surface")).px(8).gap(9).items_center()
+        .child(toggle("sidebar", t, idt)).child(logo(idt, dark, BAR_PX)).children(parts(idt, t, true))
+        .child(text(env, 12, role(t, "secondary")).ml(10));
     bar.child(div().flex_1());
     // S3 (F01): the count opens the Attention Center (mod.open toggles it).
     const attention = n == null ? "ATTENTION —" : n ? "ATTENTION · " + n : "Rien en attente";
     const tip = n ? n + " élément" + (n > 1 ? "s attendent" : " attend") + " ta réponse — ouvrir le centre d'attention" : "Ouvrir le centre d'attention";
-    bar.child(div().id("attention-count").flex_none().px(8).py(3).text_size(13).rounded(4)
-      .border(1).border_color(n ? t.blocked : "#000000").text_color(n ? t.blocked : t.muted)
-      .hover(s => s.bg(t.hover).border_color(n ? t.blocked : t.border)).cursor_pointer()
+    const count = div().id("attention-count").flex_none().cursor_pointer()
       .role("button").accessibility_label(tip).tooltip(tip)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => run(OPEN_CENTER.name, OPEN_CENTER.args))
-      .child(attention));
+      .on_click(() => run(OPEN_CENTER.name, OPEN_CENTER.args));
+    if (!papier) {
+      bar.child(count.px(8).py(3).text_size(13).rounded(4)
+        .border(1).border_color(n ? role(t, "attentionText") : role(t, "surface")).text_color(n ? role(t, "attentionText") : role(t, "secondary"))
+        .hover(s => s.bg(role(t, "hover")).border_color(n ? role(t, "attentionText") : role(t, "rule")))
+        .child(attention));
+    } else if (n) {
+      // Charter: an open item for the owner = orange fill with number, text and arrow.
+      bar.child(count.h(30).px(12).flex().items_center().font_family(idt.fonts.group).font_weight(700).text_size(15)
+        .bg(role(t, "attention")).text_color(role(t, "onAttention")).border(1).border_color(role(t, "attention"))
+        .hover(s => s.border_color(role(t, "onAttention")))
+        .child(attention + "  →"));
+    } else {
+      bar.child(count.h(30).px(12).flex().items_center().font_family(idt.fonts.group).font_weight(700).text_size(15)
+        .border(1).border_color(role(t, "rule")).text_color(role(t, "secondary"))
+        .hover(s => s.bg(role(t, "hover")).text_color(role(t, "text")))
+        .child(attention));
+    }
     if (layoutOptions().metrics !== false) {
       // S4 (D5): the counters open the statistics overlay, as the attention count opens the center.
       const parts = metricsParts(metricsView(data, view, members));
-      const stats = h_flex().id("metrics").flex_none().gap(9).items_center().px(6).py(3).rounded(4).cursor_pointer()
-        .hover(s => s.bg(t.hover)).role("button").accessibility_label("Ouvrir les statistiques AMW")
+      const stats = h_flex().id("metrics").flex_none().gap(9).items_center().px(6).py(3).cursor_pointer()
+        .hover(s => s.bg(role(t, "hover"))).role("button").accessibility_label("Ouvrir les statistiques AMW")
         .tooltip("Statistiques AMW")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => run(OPEN_STATS.name, OPEN_STATS.args));
+      if (!papier) stats.rounded(4);
+      else stats.font_family(idt.fonts.body).font_weight(500);
+      const size = papier ? 15 : 12;
       parts.forEach(([value, strong], i) => {
-        if (i) stats.child(text("·", 12, t.dim));
-        stats.child(text(value, 12, strong ? t.blocked : t.muted));
+        if (i) stats.child(text("·", size, role(t, papier ? "secondary" : "dim")));
+        stats.child(text(value, size, strong ? role(t, "attentionText") : role(t, "secondary")));
       });
       bar.child(stats);
     }
-    return bar.child(div().w(4)).child(toggle("validation", t));
+    return bar.child(div().w(4)).child(toggle("validation", t, idt));
+  }
+
+  /**
+   * Papier top bar, left part (charter « Bandeau permanent »): column button, wordmark with its
+   * clearance, a rule, the expanded name in condensed capitals, the real session information.
+   */
+  papierHead(t, idt, dark, env) {
+    return h_flex().size_full().bg(role(t, "surface")).border_b(1).border_color(role(t, "rule"))
+      .px(12).gap(12).items_center().font_family(idt.fonts.body).font_weight(500)
+      .child(toggle("sidebar", t, idt))
+      .child(logo(idt, dark, BAR_PX - 1))
+      .child(div().flex_none().w(1).h(24).bg(role(t, "rule")))
+      .child(text(idt.name.toLocaleUpperCase("fr"), 18, role(t, "text")).font_family(idt.fonts.group).font_weight(700))
+      .child(text(env, 13, role(t, "secondary")).ml(8));
   }
 
   render(cx) {
     const t = theme();
     if (isNative(props())) return this.native(t, cx);
-    return h_flex().size_full().bg("#000000").px(8).gap(9).items_center()
-      .child(toggle("sidebar", t))
-      .child(image("mods/tp-brand/logo-lime.png").w(38).h(30))
-      .child(div().text_size(16).font_semibold().text_color("#ffffff").child("TiPunch Labs"))
-      .child(div().text_size(14).text_color("#aaaaaa").child("/"))
-      .child(div().text_size(16).text_color("#a8cf3e").child("Herdr"))
-      .child(div().flex_1())
-      .child(toggle("validation", t));
+    const {id: idt, dark} = look();
+    const head = idt?.style === "papier" ? this.papierHead(t, idt, dark, "")
+      : h_flex().size_full().bg(role(t, "surface")).px(8).gap(9).items_center()
+        .child(toggle("sidebar", t, idt)).child(logo(idt, dark, BAR_PX)).children(parts(idt, t, false));
+    return head.child(div().flex_1()).child(toggle("validation", t, idt));
   }
 }

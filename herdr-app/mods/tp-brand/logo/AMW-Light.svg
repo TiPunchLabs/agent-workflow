@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="352" height="104" viewBox="0 0 352 104" role="img" aria-labelledby="title">
+<title id="title">AMW — Agent Mission Workflow</title>
+<g id="pli">
+<path fill="#124BFF" d="M0 104 48 0H82L34 104Z"/>
+<path fill="#627FFF" d="M48 0H82L118 78H84Z"/>
+<path fill="#8095FF" d="M48 74H124L110 89 124 104H34Z"/>
+</g>
+<g fill="#16171B">
+<path id="M" d="M132 104V0H170L183 51 196 0H234V104H206V48L193 104H173L160 48V104Z"/>
+<path id="W" d="M239 0H269L277 60 286 0H306L315 60 323 0H352L333 104H302L296 62 289 104H258Z"/>
+</g>
+</svg>

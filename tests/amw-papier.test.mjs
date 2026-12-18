@@ -1,0 +1,192 @@
+// Papier themes (mission 2026-12-18-amw-papier, lot L1): theme files, role map, identity
+// descriptor, contrast of the declared pairs, no colour literal in code, tp-brand render.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {register} from "node:module";
+import {readFileSync, readdirSync, existsSync} from "node:fs";
+
+register("./stubs/host-loader.mjs", import.meta.url);
+const stubs = await import("./stubs/host-stubs.mjs");
+const {role, ROLE_FALLBACK, identityFor, logoFor, contrast} = await import("../herdr-app/shared/amw.js");
+const {default: BRAND} = await import("../herdr-app/mods/tp-brand/brand.js");
+const {default: Brand} = await import("../herdr-app/mods/tp-brand/main.js");
+
+const root = new URL("../", import.meta.url);
+const json = rel => JSON.parse(readFileSync(new URL(rel, root), "utf8"));
+const THEMES = {light: json("herdr-app/themes/papier-light.json"), dark: json("herdr-app/themes/papier-dark.json")};
+const INK = json("herdr-app/themes/tipunch-ink.json");
+const TOKENS = json("docs/brand/papier.tokens.json");
+const MODE = {light: "Light", dark: "Dark"};
+/** theme() as Herdr App builds it from a theme file: top level, ansiN, then colors. */
+const themeOf = f => ({background: f.background, foreground: f.foreground, selection: f.selection, cursor: f.cursor,
+  ...Object.fromEntries(f.ansi.map((c, i) => ["ansi" + i, c])), ...f.colors});
+
+const NATIVE = ["background", "canvas", "chrome", "surface", "popover", "raised", "hover", "selected", "border",
+  "input", "ring", "foreground", "muted", "dim", "accent", "accent_foreground", "solid", "solid_foreground",
+  "working", "blocked", "done", "idle", "unknown"];
+const CUSTOM = ["attention", "onAttention", "success", "danger", "review", "warning", "link", "focus"];
+
+test("PD-1: both Papier themes set every native name and the AMW roles, with the same keys", () => {
+  for (const [mode, f] of Object.entries(THEMES)) {
+    for (const k of [...NATIVE, ...CUSTOM]) assert.match(f.colors[k] ?? "", /^#[0-9A-Fa-f]{6}$/, `${mode} ${k}`);
+    assert.equal(f.ansi.length, 16, mode);
+    for (const k of ["background", "foreground", "selection", "cursor"]) assert.match(f[k], /^#[0-9A-Fa-f]{6}$/);
+  }
+  assert.deepEqual(Object.keys(THEMES.light.colors).sort(), Object.keys(THEMES.dark.colors).sort());
+});
+
+test("charter tokens: every role of papier.tokens.json is the theme's value (deviations listed)", () => {
+  for (const [mode, f] of Object.entries(THEMES)) {
+    const t = themeOf(f), tok = TOKENS.modes[MODE[mode]];
+    for (const [name, value] of Object.entries(tok)) {
+      assert.equal(role(t, name).toUpperCase(), value.toUpperCase(), `${mode} role ${name}`);
+    }
+  }
+  // Documented deviations: native names the charter does not define (report.md, L1 « Écarts »).
+  assert.equal(THEMES.light.colors.blocked, "#B93A0B", "attention ink for text and dots on Light");
+  assert.equal(THEMES.dark.colors.blocked, "#FF7A52", "attention ink for text and dots on Dark (4.5:1 on hover and selected)");
+});
+
+const TEXT = ["text", "secondary", "link", "success", "danger", "review", "warning", "attentionText"];
+const BACKS = ["canvas", "surface", "raised", "hover", "selected"];
+test("P4: every text role reaches 4.5:1 on every Papier background, dim included", () => {
+  for (const [mode, f] of Object.entries(THEMES)) {
+    const t = themeOf(f);
+    for (const bg of BACKS) {
+      for (const fg of TEXT) {
+        const r = contrast(role(t, fg), role(t, bg));
+        assert.ok(r >= 4.5, `${mode} ${fg} on ${bg}: ${r.toFixed(2)}`);
+      }
+      assert.ok(contrast(t.dim, role(t, bg)) >= 4.5, `${mode} dim on ${bg}`);
+    }
+  }
+});
+
+test("P4: text on fills and interactive cues", () => {
+  for (const [mode, f] of Object.entries(THEMES)) {
+    const t = themeOf(f);
+    for (const [fg, bg] of [["onPrimary", "primary"], ["onAttention", "attention"]]) {
+      assert.ok(contrast(role(t, fg), role(t, bg)) >= 4.5, `${mode} ${fg} on ${bg}`);
+    }
+    assert.ok(contrast(t.accent_foreground, t.accent) >= 4.5, `${mode} accent_foreground on accent`);
+    for (const cue of ["rule", "focus", "link", "text"]) {
+      for (const bg of ["surface", "hover"]) assert.ok(contrast(role(t, cue), role(t, bg)) >= 3, `${mode} ${cue} on ${bg}`);
+    }
+  }
+});
+
+test("PD-6: Dark primary is a fill only (under 3:1 as a cue on the dark surfaces)", () => {
+  const t = themeOf(THEMES.dark);
+  assert.ok(contrast(role(t, "primary"), role(t, "surface")) < 3);
+  assert.ok(contrast(role(t, "onPrimary"), role(t, "primary")) >= 4.5);
+});
+
+test("historical look: the role map gives the old top bar literals under tipunch-ink", () => {
+  const t = themeOf(INK);
+  assert.equal(role(t, "surface"), "#000000");
+  assert.equal(role(t, "text"), "#ffffff");
+  assert.equal(role(t, "brandSeparator"), "#aaaaaa");
+  assert.equal(role(t, "link"), "#a8cf3e");
+  assert.equal(role(t, "attentionText"), "#a8cf3e");
+  assert.equal(role(t, "secondary"), "#bebebe");
+  assert.equal(role(t, "dim"), "#a2a2a2");
+  for (const k of CUSTOM) assert.equal(INK.colors[k], undefined, `tipunch-ink has no ${k}: the fallbacks apply`);
+});
+
+test("role(): own key first, then the native fallback, then the foreground", () => {
+  const t = {foreground: "#111111", blocked: "#222222", attention: "#333333", chrome: "#444444"};
+  assert.equal(role(t, "attention"), "#333333");
+  assert.equal(role(t, "danger"), "#222222");
+  assert.equal(role(t, "surface"), "#444444");
+  assert.equal(role(t, "nope"), "#111111");
+  for (const native of Object.values(ROLE_FALLBACK)) assert.ok([...NATIVE, "chrome"].includes(native), native);
+});
+
+test("PD-7: identity per theme name, from the descriptor", () => {
+  assert.equal(identityFor(BRAND, "papier-light").style, "papier");
+  assert.equal(identityFor(BRAND, "papier-dark").style, "papier");
+  assert.equal(identityFor(BRAND, "tipunch-ink").style, "tipunch");
+  assert.equal(identityFor(BRAND, "graphite").style, "papier");
+  assert.equal(identityFor(BRAND, undefined).style, "papier");
+});
+
+test("P2: wordmark per mode with a quarter clearance, symbol alone under 24 px", () => {
+  const p = identityFor(BRAND, "papier-dark");
+  const dark = logoFor(p, true, 41), light = logoFor(p, false, 41);
+  assert.equal(dark.path, "mods/tp-brand/logo/AMW-Dark.png");
+  assert.equal(light.path, "mods/tp-brand/logo/AMW-Light.png");
+  assert.equal(dark.h, 27);
+  assert.ok(dark.h * 1.5 <= 41, "clearance of a quarter of the height above and below");
+  assert.equal(dark.w, Math.round(27 * 352 / 104));
+  const small = logoFor(p, true, 30);
+  assert.equal(small.symbol, true);
+  assert.equal(small.path, "mods/tp-brand/logo/Pli.png");
+  assert.equal(logoFor(p, true, 200).h, 48, "capped at the charter's 48 px");
+  assert.deepEqual(logoFor(identityFor(BRAND, "tipunch-ink"), true, 41), {path: "mods/tp-brand/logo-lime.png", w: 38, h: 30, symbol: false});
+});
+
+test("PD-7: every asset the descriptor names exists, with the vendored fonts and licences", () => {
+  const files = [];
+  for (const idt of Object.values(BRAND.identities)) {
+    for (const v of [idt.wordmark, idt.symbol, idt.toggles]) {
+      for (const x of Object.values(v || {})) if (typeof x === "string" && x.startsWith("mods/")) files.push(x);
+    }
+  }
+  assert.ok(files.length >= 6);
+  for (const f of files) assert.ok(existsSync(new URL("herdr-app/" + f, root)), f);
+  for (const f of ["Anton-Regular.ttf", "BarlowCondensed-Bold.ttf", "BarlowSemiCondensed-Medium.ttf", "OFL-Anton.txt", "OFL-Barlow.txt"]) {
+    assert.ok(existsSync(new URL("herdr-app/mods/tp-brand/fonts/" + f, root)), f);
+  }
+  for (const f of ["AMW-Dark.svg", "AMW-Light.svg", "Pli.svg"]) assert.ok(existsSync(new URL("herdr-app/mods/tp-brand/logo/" + f, root)), f);
+});
+
+/*
+ * PD-7: no hex colour literal in the mods' code and shared/amw.js, comments aside. Documented
+ * exceptions: the attention charts' data-viz palette (mission 2026-12-18-attention-charts),
+ * series colours that are not theme roles; to be re-examined with the Statistics dialog (L3).
+ */
+const EXCEPTIONS = [/export const CHART_PALETTE = \{[\s\S]*?\n\};/, /export const CHART_STATUS = \{[^}]*\};/, /export const CHART_NOTE_INK_LIGHT = "#[0-9a-f]{6}";/];
+test("PD-7: no hex colour literal in tp-* mods, detached mods, brand.js and amw.js (exceptions listed)", () => {
+  const files = ["herdr-app/shared/amw.js"];
+  for (const dir of ["herdr-app/mods/", "herdr-app/detached/mods/"]) {
+    for (const m of readdirSync(new URL(dir, root))) {
+      for (const f of readdirSync(new URL(dir + m + "/", root))) if (f.endsWith(".js")) files.push(dir + m + "/" + f);
+    }
+  }
+  assert.ok(files.length >= 13);
+  for (const f of files) {
+    let code = readFileSync(new URL(f, root), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");
+    for (const ex of EXCEPTIONS) code = code.replace(ex, "");
+    const hits = code.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+    assert.deepEqual(hits, [], f);
+  }
+});
+
+test("PD-7: tp-brand logic names no brand file and no brand text", () => {
+  const code = readFileSync(new URL("herdr-app/mods/tp-brand/main.js", root), "utf8");
+  for (const word of ["logo-lime", "panel-left.svg", "panel-right.svg", "AMW-Dark", "AMW-Light", "Pli.png", "\"TiPunch Labs\"", "Agent Mission Workflow"]) {
+    assert.ok(!code.includes(word), word);
+  }
+});
+
+function bar(themeName, dark, native = true) {
+  stubs.state.settings = {theme: themeName, dark};
+  stubs.state.props = {native};
+  const b = new Brand();
+  return stubs.texts(b.render(undefined));
+}
+test("tp-brand renders the identity of the active theme (native and classic layouts)", () => {
+  for (const dark of [true, false]) {
+    const papier = bar(dark ? "papier-dark" : "papier-light", dark);
+    assert.ok(papier.includes("AGENT MISSION WORKFLOW"), papier.join("|"));
+    assert.ok(!papier.includes("TiPunch Labs"));
+    assert.ok(papier.some(s => s.startsWith("ATTENTION")));
+  }
+  const ink = bar("tipunch-ink", true);
+  for (const s of ["TiPunch Labs", "/", "AMW"]) assert.ok(ink.includes(s), s);
+  const classic = bar("tipunch-ink", true, false);
+  for (const s of ["TiPunch Labs", "/", "Herdr"]) assert.ok(classic.includes(s), s);
+  assert.ok(bar("papier-light", false, false).includes("AGENT MISSION WORKFLOW"));
+  stubs.state.settings = {theme: "papier-dark", dark: true};
+  stubs.state.props = {native: true};
+});

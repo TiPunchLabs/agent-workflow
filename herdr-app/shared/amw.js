@@ -1296,3 +1296,50 @@ export async function handoffToMain(host, mod) {
 
 /** True in the copy a detached window's layout shows. */
 export const isDetached = p => p?.detached === true;
+
+/*
+ * Papier themes (mission 2026-12-18-amw-papier, PD-1). Colours come from theme() only: a role is
+ * the theme's own key when the theme defines it (themes/papier-*.json carry the AMW roles), else
+ * the native name below. The fallbacks reproduce the historical look under themes/tipunch-ink.json
+ * and keep any other theme (ink, graphite, paper…) usable. Text roles are attentionText, danger…;
+ * attention and onAttention are a fill and the text on it (orange is under 3:1 as text on Light).
+ */
+export const ROLE_FALLBACK = {
+  canvas: "canvas", surface: "chrome", raised: "raised", text: "foreground", secondary: "muted",
+  rule: "border", hover: "hover", selected: "selected", primary: "solid", onPrimary: "solid_foreground",
+  link: "accent", focus: "ring", attention: "blocked", attentionText: "blocked", onAttention: "chrome",
+  success: "done", danger: "blocked", review: "accent", warning: "working", brandSeparator: "dim",
+};
+
+/** Colour of a semantic role in theme `t` (see ROLE_FALLBACK); the theme's foreground if unknown. */
+export function role(t, name) {
+  const own = t?.[name];
+  if (typeof own === "string" && own) return own;
+  const native = ROLE_FALLBACK[name];
+  return (native && t?.[native]) || t?.foreground;
+}
+
+/** The identity of a brand descriptor (mods/tp-brand/brand.js) for the active theme's name. */
+export function identityFor(brand, themeName) {
+  const key = brand?.themes?.[themeName] || brand?.default;
+  return brand?.identities?.[key] || null;
+}
+
+/**
+ * The logo of an identity for a bar `available` px tall: the wordmark with a clearance of
+ * `clearance` × its height above and below (charter: at least a quarter), capped at `max`;
+ * the symbol alone when the wordmark would be under `symbol.below` px. Returns {path, w, h, symbol}.
+ * An identity with a fixed logo ({file, w, h}) keeps its size.
+ */
+export function logoFor(identity, dark, available) {
+  const mark = identity?.wordmark;
+  if (!mark) return null;
+  if (mark.w && mark.h) return {path: mark.file, w: mark.w, h: mark.h, symbol: false};
+  const h = Math.min(mark.max || available, Math.floor(available / (1 + 2 * (identity.clearance ?? 0.25))));
+  const sym = identity.symbol;
+  if (sym && h < sym.below) {
+    const sh = Math.max(1, Math.min(h, available));
+    return {path: sym.file, w: Math.round(sh * sym.ratio), h: sh, symbol: true};
+  }
+  return {path: dark ? mark.dark : mark.light, w: Math.round(h * mark.ratio), h, symbol: false};
+}
