@@ -50,10 +50,11 @@ reste installé comme repli.
 | `mods/tp-missions` | 04 — Missions (tipunch-native) : missions ouvertes par projet ; un clic sélectionne la mission que montrent les panneaux |
 | `mods/tp-context` | 05 — Contexte (tipunch-native) : mission sélectionnée, dossier montré par Files/Changes, ligne d'écart et « Voir l'exécuteur » |
 | `mods/tp-tabs` | bande d'onglets de la pile de contexte (Validation, Files, Changes, Report) |
-| `mods/tp-attention` | centre d'attention (S3) : dialogue ouvert depuis le compteur de l'en-tête ou un toast ; tout ce qui attend, par projet et mission, détail de décision, navigation ; n'enregistre rien |
-| `mods/tp-stats` | Statistiques (S4) : dialogue ouvert depuis la palette ou les compteurs de l'en-tête ; affiche le bloc `stats` publié, en lecture seule |
+| `mods/tp-attention` | centre d'attention (S3) : dialogue ouvert depuis le compteur de l'en-tête ou un toast ; tout ce qui attend, par projet et mission, détail de décision, navigation ; n'enregistre rien ; « Détacher ↗ » l'ouvre dans sa propre fenêtre du système (lecture seule, « Rattacher » la ramène) |
+| `mods/tp-stats` | Statistiques (S4) : dialogue ouvert depuis la palette ou les compteurs de l'en-tête ; affiche le bloc `stats` publié, en lecture seule ; « Détacher ↗ » l'ouvre dans sa propre fenêtre du système |
 | `mods/tp-report` | onglet Report (tipunch-native) : `report.md`, revues et `mission.md` de la mission, Markdown en lecture seule |
 | `shared/amw.js` | liaison des rôles et lecture des données, copié dans chaque mod par l'installeur |
+| `detached/` | layouts et `tp-quiet` (toasts muets) des fenêtres détachées : des `herdr-app` séparés aux dossiers `<home>-amw-attention` et `<home>-amw-stats`, préparés par `install.sh` |
 | `install.sh` | installeur idempotent |
 
 ## Installer ou mettre à jour
@@ -430,7 +431,7 @@ palette, l'ajouter à `tp-brand/mod.json` et à `paletteAction()`). Candidats no
   (`focusPilotCommand`, `focusAgentCommand`, `contextCommands`, `selectMissionWrite`,
   `pickDecisionWrite`, `runCommands`) pour être réutilisées ; un test vérifie que chaque `run()` des `tp-*` est une commande de navigation
   et que seul `tp-brand` notifie.
-- Sélectionner une mission (tipunch-native) ne change que l'état d'interface de Herdr (`amw.selected`), jamais un label, un fichier ni le registre. Aucun mod `tp-*` n'exécute `exec`, `hc`, `send` ni `keys`.
+- Sélectionner une mission (tipunch-native) ne change que l'état d'interface de Herdr (`amw.selected`), jamais un label, un fichier ni le registre. Aucun mod `tp-*` n'exécute `hc`, `send` ni `keys`, et `exec` a une seule exception (décision pilote D-S0-1) : `launchWindow()` dans `shared/amw.js`, appelée par « Détacher ↗ » / « Rattacher » dans tp-attention et tp-stats, lance un `sh -c` fixe construit uniquement à partir de sa table `DETACHED` et du dossier de l'app, jamais de `.amw-herdr.json` ni d'une saisie. `tests/amw-s2.test.mjs` vérifie que c'est le seul `exec`. Ce garde-fou empêche un usage accidentel d'`exec` ; ce n'est pas un bac à sable contre du code écrit pour le contourner (contournement connu : des délimiteurs de commentaire dans une chaîne), donc la revue de chaque diff reste le contrôle (décision du propriétaire D-F2).
 - Connu, préexistant : la bande `tabs` livrée affiche des boutons « Files » / « Changes » quand `workspace.panels` les active ; ces layouts n'ont pas de nœud `panel`, un clic ne fait que deux toasts d'erreur.
 - Ils ne déduisent jamais un rôle d'un nom de modèle, d'un nombre d'agents, d'un nom d'onglet
   ou du dossier de l'espace. Sans label → « À affecter ». Aucun pilote vivant, ou plusieurs →

@@ -332,6 +332,7 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
   missions. A new decision, blocked mission or pilot message raises one in-app toast. They are only
   as true as the registry: record every question you ask the owner as an open decision (or a
   `herdr say` message) and close it when answered; keep `version_under_review` current.
+  « Détacher ↗ » opens the Attention Center (or the Statistics) in its own OS window, read-only.
 - A pilot restarted in a new terminal runs `bin/aw herdr pilot` again; until then the panel
   shows « Pilote · 0 » and a hint, never another agent.
 - Herdr TUI (`w2D`, §4) stays available as fallback; sessions already running there stay

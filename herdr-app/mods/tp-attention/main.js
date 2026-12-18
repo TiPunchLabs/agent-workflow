@@ -5,7 +5,7 @@ import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionCounts, attentionGroups,
   attentionKey, waitText, agentStateText, decisionDetail, missingLine, parseKeys, keysSlot, followData,
   PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands,
-  copyableId, COPIED_MS, dialogBox, dialogSizeButtons, resizableDialog} from "./amw.js";
+  copyableId, COPIED_MS, dialogBox, dialogSizeButtons, resizableDialog, ATTENTION_MOD, isDetached, launchWindow, handoffToMain} from "./amw.js";
 
 /*
  * Attention Center (S3, F02/F03/F05): a dialog opened by `mod.open {name: "tp-attention"}` from the
@@ -73,6 +73,8 @@ export default class AttentionCenter extends View {
     this.pick = "";
     this.seen = undefined;
     this.keys = [];
+    // Its own OS window (mission 2026-12-18-attention-float): read-only, actions only toward the main window.
+    this.detached = isDetached(props());
     if (host.checking?.()) return;
     this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-attention");
     // Wait durations move with the clock: one redraw a minute while open (cancellable timer, AC-P4).
@@ -165,8 +167,28 @@ export default class AttentionCenter extends View {
     this.go(contextCommands(tab));
   }
 
-  /** The pilot's terminal: where every answer is typed. */
+  /** « Détacher »: the center's own OS window starts (or stays, if it runs), then the dialog closes. */
+  detach() {
+    launchWindow(host, "detach", ATTENTION_MOD).catch(() => {});
+    this.close_();
+  }
+
+  /** « Rattacher »: the dialog opens in the main window, then this OS window closes. */
+  reattach(cx) {
+    // This window closes only once the dialog is open in the main window (review 1 F1).
+    cx.spawn(async c => {
+      if (await handoffToMain(host, ATTENTION_MOD)) {
+        run("window.close");
+        return;
+      }
+      this.handoffFailed = true;
+      c.notify();
+    });
+  }
+
+  /** The pilot's terminal: where every answer is typed. Not from a detached window (another home). */
   pilotButton(t, r, id) {
+    if (this.detached) return null;
     const c = focusPilotCommand(r);
     return c ? action(t, id, "Répondre au pilote ↗", () => this.go(c), true) : null;
   }
@@ -174,6 +196,7 @@ export default class AttentionCenter extends View {
   /** Mission-level links (S2 selection and context tabs), once per mission. */
   missionLinks(t, id, r, prefix) {
     const row = h_flex().gap(6).items_center().flex_none();
+    if (this.detached) return row;
     row.child(action(t, prefix + "-mission", "Mission", () => this.select(id, r), false, true));
     if (find(layout(), "ctx-report")) row.child(action(t, prefix + "-report", "Rapport", () => this.context(id, r, "report"), false, true));
     if (find(layout(), "ctx-validation")) row.child(action(t, prefix + "-validation", "Validation", () => this.context(id, r, "validation"), false, true));
@@ -195,7 +218,7 @@ export default class AttentionCenter extends View {
       .bg(t.raised).child(head).child(text(i.text, 14, t.foreground).w_full());
     if (i.recommendation) box.child(text("Recommandation du pilote : " + i.recommendation, 13, t.muted).w_full());
     if (i.kind === "decision") box.child(h_flex().child(action(t, "it" + n + "-open", "Voir la décision →", (_e, cx) => { this.pick = key; cx.notify(); })));
-    else if (i.kind === "dialog" && i.address) box.child(h_flex().child(action(t, "it" + n + "-agent", "Voir l'agent ↗", () => this.go(focusAgentCommand(i.address)))));
+    else if (i.kind === "dialog" && i.address && !this.detached) box.child(h_flex().child(action(t, "it" + n + "-agent", "Voir l'agent ↗", () => this.go(focusAgentCommand(i.address)))));
     return box;
   }
 
@@ -264,7 +287,7 @@ export default class AttentionCenter extends View {
     const n = counts ? counts.total : null;
     // Resizable panel (owner request A2, same helper as tp-stats): the size lasts while it is open.
     const viewport = globalThis.window?.viewport_size?.() || {width: 0, height: 0};
-    dialogBox(this, viewport);
+    if (!this.detached) dialogBox(this, viewport);
     const overlay = props()?.overlay;
     const projects = new Set(view.items.map(i => i.project).filter(Boolean)).size;
     const header = h_flex().gap(10).items_center().px(20).py(12).border_b(1).border_color(t.border)
@@ -272,8 +295,16 @@ export default class AttentionCenter extends View {
       .child(text(n ? projects + " projet" + (projects > 1 ? "s" : "") : "", 12, t.muted).flex_1());
     const pilot = this.pilotButton(t, r, "pilot");
     if (pilot) header.child(pilot);
-    header.child(dialogSizeButtons(KIT, t, this, viewport));
-    header.child(action(t, "close", "×", () => this.close_()));
+    if (this.detached) {
+      // One action (visual review 1 F3): back to the main window's dialog, then this window closes.
+      header.child(action(t, "attach", "Rattacher", (_e, cx) => this.reattach(cx))
+        .tooltip("Rouvrir dans la fenêtre principale et fermer cette fenêtre"));
+      if (this.handoffFailed) header.child(text("Fenêtre principale injoignable : cette fenêtre reste ouverte", 12, t.blocked).flex_none());
+    } else {
+      header.child(dialogSizeButtons(KIT, t, this, viewport))
+        .child(action(t, "detach", "Détacher ↗", () => this.detach()))
+        .child(action(t, "close", "×", () => this.close_()));
+    }
     let body;
     if (!space) body = text("Ouvrir un espace.", 14, t.muted);
     else if (!state) body = text(root ? "Lecture…" : "Aucun pilote : pas de données.", 14, t.muted);
@@ -282,10 +313,15 @@ export default class AttentionCenter extends View {
     else if (view.outdated) body = text(view.summary, 14, t.muted);
     else if (this.pick) body = this.decision(t, view.items.find(i => attentionKey(i) === this.pick), data, r, now);
     else body = this.list(t, view, data, r, now);
+    const scroll = div().id("att-scroll").flex_1().min_h_0().overflow_y_scrollbar().px(20).py(14).child(body);
+    if (this.detached) {
+      return v_flex().id("root").size_full().bg(t.chrome).child(header).child(scroll)
+        .child(h_flex().px(20).py(8).border_t(1).border_color(t.border)
+          .child(text("Fenêtre détachée, lecture seule · pour répondre : le terminal du pilote, dans la fenêtre principale", 12, t.dim)));
+    }
     const footer = h_flex().px(20).py(8).border_t(1).border_color(t.border)
       .child(text("Réponse : toujours dans le terminal du pilote · Échap ferme", 12, t.dim));
-    return resizableDialog(KIT, t, this, viewport, overlay, [header,
-      div().id("att-scroll").flex_1().min_h_0().overflow_y_scrollbar().px(20).py(14).child(body),
+    return resizableDialog(KIT, t, this, viewport, overlay, [header, scroll,
       footer.child(text("coin ↘ : redimensionner", 11, t.dim).ml_auto())]);
   }
 }

@@ -356,7 +356,8 @@ bin/aw herdr say --clear [--mission <id>]    # remove it once handled
   les missions actives. Une nouvelle décision, mission bloquée ou message du pilote lève un
   seul toast dans l'app. Ils ne sont vrais que si le registre l'est : enregistrer chaque question posée au propriétaire comme
   décision ouverte (ou message `herdr say`) et la clore une fois répondue ; tenir
-  `version_under_review` à jour.
+  `version_under_review` à jour. « Détacher ↗ » ouvre le centre d'attention (ou les
+  statistiques) dans sa propre fenêtre du système, en lecture seule.
 - Un pilote relancé dans un nouveau terminal relance `bin/aw herdr pilot` ; d'ici là le
   panneau affiche « Pilote · 0 » et une consigne, jamais un autre agent.
 - Herdr TUI (`w2D`, §4) reste disponible en repli ; les sessions qui y tournent déjà y restent.

@@ -1224,3 +1224,75 @@ export function attentionCharts(att) {
     kinds: {keys: kindKeys, rows: kinds, window: span},
   };
 }
+
+/*
+ * Detached windows (mission 2026-12-18-attention-float, F10): the Attention Center and the Statistics
+ * can open in their own OS window, a second herdr-app run with its own home (<main home>-amw-attention,
+ * <main home>-amw-stats, provisioned by install.sh) whose one layout shows the mod full window
+ * (props {detached: true}). Herdr App has no command that opens another app window, so this is the
+ * one exec of the tp-* panels (pilot decision D-S0-1): launcherArgs() builds a fixed `sh -c` from the
+ * mod's own constant table and the app's home folder only, never from .amw-herdr.json or user input.
+ * The capability scan (tests/amw-s2.test.mjs) asserts this exact shape. Actions never cross homes
+ * (D-S0-2): the detached window reaches the main one only through the « main » launch below.
+ */
+export const DETACHED = {
+  "tp-attention": {suffix: "-amw-attention", layout: "amw-attention"},
+  "tp-stats": {suffix: "-amw-stats", layout: "amw-stats"},
+};
+
+/** The detached window's home for `mod`, next to the main home. */
+export function detachedHome(mainHome, mod) {
+  return DETACHED[mod] && mainHome ? mainHome + DETACHED[mod].suffix : null;
+}
+
+/** The main home seen from a detached window's home; null when `home` is not `mod`'s detached home. */
+export function mainHomeOf(home, mod) {
+  const s = DETACHED[mod]?.suffix;
+  return s && typeof home === "string" && home.length > s.length && home.endsWith(s) ? home.slice(0, -s.length) : null;
+}
+
+/** A word for sh, single-quoted. */
+export const shWord = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
+
+/**
+ * The launcher's argv: `detach` starts `mod`'s detached window unless it already runs (no second
+ * instance), its update notice marked seen; `main` makes sure `mod`'s dialog is open in the main window: `mod.open` toggles, so it
+ * runs only when `herdr-app status` does not list the dialog among the overlays (review 1 F1). Exit
+ * 0 = the dialog is open there; non-zero (main window gone, command failed) = nothing changed.
+ * null for anything else.
+ */
+export function launcherArgs(kind, home, mod) {
+  if (!DETACHED[mod] || typeof home !== "string" || !home) return null;
+  const env = "HERDR_APP_HOME=" + shWord(home);
+  // Before a start, the running version's notes count as seen there: no « Updated to » pill, now or
+  // after a Herdr update (visual review 1 F2). The home must exist (install.sh), else nothing starts.
+  if (kind === "detach") return ["sh", ["-c", env + " herdr-app status >/dev/null 2>&1 || { printf '{\"last_run\": \"%s\", \"presented\": []}\\n' \"$(herdr-app --version | cut -d' ' -f2)\" > "
+    + shWord(home + "/update-notes.json") + " && " + env + " setsid -f herdr-app </dev/null >/dev/null 2>&1; }"]];
+  if (kind === "main") return ["sh", ["-c", env + " herdr-app status </dev/null 2>/dev/null | tr -d ' \\n' | grep -q '\"overlays\":\\[[^]]*\"" + mod
+    + "\"' || " + env + " herdr-app do mod.open --name " + mod + " </dev/null >/dev/null 2>&1"]];
+  return null;
+}
+
+/** Runs the launcher from `host` (the herdr module): kind detach from the main window, main from a detached one. */
+export function launchWindow(host, kind, mod) {
+  const appHome = host.appHome();
+  const args = launcherArgs(kind, kind === "detach" ? detachedHome(appHome, mod) : mainHomeOf(appHome, mod), mod);
+  if (!args) return Promise.resolve(null);
+  return host.exec(args[0], args[1], {timeout: 10000});
+}
+
+/**
+ * « Rattacher » from a detached window: true once the dialog is open in the main window (then the
+ * caller closes this window); false when the handoff failed, so the detached window stays.
+ */
+export async function handoffToMain(host, mod) {
+  try {
+    const r = await launchWindow(host, "main", mod);
+    return r?.code === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** True in the copy a detached window's layout shows. */
+export const isDetached = p => p?.detached === true;
