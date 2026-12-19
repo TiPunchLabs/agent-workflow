@@ -252,8 +252,10 @@ export default class Brand extends View {
     if (tier < 2) {
       const name = typeset(text(idt.name.toLocaleUpperCase("fr"), 18, role(t, "text")), type, "group");
       // PD-17: the credit sits on the name's baseline, in metadata size; the first label to go (tier 1).
+      // gpui centres the two boxes (items_baseline has no effect here): centred, the credit's baseline
+      // sat 3 px above the name's; a 6 px top margin lowers it 3 px (measured at 1280: both rows 27).
       head.child(tier < 1 && idt.credit
-        ? h_flex().flex_none().items_baseline().gap(8).child(name).child(metadata(text(idt.credit, 13, role(t, "secondary")), type))
+        ? h_flex().flex_none().items_center().gap(8).child(name).child(metadata(text(idt.credit, 13, role(t, "secondary")), type).mt(6))
         : name);
     }
     // The session text gives way first: it truncates with an ellipsis and keeps the full text as tooltip.
