@@ -1,9 +1,9 @@
 import {View, div, PathBuilder, Background} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, theme, props, closeOverlay, run} from "herdr";
+import {agents, spaces, terminals, readTextFile, theme, settings, props, closeOverlay, run} from "herdr";
 import * as host from "herdr";
-import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, followData, statsView, chartMode, CHART_PALETTE,
-  CHART_STATUS, CHART_NOTE_INK_LIGHT, frNum, markTop as boxTop, chartsLayout,
+import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, followData, statsView, chartMode, chartColors,
+  chartNoteInk, role, typeFor, typeset, control, frNum, markTop as boxTop, chartsLayout,
   dialogBox, dialogSizeButtons, resizableDialog, STATS_MOD, isDetached, launchWindow, handoffToMain} from "./amw.js";
 
 /*
@@ -29,6 +29,9 @@ function text(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
 }
 
+/** Type of the active theme (typeFor), set at the start of each render: the helpers below read it. */
+let TY = null;
+
 function num(value, size, color) {
   return div().font_family("JetBrains Mono").text_size(size).text_color(color).child(value);
 }
@@ -36,7 +39,7 @@ function num(value, size, color) {
 /** A section title, as in the Attention Center. */
 function title(t, label, aside = "") {
   return h_flex().gap(10).items_center().mt(14).mb(6)
-    .child(text(label, 11, t.dim).font_semibold().flex_none())
+    .child(typeset(text(label, 11, t.dim).font_semibold(), TY, "group").flex_none())
     .child(text(aside, 11, t.dim).flex_1());
 }
 
@@ -108,6 +111,8 @@ function legend(t, keys, colors, observed) {
  * square) with « minutes / budget » written out.
  */
 function curveChart(t, c, colors) {
+  // Axis text (visual review 1 F4): the theme ink computed >= 4.5:1 on chrome and raised (chartNoteInk).
+  const axisInk = chartNoteInk(t);
   const n = c.weeks.length;
   // Weeks are inset by PLOT_PAD so every objective dash keeps one width, centred on its week tick.
   const inner = PLOT_W - 2 * PLOT_PAD;
@@ -155,9 +160,9 @@ function curveChart(t, c, colors) {
       .left(Math.max(0, Math.min(PLOT_W - wordsW, x(i) - (v.length * 6 + 6) / 2))));
   });
   const axis = v_flex().w(AXIS_W).h(PLOT_H).flex_none().justify_between()
-    .child(num(frNum(c.max), 10, t.dim)).child(num(frNum(c.max / 2), 10, t.dim)).child(num("0", 10, t.dim));
+    .child(num(frNum(c.max), 10, axisInk)).child(num(frNum(c.max / 2), 10, axisInk)).child(num("0", 10, axisInk));
   const labels = div().relative().w(PLOT_W).h(16).flex_none();
-  c.weeks.forEach((w, i) => labels.child(num(w, 10, t.dim).absolute().top(2).left(Math.max(0, Math.min(PLOT_W - 24, x(i) - 10)))));
+  c.weeks.forEach((w, i) => labels.child(num(w, 10, axisInk).absolute().top(2).left(Math.max(0, Math.min(PLOT_W - 24, x(i) - 10)))));
   const out = v_flex().gap(2);
   out.child(h_flex().flex_wrap().gap_x(14).gap_y(4).items_center().mb(4)
     .child(h_flex().gap(5).items_center().child(div().w(14).h(2).bg(colors[0])).child(text("minutes estimées, toutes missions", 11, t.muted)))
@@ -170,7 +175,7 @@ function curveChart(t, c, colors) {
   out.child(h_flex().items_start().child(axis.pr(6)).child(plot)
     .child(c.last ? num(frNum(c.last.minutes) + " min", 11, t.foreground).ml(6).mt(Math.max(0, y(c.last.minutes) - 7)) : div()));
   out.child(h_flex().child(div().w(AXIS_W).flex_none()).child(labels));
-  if (rows) out.child(h_flex().child(num("obj.", 10, t.dim).w(AXIS_W).flex_none()).child(versusRow));
+  if (rows) out.child(h_flex().child(num("obj.", 10, axisInk).w(AXIS_W).flex_none()).child(versusRow));
   else if (c.versus.some(Boolean)) out.child(text("minutes / budget : " + c.weeks.map((w, i) => (c.versus[i] ? w + " " + c.versus[i] : ""))
     .filter(Boolean).join(" · "), 10, t.muted).ml(AXIS_W));
   out.child(text(c.objectiveText, 11, t.dim).mt(2));
@@ -193,7 +198,7 @@ function projectsChart(t, p, colors) {
     }
     const status = !r.baselined ? text(r.without, 11, t.dim).truncate()
       : h_flex().gap(5).items_center()
-        .child(text(r.drift ? "▲" : "✓", 12, r.drift ? CHART_STATUS.critical : CHART_STATUS.good).flex_none())
+        .child(text(r.drift ? "▲" : "✓", 12, role(t, r.drift ? "chartCritical" : "chartGood")).flex_none())
         .child(text(r.status, 12, r.drift ? t.foreground : t.muted));
     out.child(v_flex()
       .child(h_flex().gap(10).items_center().min_h(20)
@@ -231,18 +236,18 @@ function chartsSection(t, ch) {
   out.child(title(t, "ATTENTION — GRAPHIQUES", "minutes du journal state/attention.local.toml"));
   if (!ch.available) return out.child(empty(t, ch.reason));
   const mode = chartMode(t.chrome);
-  const colors = CHART_PALETTE[mode];
-  // Light: the charts' annotations take a darker note ink (>= 4.5:1); dark keeps the theme's dim.
-  if (mode === "light") t = {...t, dim: CHART_NOTE_INK_LIGHT};
-  out.child(text("1 · Attention globale par semaine (tout l'historique)", 12, t.foreground).font_semibold().mt(4).mb(4));
+  const colors = chartColors(t, mode);
+  // Light: the charts' annotations take an ink >= 4.5:1 (chartNoteInk); dark keeps the theme's dim.
+  if (mode === "light") t = {...t, dim: chartNoteInk(t)};
+  out.child(typeset(text("1 · Attention globale par semaine (tout l'historique)", 12, t.foreground).font_semibold(), TY, "group").mt(4).mb(4));
   out.child(curveChart(t, ch.curve, colors));
-  out.child(text("2 · Projets en cours face à l'objectif", 12, t.foreground).font_semibold().mt(14).mb(4));
+  out.child(typeset(text("2 · Projets en cours face à l'objectif", 12, t.foreground).font_semibold(), TY, "group").mt(14).mb(4));
   out.child(projectsChart(t, ch.projects, colors));
-  out.child(text("3 · Poids de chaque projet dans l'attention de la semaine (parts, " + ch.weight.window + ")", 12, t.foreground).font_semibold().mt(14).mb(4));
+  out.child(typeset(text("3 · Poids de chaque projet dans l'attention de la semaine (parts, " + ch.weight.window + ")", 12, t.foreground).font_semibold(), TY, "group").mt(14).mb(4));
   out.child(legend(t, ch.weight.keys, colors, ch.hasObserved));
   out.child(stackChart(t, ch.weight.rows, colors, STACK_W, r => r.total + (r.leader ? " · " + r.leader : "")));
   if (ch.weight.folded) out.child(text(ch.weight.folded, 11, t.dim).mt(2));
-  out.child(text("4 · Minutes par type d'attention (" + ch.kinds.window + ")", 12, t.foreground).font_semibold().mt(14).mb(4));
+  out.child(typeset(text("4 · Minutes par type d'attention (" + ch.kinds.window + ")", 12, t.foreground).font_semibold(), TY, "group").mt(14).mb(4));
   out.child(legend(t, ch.kinds.keys, colors, ch.hasObserved));
   out.child(stackChart(t, ch.kinds.rows, colors, STACK_W, r => r.total));
   return out;
@@ -252,7 +257,7 @@ function chartsSection(t, ch) {
 const KIT = {div, h_flex, v_flex, PathBuilder, paint, closeOverlay};
 
 function action(t, id, label, fn) {
-  return div().id(id).flex_none().px(9).py(3).text_size(12).rounded(4).border(1).border_color(t.border)
+  return control(div(), t, TY, 4).id(id).flex_none().px(9).py(3).text_size(12).border(1).border_color(t.border)
     .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().role("button")
     .accessibility_label(label).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(fn).child(label);
 }
@@ -314,7 +319,7 @@ export default class Stats extends View {
     for (const c of v.counters) {
       counters.child(v_flex().gap(2)
         .child(num(c.value == null ? "—" : String(c.value), 28, c.value == null ? t.dim : t.foreground))
-        .child(text(c.label, 11, t.dim).font_semibold())
+        .child(typeset(text(c.label, 11, t.dim).font_semibold(), TY, "group"))
         .child(text(c.note, 11, t.muted).max_w(300)));
     }
     out.child(counters);
@@ -328,7 +333,7 @@ export default class Stats extends View {
     for (const a of v.active) {
       out.child(h_flex().gap(10).items_center().min_h(20)
         .child(text(a.id, 12, t.foreground).flex_1().min_w_0().truncate())
-        .child(text(a.status, 12, a.blocked ? t.blocked : t.muted).flex_none())
+        .child(text(a.status, 12, a.blocked ? role(t, "attentionText") : t.muted).flex_none())
         .child(text(a.opened + " · " + a.activity, 12, t.dim).flex_none()));
     }
 
@@ -369,6 +374,8 @@ export default class Stats extends View {
   render(cx) {
     this.sync(cx);
     const t = theme();
+    TY = typeFor(settings().theme);
+    const kit = {...KIT, type: TY};
     const {space, r, root} = current();
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
     const data = state?.data || null;
@@ -381,15 +388,15 @@ export default class Stats extends View {
     ({plotW: PLOT_W, stackW: STACK_W, barW: CHART_BAR_W} = chartsLayout(box.width));
     const overlay = props()?.overlay;
     const header = h_flex().gap(10).items_center().px(20).py(12).border_b(1).border_color(t.border)
-      .child(text("STATISTIQUES AMW", 15, t.foreground).font_semibold().flex_none())
+      .child(typeset(text("STATISTIQUES AMW", 15, t.foreground).font_semibold(), TY, "group").flex_none())
       .child(text(v.state === "ok" ? "registre publié · calcul déterministe" : "", 12, t.muted).flex_1().min_w_0().truncate());
     if (this.detached) {
       // One action (visual review 1 F3): back to the main window's dialog, then this window closes.
       header.child(action(t, "attach", "Rattacher", (_e, cx) => this.reattach(cx))
         .tooltip("Rouvrir dans la fenêtre principale et fermer cette fenêtre"));
-      if (this.handoffFailed) header.child(text("Fenêtre principale injoignable : cette fenêtre reste ouverte", 12, t.blocked).flex_none());
+      if (this.handoffFailed) header.child(text("Fenêtre principale injoignable : cette fenêtre reste ouverte", 12, role(t, "danger")).flex_none());
     } else {
-      header.child(dialogSizeButtons(KIT, t, this, viewport))
+      header.child(dialogSizeButtons(kit, t, this, viewport))
         .child(action(t, "detach", "Détacher ↗", () => {
           launchWindow(host, "detach", STATS_MOD).catch(() => {});
           closeOverlay(overlay);
@@ -399,20 +406,20 @@ export default class Stats extends View {
     let body;
     if (!space) body = text("Ouvrir un espace.", 14, t.muted);
     else if (!state) body = text(root ? "Lecture…" : "Aucun pilote : pas de données.", 14, t.muted);
-    else if (state.error) body = text(state.error, 13, t.muted);
+    else if (state.error) body = text(state.error, 13, TY ? role(t, "danger") : t.muted);
     else if (v.state === "absent") body = text("Aucune donnée publiée. Dans le terminal du pilote : bin/aw herdr publish.", 14, t.muted);
     else if (v.state === "old") body = text("Statistiques indisponibles : données publiées par un bin/aw sans bloc stats. Dans le terminal du pilote : bin/aw herdr publish.", 14, t.muted);
     else if (v.state === "error") body = text("Statistiques indisponibles : " + v.reason, 14, t.muted);
     else body = this.body(t, v, members);
     const scroll = div().id("stats-scroll").flex_1().min_h_0().overflow_y_scrollbar().px(20).py(14).child(body);
     if (this.detached) {
-      return v_flex().id("root").size_full().bg(t.chrome).child(header).child(scroll)
+      return typeset(v_flex(), TY, "body").id("root").size_full().bg(t.chrome).child(header).child(scroll)
         .child(h_flex().px(20).py(8).border_t(1).border_color(t.border)
           .child(text("Fenêtre détachée, lecture seule · analyse plus poussée : demande-la au pilote dans son terminal", 12, t.dim)));
     }
     const footer = h_flex().px(20).py(8).border_t(1).border_color(t.border)
       .child(text("Analyse plus poussée : demande-la au pilote dans son terminal · Échap ferme", 12, t.dim));
-    return resizableDialog(KIT, t, this, viewport, overlay, [header, scroll,
-      footer.child(text("coin ↘ : redimensionner", 11, t.dim).ml_auto())]);
+    return resizableDialog(kit, t, this, viewport, overlay, [typeset(header, TY, "body"), typeset(scroll, TY, "body"),
+      typeset(footer, TY, "body").child(text("coin ↘ : redimensionner", 11, t.dim).ml_auto())]);
   }
 }

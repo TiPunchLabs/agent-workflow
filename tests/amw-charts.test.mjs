@@ -3,7 +3,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {attentionCharts, statsView, chartMode, niceMax, frNum, CHART_PALETTE, KIND_SLOTS, KIND_WORDS, markTop, contrast,
-  CHART_NOTE_INK_LIGHT, DIALOG_MARGIN, dialogSize, chartsLayout, clampDialogSize, dragDialogSize, dialogBox, DIALOG_MIN_W, DIALOG_MIN_H,
+  chartNoteInk, chartColors, DIALOG_MARGIN, dialogSize, chartsLayout, clampDialogSize, dragDialogSize, dialogBox, DIALOG_MIN_W, DIALOG_MIN_H,
   DIALOG_SIZES}
   from "../herdr-app/shared/amw.js";
 
@@ -163,6 +163,10 @@ test("AC6: palette per theme lightness; helpers", () => {
   assert.equal(chartMode("#f4f1eaff"), "light");
   assert.equal(CHART_PALETTE.light.length, 8);
   assert.equal(CHART_PALETTE.dark.length, 8);
+  assert.deepEqual(chartColors({}, "light"), CHART_PALETTE.light, "no chart keys: the reference palette");
+  const own = Object.fromEntries(Array.from({length: 8}, (_, i) => ["chart" + (i + 1), "#00000" + i]));
+  assert.deepEqual(chartColors(own, "dark"), Object.values(own));
+  assert.deepEqual(chartColors({...own, chart8: ""}, "dark"), CHART_PALETTE.dark, "all eight or none");
   assert.deepEqual([niceMax(0), niceMax(286), niceMax(50), niceMax(51)], [1, 300, 50, 60]);
   assert.deepEqual([frNum(118.5), frNum(3), frNum(0.04)], ["118,5", "3", "0"]);
 });
@@ -179,9 +183,15 @@ test("cycle 2 Codex F3: every 8 px point box stays inside the plot, at zero and 
   assert.match(main, /\.top\(markTop\(v\)\)\.w\(8\)\.h\(8\)\.rounded\(4\)/);
 });
 
-test("cycle 2 visual F1: light annotation ink >= 4.5:1 on the paper dialog surface", () => {
-  assert.ok(contrast(CHART_NOTE_INK_LIGHT, "#f1f1ee") >= 4.5, String(contrast(CHART_NOTE_INK_LIGHT, "#f1f1ee")));
-  assert.ok(contrast(CHART_NOTE_INK_LIGHT, "#ffffff") >= 4.5);
+test("cycle 2 visual F1: light annotation ink >= 4.5:1 on the paper dialog surface (theme ink since L3)", () => {
+  // Herdr's paper theme: its dim is 3.5:1 on its dialog chrome, so the note ink is its muted.
+  const paper = {chrome: "#f1f1ee", raised: "#f6f6f6", dim: "#7f7f81", muted: "#69696b"};
+  const ink = chartNoteInk(paper);
+  assert.equal(ink, paper.muted);
+  for (const bg of [paper.chrome, paper.raised, "#ffffff"]) assert.ok(contrast(ink, bg) >= 4.5, bg + " " + contrast(ink, bg));
+  // A theme whose dim already reads (Papier Light) keeps it.
+  const papier = {chrome: "#F6F3EB", raised: "#FFFFFF", dim: "#5F6270", muted: "#4A4D58"};
+  assert.equal(chartNoteInk(papier), papier.dim);
   assert.ok(Math.abs(contrast("#000000", "#ffffff") - 21) < 1e-9);
 });
 
@@ -232,8 +242,10 @@ test("A2: tp-stats and tp-attention use the shared frameless resizable dialog, n
     const main = readFileSync(new URL(`../herdr-app/mods/${mod}/main.js`, import.meta.url), "utf8");
     assert.doesNotMatch(main, /openOverlay/, mod + ": no new overlay (read-only contracts unchanged)");
     assert.match(main, /dialogBox\(this, viewport\)/, mod);
-    assert.match(main, /dialogSizeButtons\(KIT, t, this, viewport\)/, mod);
-    assert.match(main, /return resizableDialog\(KIT, t, this, viewport, overlay, \[header,/, mod);
+    // L3 (Papier): the module's KIT plus the active type, so the shared dialog squares its corners.
+    assert.match(main, /const kit = \{\.\.\.KIT, type: TY\};/, mod);
+    assert.match(main, /dialogSizeButtons\(kit, t, this, viewport\)/, mod);
+    assert.match(main, /return resizableDialog\(kit, t, this, viewport, overlay, \[typeset\(header, TY, "body"\),/, mod);
     const json = JSON.parse(readFileSync(new URL(`../herdr-app/mods/${mod}/mod.json`, import.meta.url), "utf8"));
     assert.deepEqual(json.overlay, {kind: "dialog", width: 1, height: 1, frame: "none"}, mod + ": a dialog (Esc closes it), frameless over the window");
   }

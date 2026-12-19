@@ -6,9 +6,17 @@ function el() {
   const node = {kids: []};
   const proxy = new Proxy(node, {
     get: (o, k) => k === "kids" ? o.kids : k === "then" ? undefined
-      : k === "child" ? c => (o.kids.push(c), proxy) : () => proxy,
+      : k === "child" ? c => (o.kids.push(c), proxy) : k === "children" ? cs => (o.kids.push(...cs), proxy)
+      : k === "text_color" ? c => (o.color = c, proxy) : k === "color" ? o.color : () => proxy,
   });
   return proxy;
+}
+/** The element whose own text children include `text` (depth first), or null. */
+export function findText(n, text) {
+  if (!n || typeof n === "string") return null;
+  if ((n.kids ?? []).includes(text)) return n;
+  for (const k of n.kids ?? []) { const f = findText(k, text); if (f) return f; }
+  return null;
 }
 /** Text lines of an element tree, depth first. */
 export function texts(n) {
@@ -23,3 +31,13 @@ export const shared = k => state.shared[k];
 export const agents = () => [], spaces = () => [], terminals = () => [];
 export const readTextFile = async () => "", nextCommand = () => new Promise(() => {});
 export const checking = () => true;
+// Papier (tp-brand render): the active theme name and appearance, recordable per test.
+state.settings = {theme: "papier-dark", dark: true};
+export const settings = () => state.settings;
+export const image = el, svg = el;
+export const layout = () => ({id: "root", children: []}), layoutOptions = () => ({});
+export const run = () => null, notify = () => null, setShared = () => null;
+// L3: what the dialog mods (tp-attention, tp-stats) import, so their render runs under the stubs.
+export const PathBuilder = new Proxy({}, {get: () => () => PathBuilder});
+export const Background = new Proxy({}, {get: () => () => Background});
+export const closeOverlay = () => null, appHome = () => "", exec = async () => ({code: 0});

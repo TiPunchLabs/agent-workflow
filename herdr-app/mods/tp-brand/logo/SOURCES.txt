@@ -1,0 +1,12 @@
+AMW identity (Papier charter v1). The SVG files are the masters (owner-validated, mission
+2026-12-18-amw-papier); the names say the destination background. Herdr App 0.1.21 does not
+render multi-colour SVG (image() draws nothing, svg() draws a one-colour silhouette), so the
+PNG files are 2x rasters derived from the masters:
+  magick -background none -density 192 <name>.svg PNG32:<name>.png
+sha256:
+66f19e7585106202fb2f30937345802ee0a01ada2b85087d5062317322321870  AMW-Dark.svg
+7f3668b6b4985ac313653fed6db577805132531d4e830c787227e45c9acc376d  AMW-Light.svg
+0f373bd2716b4ce6812c9d61e0924b11040ee0e7ae92a131ccd0882f36a0368c  Pli.svg
+de9f7ce147a263a58fd1ccd3448318c77b0410582ab03da74d5029dd9727719b  AMW-Dark.png
+339ca72ec64e5ee849032a642865e70d264a9940b7a21e0fad56e833ffb96134  AMW-Light.png
+1ca06b98896a821414e4180186621d8de5d4ff41cd9933187359b62ef2043755  Pli.png

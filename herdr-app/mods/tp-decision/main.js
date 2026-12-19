@@ -1,9 +1,9 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, readTextFile, run, theme, props, shared, layout, layoutOptions} from "herdr";
+import {agents, spaces, terminals, readTextFile, run, theme, settings, props, shared, layout, layoutOptions} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionLine, activeMission,
-  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE, copyableId, COPIED_MS} from "./amw.js";
+  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE, copyableId, COPIED_MS, role, typeFor, typeset, summaryNeedsAttention, control, panelTitle} from "./amw.js";
 
 function line(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
@@ -15,8 +15,8 @@ function oneLine(value, size, color) {
 }
 
 function button(label, id, action) {
-  const t = theme();
-  return div().id(id).px(9).py(4).text_size(12).bg(t.raised).truncate()
+  const t = theme(), type = typeFor(settings().theme);
+  return typeset(control(div(), t, type), type, "group").id(id).px(9).py(4).text_size(12).bg(t.raised).truncate()
     .hover(s => s.bg(t.hover)).on_click(action).child(label);
 }
 
@@ -80,7 +80,8 @@ export default class AttentionPanel extends View {
    */
   idChip(t, id, key, size) {
     const done = this.copied === key;
-    return div().id("copy-" + key).flex_none().text_size(size).text_color(done ? t.accent : t.muted)
+    const type = typeFor(settings().theme);
+    return typeset(control(div(), t, type), type, "code").id("copy-" + key).flex_none().text_size(size).text_color(done ? role(t, "link") : t.muted)
       .hover(s => s.text_color(t.foreground)).cursor_pointer().role("button").accessibility_label("Copier " + id)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => {
@@ -175,20 +176,21 @@ export default class AttentionPanel extends View {
     const state = this.state?.key === JSON.stringify([root, loadId]) ? this.state : null;
     const missionId = native ? selectedMission(shared(SELECTED_KEY), pilotMission, state?.data).id : loadId;
     const m = native ? activeMission(state?.data, missionId) : state?.mission;
-    const ui = v_flex().size_full().bg(t.chrome).px(16).py(10).gap(4).overflow_y_scrollbar();
+    const type = typeFor(settings().theme);
+    const ui = typeset(v_flex().size_full().bg(t.chrome).px(16).py(10).gap(4).overflow_y_scrollbar(), type, "body");
     // Native: everything goes in one measured column (fit, overflow cue).
     const col = native ? v_flex().id("att-col").flex_none().gap(4) : ui;
-    if (!space) return ui.child(line("02 — ATTENTION", 12, t.muted)).child(line("Ouvrir un espace.", 13, t.muted));
+    if (!space) return ui.child(panelTitle(typeset(line("02 — ATTENTION", 12, t.muted), type, "group"), type)).child(line("Ouvrir un espace.", 13, t.muted));
     const view = attentionView(state?.data, missionId, r ? r.members : []);
     const header = h_flex().gap(10).items_center()
-      .child(line("02 — ATTENTION", 12, t.muted).flex_none())
-      .child(oneLine(state ? view.summary : "Lecture…", 13, native ? t.muted : view.items.length || view.outdated ? t.blocked : t.muted).flex_1());
+      .child(panelTitle(typeset(line("02 — ATTENTION", 12, t.muted), type, "group"), type).flex_none())
+      .child(oneLine(state ? view.summary : "Lecture…", 13, native ? t.muted : summaryNeedsAttention(view, !!type) ? role(t, "attentionText") : t.muted).flex_1());
     // Native: rows below the visible height are announced (visual review 1 F3).
     const hidden = native ? this.hiddenRows(view.items.length) : 0;
     if (hidden) header.child(line("+" + hidden + " en dessous ↓", 12, t.foreground).flex_none());
     if (r?.pilot) header.child(button("OUVRIR LE PILOTE ↗", "open-pilot", () => run("agent.focus", {terminal: r.pilot.address})).flex_none());
     col.child(header);
-    if (state?.error) col.child(oneLine(state.error, 12, t.blocked));
+    if (state?.error) col.child(oneLine(state.error, 12, role(t, "danger")));
     if (m) {
       const meta = [m.status, m.version_under_review ? "version " + m.version_under_review.slice(0, 7) : ""].filter(Boolean);
       col.child(oneLine("Mission suivie : " + (typeof m.title === "string" ? m.title : missionId) + (meta.length ? " · " + meta.join(" · ") : ""), 12, t.muted));
@@ -197,8 +199,8 @@ export default class AttentionPanel extends View {
     else if (state && !state.error) col.child(oneLine("Mission suivie " + missionId + " absente de " + (native ? shortPath(root + "/" + DATA_FILE, "", 2) : root + "/.amw-herdr.json") + " (close ou non publiée).", 12, t.muted));
     view.items.forEach((i, n) => {
       const strong = i.kind === "decision" || i.kind === "dialog";
-      const row = h_flex().id("att-" + n).when(native, el => el.on_size_change(size => this.rowSize(n, size.height))).gap(8).items_start().px(6).py(2).border(1).border_color(strong ? t.blocked : t.border)
-        .child(line(i.label + (clock(i.at) ? " " + clock(i.at) : ""), 12, strong ? t.blocked : t.muted).flex_none());
+      const row = h_flex().id("att-" + n).when(native, el => el.on_size_change(size => this.rowSize(n, size.height))).gap(8).items_start().px(6).py(2).border(1).border_color(strong ? role(t, "attentionText") : t.border)
+        .child(line(i.label + (clock(i.at) ? " " + clock(i.at) : ""), 12, strong ? role(t, "attentionText") : t.muted).flex_none());
       const id = copyableId(i);
       if (id) row.child(this.idChip(t, id, "row-" + n, 12));
       row.child(line(attentionLine(i, !id), 13, t.foreground).flex_1().min_w_0());

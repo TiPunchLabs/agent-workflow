@@ -11,7 +11,7 @@ Default layout since 2026-12-04: `tipunch-native`. `tipunch-mission` (diagram fu
 stays installed as fallback.
 
 ```
-┌ TiPunch Labs / AMW   pilote t2 · space   ATTENTION · N  n ouvertes · n bloquée · workers · n terminées ┐
+┌ AMW │ AGENT MISSION WORKFLOW  pilote t2 · space  ATTENTION · N  n ouvertes · n bloquée · workers · n terminées ┐
 │ Spaces          │ tabs + active terminal (JetBrains Mono 14)        │ 05 — CONTEXTE  selected mission │
 │ 04 — MISSIONS   │                                                   │ Files/Changes folder · ← pilote │
 │ project         │                                                   ├─────────────────────────────────┤
@@ -27,7 +27,7 @@ stays installed as fallback.
 `tipunch-mission` (fallback):
 
 ```
-┌ TiPunch Labs / Herdr ───────────────────────────────────────────────────────────┐
+┌ AMW │ AGENT MISSION WORKFLOW ───────────────────────────────────────────────────┐
 │ Spaces       │ 02 — ATTENTION  n waiting · p projects     │ 03 — VALIDATION     │
 │ 01 — ÉQUIPE  │ Décision  project · mission · question     │ n criteria · n OK   │
 │ Pilote · 1   │ … one line per item, scrolls (200 px)      │ À faire / Tout      │
@@ -41,8 +41,9 @@ stays installed as fallback.
 
 | Path | What |
 |---|---|
-| `layouts/tipunch-mission.json` | the previous layout, kept as fallback (colours, Space Grotesk UI, JetBrains Mono 14 terminals) |
-| `mods/tp-brand` | top bar and the AMW palette entries (S4, one listener): logo, Space Grotesk (OFL), collapse buttons for the left and right columns (Lucide icons, ISC) |
+| `layouts/tipunch-mission.json` | the previous layout, kept as fallback (Papier themes, Space Grotesk UI, JetBrains Mono 14 terminals) |
+| `themes/` | `papier-light`, `papier-dark` (the AMW look) and `tipunch-ink` (the historical look); see « Appearance » |
+| `mods/tp-brand` | top bar and the AMW palette entries (S4, one listener): identity from `brand.js` (AMW wordmark and Pli in `logo/`; the historical TiPunch Labs logo for `tipunch-ink`), the Papier and Space Grotesk fonts (OFL) in `fonts/`, collapse buttons for the left and right columns (Lucide icons, ISC) |
 | `mods/tp-team` | 01 — Équipe: agents grouped by `amw.role`; click a card to focus its terminal |
 | `mods/tp-decision` | 02 — Attention: everything waiting for the owner, all active missions (focused first); click a line to open the pilot or the blocked agent |
 | `mods/tp-evidence` | 03 — Validation: criteria of every active mission (focused first) |
@@ -72,6 +73,55 @@ herdr-app do layout.switch --name tipunch-native    # or tipunch-mission (previo
   replaced; nothing is ever deleted. A second run reports `0 added, 0 updated`.
 - The app hot-reloads mods; no restart is needed.
 
+## Appearance: Papier Light and Papier Dark
+
+Both layouts use the AMW identity (Pli + MW, « Agent Mission Workflow », with the credit
+« by TiPunch Labs » after the expanded name: PD-17) in two themes,
+`papier-light` and `papier-dark` (`themes/`, installed by `install.sh`). The historical look
+stays available as the theme `tipunch-ink`, pixel-identical to the previous version.
+
+- **Default.** Each layout names the pair `{light: papier-light, dark: papier-dark}`. With no
+  `appearance` in `<home>/settings.json` the window follows the system light/dark setting;
+  when the system says nothing, Herdr's dark default applies (Papier Dark). An existing config
+  with `"appearance": "dark"` shows Papier Dark after install. The installer writes neither
+  `settings.json` nor any stored pick.
+- **Switch Light / Dark.** Settings → appearance, or `appearance` in `settings.json`
+  (`"light"`, `"dark"`, or absent for the system). The window follows at once, no restart.
+- **Historical look.** In dark appearance, on each AMW layout you use (the pick is stored per
+  layout): `herdr-app do app.theme --name tipunch-ink`, or pick « tipunch-ink » in the theme
+  picker. A pick sets only the half matching the theme's lightness, so in light appearance it
+  shows once the mode is dark. Back to Papier: pick `papier-dark` the same way.
+- **Persistence.** Picks live in `<home>/layouts/.state/<layout>.json` (`theme`) and survive a
+  relaunch. They cannot be cleared by command (`layout.reset` refuses these layouts): picking
+  again is the way back. Herdr drops stored picks when a layout file changes, so after an update
+  that changes `layouts/*.json`, pick `tipunch-ink` again if you use it.
+- **Detached windows** (« Détacher ↗ »): before starting one, the launcher copies the main
+  window's `appearance` and the theme pick of its AMW layout into the detached home
+  (`LOOK_SYNC`, see « What the panels do not do »). The copy happens at each « Détacher »
+  only: a detached window already open keeps its look until « Détacher » runs again (a running
+  window then follows the copied appearance at once; a theme pick applies when it next starts).
+  With no `appearance` set anywhere, both windows follow the system setting live.
+- **Rollback.** Look only: pick `tipunch-ink` as above. Whole change:
+  `git checkout baa9614 -- herdr-app && herdr-app/install.sh` (the base before Papier). The
+  restored layouts name `ink` again and win over the stored picks; the leftover `themes/*.json`
+  files are unused and harmless. Coming back to Papier later is a reinstall of this version; as
+  for any layout change, the stored picks are dropped and the default pair applies.
+- **Fonts.** Anton (titles), Barlow Condensed (headings, labels), Barlow Semi Condensed (body),
+  vendored with their OFL licences in `mods/tp-brand/fonts/` and copied into each detached home;
+  JetBrains Mono ships with Herdr. No network at start.
+- **Accepted deviations from the charter** (pilot decisions): the shipped `tabs` strip keeps
+  Herdr's active-tab style, a raised tab rather than a blue fill (PD-8); Herdr's own mods keep
+  the layout UI font Space Grotesk, and the top bar stays 42 px with the compact wordmark
+  (PD-10); AMW panel titles are 22/26 px instead of 28/34, because the fixed 05 — Contexte block
+  and zone 02 in compact mode must keep their content (PD-16).
+- **Keyboard.** Under Papier every AMW control declares a 2 px focus ring, but AMW adds no tab
+  stop yet: keyboard reachability of the panels is a follow-up (PD-14). The column shortcuts
+  below are unchanged.
+- **Narrow windows.** The Papier top bar compacts by width: the credit and the margins first,
+  then the expanded name (the wordmark keeps the full accessible name), then short counter labels (the credit stays in the wordmark's tooltip and accessible
+  name); the session text truncates with « … » and the counters clip last. The attention control and both column
+  buttons always stay in the window. No stored option is hidden.
+
 ## The native layout (tipunch-native)
 
 `tipunch-native` is the default layout (built in S2–S4 of AMW Native Herdr Evolution, live since
@@ -83,7 +133,7 @@ a followed mission among the 10 most recently closed is shown in zone 02 as « M
 · done » instead of « … absente … (close ou non publiée) » (payload `closed`).
 
 ```
-┌ ◧ TiPunch Labs / AMW  pilote t2 · space    ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
+┌ ◧ AMW │ AGENT MISSION WORKFLOW  pilote t2 · space  ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
 │ Spaces        │ 02 — ATTENTION (hidden by default)      │ 05 — CONTEXTE mission · folder line    │
 │ 04 — MISSIONS │ tabs + pilot terminal                   │ Validation | Files | Changes | Report  │
 │ 01 — ÉQUIPE   │                                         │ (native files / changes, bare)         │
@@ -133,8 +183,9 @@ a followed mission among the 10 most recently closed is shown in zone 02 as « M
 Two buttons in the top bar hide or show a column: the left one (at the far left) the
 `sidebar` column (Spaces + 01 — Équipe), the right one (at the far right) the `validation`
 column (03 — Validation). They stay visible when a column is hidden, so a collapsed column is
-always reopened by mouse. The icon is lime when its column is shown, grey when it is
-collapsed; the tooltip and the screen-reader label say « Replier » or « Déplier » with the
+always reopened by mouse. Under Papier the button draws the column as a pane, filled when the
+column is shown and empty when it is collapsed; in the historical look the icon is lime when its
+column is shown, grey when it is collapsed; the tooltip and the screen-reader label say « Replier » or « Déplier » with the
 shortcut. The state is read from the live layout, so it is also right after a keyboard toggle.
 
 The shortcuts are not installed by `install.sh` (editing `keys.json` makes the whole file the
@@ -195,9 +246,9 @@ to the terminal that had it.
   root on this machine).
 - **Notifications.** `tp-brand` is the only notifier. When a new decision, blocked mission,
   decision-awaited mission, owner mission or pilot message appears, it raises one in-app toast
-  (several new items: one grouped toast). Decisions and blocked/owner missions: lime dot, 60 s;
+  (several new items: one grouped toast). Decisions and blocked/owner missions: dot in the `blocked` colour (lime historically, the attention ink under Papier), 60 s;
   messages: neutral dot, default duration (the shipped toast colours its dot by level, so AMW
-  uses level `error` for the lime « blocked » colour and `success` for the neutral one; the level
+  uses level `error` for the « blocked » colour and `success` for the neutral one; the level
   carries no other meaning). Clicking the toast opens the center. Each item is notified
   once (keys stored per data root, kept across restarts): after a restart, items already
   notified stay silent and only items opened while the app was stopped raise a toast (grouped if
@@ -311,7 +362,8 @@ The size lasts while the dialog is open.
   in the registry, and the ratio to a baseline when one names a mission. Attention comes before
   the missions per project, so it is visible at 1366×768.
 - Attention charts, first after the counters (`attention.series`, computed by `bin/aw`; native
-  `PathBuilder` + `window.paint_path` for the curve, div bars elsewhere; colours from the dataviz
+  `PathBuilder` + `window.paint_path` for the curve, div bars elsewhere; colours from the theme's
+  `chart1`…`chart8` keys under Papier (no orange: orange means a decision), else the dataviz
   reference palette, light or dark column picked from the theme's `chrome`):
   1. weekly minutes over the whole history (empty weeks kept on the axis), with the objective as
      dashed ticks where computable: 20 % of the baseline of each mission that has one, spread
@@ -416,7 +468,7 @@ it, and write a new mod only for what is missing. A mod reads `.amw-herdr.json` 
   exported by `shared/amw.js` (`focusPilotCommand`, `focusAgentCommand`, `contextCommands`,
   `selectMissionWrite`, `pickDecisionWrite`, `runCommands`) for reuse; a test checks
   that every `tp-*` `run()` is a navigation command and that only `tp-brand` notifies.
-- Selecting a mission (tipunch-native) changes only Herdr UI state (`amw.selected`), never a label, a file or the registry. No `tp-*` mod runs `hc`, `send` or `keys`, and `exec` has one exception (pilot decision D-S0-1): `launchWindow()` in `shared/amw.js`, called by « Détacher ↗ » / « Rattacher » in tp-attention and tp-stats, runs a fixed `sh -c` built only from its `DETACHED` table and the app home, never from `.amw-herdr.json` or user input. `tests/amw-s2.test.mjs` checks it is the only `exec`. That guard prevents accidental `exec` use; it is not a sandbox against deliberately crafted code (known bypass: comment delimiters inside string literals), so a review of each diff remains the control (owner decision D-F2).
+- Selecting a mission (tipunch-native) changes only Herdr UI state (`amw.selected`), never a label, a file or the registry. No `tp-*` mod runs `hc`, `send` or `keys`, and `exec` has one exception (pilot decision D-S0-1): `launchWindow()` in `shared/amw.js`, called by « Détacher ↗ » / « Rattacher » in tp-attention and tp-stats, runs a fixed `sh -c` built only from its `DETACHED` table and the app home, never from `.amw-herdr.json` or user input. Before a detach it also copies the main window's look into the detached home (`LOOK_SYNC`, pilot decisions PD-5 and PD-12): the `appearance` of `settings.json` and the theme pick of the main window's AMW layout (`layouts/.state/<layout>.json` → `theme`), each removed when the main home has none. jq reads those files as data, nothing from them enters the command text, and every step is non-fatal. `tests/amw-s2.test.mjs` checks it is the only `exec`. That guard prevents accidental `exec` use; it is not a sandbox against deliberately crafted code (known bypass: comment delimiters inside string literals), so a review of each diff remains the control (owner decision D-F2).
 - Known, pre-existing: the shipped `tabs` strip shows « Files » / « Changes » buttons when `workspace.panels` enables them; these layouts have no `panel` node, so a click only raises two error toasts.
 - They never show the terminal title (Claude Code sets it from its conversation).
 
