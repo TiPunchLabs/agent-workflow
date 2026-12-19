@@ -9,7 +9,7 @@ l'attention du propriétaire aux décisions qui comptent. Elle s'appuie sur
 [Claude Code](https://code.claude.com/docs/fr/overview) et
 [Codex CLI](https://github.com/openai/codex).
 
-![Herdr App avec la mise en page d'Agent Mission Workflow en Papier sombre, sur des données de test : en haut le mot-symbole AMW, le contrôle orange ATTENTION · 6 et les compteurs de missions ; à gauche 04 — MISSIONS (missions de trois projets de démonstration, atelier-nord, carnet-ile et phare-sud, la sélectionnée en surbrillance) et 01 — ÉQUIPE (pilote, un exécutant, un relecteur) ; au centre le terminal du pilote, avec « by TiPunch Labs » au bout de la barre d'état sous lui ; à droite 05 — CONTEXTE, les onglets Validation, Files, Changes et Report, et 03 — VALIDATION avec les critères de chaque mission](docs/assets/amw-herdr-app.png)
+![Herdr App avec la mise en page d'Agent Mission Workflow en Papier sombre, sur des données de test : en haut le mot-symbole AMW, le contrôle orange ATTENTION · 6 et les compteurs de missions ; à gauche 04 — MISSIONS (missions de trois projets de démonstration, atelier-nord, carnet-ile et phare-sud, la sélectionnée en surbrillance) et 01 — ÉQUIPE (pilote, un exécutant, un relecteur) ; au centre le terminal du pilote ; à droite 05 — CONTEXTE, les onglets Validation, Files, Changes et Report, et 03 — VALIDATION avec les critères de chaque mission](docs/assets/amw-herdr-app.png)
 
 ## Pourquoi
 
@@ -224,7 +224,7 @@ herdr-app/install.sh --check   # check: N unchanged, 0 differ or missing
 bin/aw herdr status            # dernière ligne : pilot: <terminal>
 ```
 
-La fenêtre affiche le mot-symbole AMW dans l'en-tête et « by TiPunch Labs » dans la barre d'état du bas (Papier, selon le
+La fenêtre affiche le mot-symbole AMW dans l'en-tête (Papier, selon le
 réglage clair/sombre du système ; voir [`herdr-app/README.fr.md`](herdr-app/README.fr.md#apparence--papier-clair-et-papier-sombre)), 04 — MISSIONS et 01 — ÉQUIPE
 (« Pilote · 1 ») à gauche, 05 — CONTEXTE à droite. « Pilote · 0 » : lancer `bin/aw herdr pilot`
 dans le terminal du pilote. Autres symptômes : [`docs/quickstart.fr.md` §9](docs/quickstart.fr.md#9-dépannage),

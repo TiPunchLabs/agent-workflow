@@ -133,7 +133,7 @@
               "id": "status",
               "type": "block",
               "content": {
-                "mod": "tp-status"
+                "mod": "workspace-status"
               },
               "size": {
                 "px": 26

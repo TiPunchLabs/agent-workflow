@@ -58,8 +58,6 @@ mkdir -p "$stage_root/check"
 cp -R "$src/detached/mods/tp-quiet" "$src/detached/mods/tp-detached-bar" "$stage_root/check/"
 for m in "$stage_root"/*/mods/*/ "$stage_root"/check/*/; do
 	if grep -q '"./amw.js"' "$m/main.js" 2>/dev/null; then cp "$src/shared/amw.js" "$m/amw.js"; fi
-	# The identity descriptor has one source (tp-brand); a mod that imports it gets a staged copy.
-	if [ "$(basename "$m")" != tp-brand ] && grep -q '"./brand.js"' "$m/main.js" 2>/dev/null; then cp "$src/mods/tp-brand/brand.js" "$m/brand.js"; fi
 done
 for m in "$stage_root"/main/mods/*/ "$stage_root"/check/*/; do
 	herdr-app check "${m%/}" >/dev/null || {

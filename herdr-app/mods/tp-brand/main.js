@@ -249,8 +249,8 @@ export default class Brand extends View {
       .child(toggle("sidebar", t, idt))
       .child(logo(idt, dark, BAR_PX - 1))
       .child(div().flex_none().w(1).h(24).bg(role(t, "rule")));
-    // Logo only (owner 2026-12-19): the expanded name and the PD-17 credit are not drawn here; the wordmark
-    // keeps both in its accessible name and tooltip, and the credit sits in the bottom status bar (tp-status).
+    // Logo only (owner 2026-12-19): the expanded name and the PD-17 credit are not drawn; the wordmark
+    // keeps both in its accessible name and tooltip.
     // The session text gives way first: it truncates with an ellipsis and keeps the full text as tooltip.
     if (env) head.child(div().id("brand-env").min_w_0().flex_shrink(4).overflow_hidden().whitespace_nowrap().text_ellipsis()
       .text_size(13).text_color(role(t, "secondary")).ml(tier ? 4 : 8).tooltip(env).child(env));

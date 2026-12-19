@@ -43,7 +43,6 @@ stays installed as fallback.
 |---|---|
 | `layouts/tipunch-mission.json` | the previous layout, kept as fallback (Papier themes, Space Grotesk UI, JetBrains Mono 14 terminals) |
 | `themes/` | `papier-light`, `papier-dark` (the AMW look) and `tipunch-ink` (the historical look); see « Appearance » |
-| `mods/tp-status` | bottom status bar: Herdr's shipped `workspace-status` cloned (Apache-2.0, `LICENSE-Herdr.txt`; Herdr's mods are read-only), plus the « by TiPunch Labs » credit at its end under Papier; under `tipunch-ink` it renders the shipped bar as is. A clone does not receive upstream `workspace-status` changes: compare after each Herdr update (see « Updating Herdr ») |
 | `mods/tp-brand` | top bar and the AMW palette entries (S4, one listener): identity from `brand.js` (AMW wordmark and Pli in `logo/`; the historical TiPunch Labs logo for `tipunch-ink`), the Papier and Space Grotesk fonts (OFL) in `fonts/`, collapse buttons for the left and right columns (Lucide icons, ISC) |
 | `mods/tp-team` | 01 — Équipe: agents grouped by `amw.role`; click a card to focus its terminal |
 | `mods/tp-decision` | 02 — Attention: everything waiting for the owner, all active missions (focused first); click a line to open the pilot or the blocked agent |
@@ -118,11 +117,10 @@ stays available as the theme `tipunch-ink`, pixel-identical to the previous vers
 - **Keyboard.** Under Papier every AMW control declares a 2 px focus ring, but AMW adds no tab
   stop yet: keyboard reachability of the panels is a follow-up (PD-14). The column shortcuts
   below are unchanged.
-- **Logo only, credit below.** The Papier top bar shows the AMW wordmark without the expanded name
-  (mission 2026-12-19-amw-topbar-name); the wordmark's accessible name and tooltip keep « AMW — Agent
-  Mission Workflow, by TiPunch Labs ». The credit « by TiPunch Labs » closes the bottom status bar
-  (`tp-status`, after the « commands » hint), in the charter metadata type (PD-17a), secondary role.
-  `tipunch-ink` shows neither change.
+- **Logo only.** The Papier top bar shows the AMW wordmark alone (mission
+  2026-12-19-amw-topbar-name): the expanded name and the credit are not drawn. Both live in the
+  wordmark's accessible name and tooltip, « AMW — Agent Mission Workflow, by TiPunch Labs »
+  (`brand.js` `accessible`). `tipunch-ink` is unchanged.
 - **Narrow windows.** The Papier top bar compacts by width: the margins first (below 920 px), then
   short counter labels (below 880 px); the session text truncates with « … » and the counters clip
   last. The attention control and both column buttons always stay in the window. No stored option is hidden.
@@ -411,12 +409,6 @@ copy (`HERDR_APP_HOME=<tmp> env -i …`, never the live window) run `herdr-app/i
 `herdr-app check` on every `tp-*` mod, `node --test tests/` and a capture with `herdr-app shot`.
 After the update: `herdr-app --version`, `herdr-app status` (`errors: []`),
 `herdr-app/install.sh --check` (0 differ). Terminals survive an app restart (herdr-core holds them).
-
-**`tp-status` after each Herdr update.** `mods/tp-status` is a clone of the shipped
-`workspace-status` (Herdr App 0.1.21) and does not follow its upstream changes. After every Herdr
-update, compare the shipped `~/.config/herdr-app/mods/workspace-status/main.js` (and its `mod.json`)
-with `herdr-app/mods/tp-status/main.js`, and carry over by hand any fix or new status item, keeping
-the Papier credit (the `.when(credit, …)` child, data from `brand.js`) and the header's version.
 
 **Rolling back.** Layout: `herdr-app do layout.switch --name tipunch-mission` (immediate, nothing
 removed). Mods: `git checkout <previous commit> -- herdr-app && herdr-app/install.sh` (the

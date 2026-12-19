@@ -449,8 +449,8 @@ export function metricsParts(m, short = false) {
 /**
  * Papier top bar compaction (charter « Bandeau » and layout rule: when space runs out, compact the
  * margins, then the secondary labels; attention and the column buttons stay). The bar shows the logo
- * only (mission 2026-12-19-amw-topbar-name): no expanded name, and the PD-17 credit sits in the bottom
- * status bar (tp-status); the wordmark keeps both in its accessible name and tooltip.
+ * only (mission 2026-12-19-amw-topbar-name): no expanded name and no PD-17 credit; the wordmark keeps
+ * both in its accessible name and tooltip.
  * Width thresholds of the bar, measured with the vendored fonts on the fixture strings: the full bar
  * needs about 875 px, about 840 px with 8 px margins. Tiers: 0 full; 1 margins 8 px; 2 + short counter
  * labels. At every tier the session text truncates with an ellipsis and the counters clip last, so the

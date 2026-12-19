@@ -13,8 +13,8 @@ export default {
     papier: {
       style: "papier",
       name: "Agent Mission Workflow",
-      // PD-17 (owner request): a credit, not a second logo. Drawn at the end of the bottom status bar
-      // (tp-status, revision 2026-12-19); also in the wordmark's accessible name and tooltip.
+      // PD-17 (owner request): a credit, not a second logo. Since 2026-12-19 it is not drawn: it lives
+      // only in the wordmark's accessible name and tooltip (`accessible`, below).
       credit: "by TiPunch Labs",
       accessible: "AMW — Agent Mission Workflow, by TiPunch Labs",
       wordmark: {light: "mods/tp-brand/logo/AMW-Light.png", dark: "mods/tp-brand/logo/AMW-Dark.png", ratio: 352 / 104, max: 48},

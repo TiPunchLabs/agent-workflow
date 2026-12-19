@@ -8,7 +8,7 @@ matter. It is built on [Herdr](https://herdr.dev) (a terminal workspace manager 
 coding agents), [Claude Code](https://code.claude.com/docs/en/overview) and
 [Codex CLI](https://github.com/openai/codex).
 
-![Herdr App with the Agent Mission Workflow layout in Papier Dark, on test data: at the top the AMW wordmark, the orange ATTENTION · 6 control and the mission counters; on the left 04 — MISSIONS (missions of three demo projects, atelier-nord, carnet-ile and phare-sud, the selected one highlighted) and 01 — ÉQUIPE (pilot, one worker, one reviewer); in the centre the pilot's terminal, with « by TiPunch Labs » at the end of the status bar below it; on the right 05 — CONTEXTE, the Validation, Files, Changes and Report tabs, and 03 — VALIDATION with each mission's acceptance criteria](docs/assets/amw-herdr-app.png)
+![Herdr App with the Agent Mission Workflow layout in Papier Dark, on test data: at the top the AMW wordmark, the orange ATTENTION · 6 control and the mission counters; on the left 04 — MISSIONS (missions of three demo projects, atelier-nord, carnet-ile and phare-sud, the selected one highlighted) and 01 — ÉQUIPE (pilot, one worker, one reviewer); in the centre the pilot's terminal; on the right 05 — CONTEXTE, the Validation, Files, Changes and Report tabs, and 03 — VALIDATION with each mission's acceptance criteria](docs/assets/amw-herdr-app.png)
 
 ## Why
 
@@ -215,7 +215,7 @@ herdr-app/install.sh --check   # check: N unchanged, 0 differ or missing
 bin/aw herdr status            # last line: pilot: <terminal>
 ```
 
-The window shows the AMW wordmark in the header and « by TiPunch Labs » in the bottom status bar (Papier, following the
+The window shows the AMW wordmark in the header (Papier, following the
 system light/dark setting; see [`herdr-app/README.md`](herdr-app/README.md#appearance-papier-light-and-papier-dark)), 04 — MISSIONS and 01 — ÉQUIPE
 (« Pilote · 1 ») on the left, 05 — CONTEXTE on the right. « Pilote · 0 »: run `bin/aw herdr pilot`
 in the pilot's terminal. Other symptoms: [`docs/quickstart.md` §9](docs/quickstart.md#9-troubleshooting),

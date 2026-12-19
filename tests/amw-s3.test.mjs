@@ -225,8 +225,6 @@ test("AC-22/AC-23/SC-27: tp-* run only navigation commands; one notifier; the ce
       if (arg === "OPEN_CENTER.name" || arg === "OPEN_STATS.name") continue;
       // A detached window (mission 2026-12-18-attention-float) closes itself after « Rattacher ».
       if (arg === '"window.close"' && (m === "tp-attention" || m === "tp-stats")) continue;
-      // tp-status is the shipped workspace-status cloned (mission 2026-12-19-amw-topbar-name): its palette hint opens the palette.
-      if (arg === '"app.palette"' && m === "tp-status") continue;
       assert.match(arg, /^"[^"]+"$/, `${m}: run() with a computed command ${arg}`);
       assert.ok(ALLOWED.has(arg.slice(1, -1)), `${m}: run(${arg}) not in the navigation whitelist`);
     }
