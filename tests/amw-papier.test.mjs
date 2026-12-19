@@ -7,7 +7,7 @@ import {readFileSync, readdirSync, existsSync} from "node:fs";
 
 register("./stubs/host-loader.mjs", import.meta.url);
 const stubs = await import("./stubs/host-stubs.mjs");
-const {role, ROLE_FALLBACK, identityFor, logoFor, contrast, styleOf, typeFor, typeset, TYPE, needsDecision, DECISION_KINDS} = await import("../herdr-app/shared/amw.js");
+const {role, ROLE_FALLBACK, identityFor, logoFor, contrast, styleOf, typeFor, typeset, TYPE, needsDecision, DECISION_KINDS, summaryNeedsAttention} = await import("../herdr-app/shared/amw.js");
 const {default: BRAND} = await import("../herdr-app/mods/tp-brand/brand.js");
 const {default: Brand} = await import("../herdr-app/mods/tp-brand/main.js");
 
@@ -170,6 +170,12 @@ test("PD-9: orange fill only when a decision-kind item is open", () => {
   assert.equal(needsDecision(undefined), false);
   assert.equal(needsDecision([{kind: "message"}, {kind: "message"}]), false, "pilot messages only");
   for (const kind of DECISION_KINDS) assert.equal(needsDecision([{kind: "message"}, {kind}]), true, kind);
+  const messages = {items: [{kind: "message"}], outdated: false};
+  assert.equal(summaryNeedsAttention(messages, true), false, "zone 02 summary, Papier, messages only");
+  assert.equal(summaryNeedsAttention(messages, false), true, "historical: unchanged, any item");
+  assert.equal(summaryNeedsAttention({items: [{kind: "decision"}]}, true), true);
+  assert.equal(summaryNeedsAttention({items: [], outdated: true}, true), true, "data to republish");
+  assert.equal(summaryNeedsAttention({items: []}, false), false);
 });
 
 /*

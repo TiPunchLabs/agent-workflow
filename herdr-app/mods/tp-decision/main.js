@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, run, theme, settings, props, shared, layout, layoutOptions} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionLine, activeMission,
-  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE, copyableId, COPIED_MS, role, typeFor, typeset} from "./amw.js";
+  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE, copyableId, COPIED_MS, role, typeFor, typeset, summaryNeedsAttention} from "./amw.js";
 
 function line(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
@@ -183,7 +183,7 @@ export default class AttentionPanel extends View {
     const view = attentionView(state?.data, missionId, r ? r.members : []);
     const header = h_flex().gap(10).items_center()
       .child(typeset(line("02 — ATTENTION", 12, t.muted), type, "group").flex_none())
-      .child(oneLine(state ? view.summary : "Lecture…", 13, native ? t.muted : view.items.length || view.outdated ? role(t, "attentionText") : t.muted).flex_1());
+      .child(oneLine(state ? view.summary : "Lecture…", 13, native ? t.muted : summaryNeedsAttention(view, !!type) ? role(t, "attentionText") : t.muted).flex_1());
     // Native: rows below the visible height are announced (visual review 1 F3).
     const hidden = native ? this.hiddenRows(view.items.length) : 0;
     if (hidden) header.child(line("+" + hidden + " en dessous ↓", 12, t.foreground).flex_none());

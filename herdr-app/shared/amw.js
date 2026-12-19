@@ -1367,6 +1367,11 @@ export function needsDecision(items) {
   return (items || []).some(i => DECISION_KINDS.has(i?.kind));
 }
 
+/** Whether zone 02's summary takes the attention ink: data to republish, or items waiting (Papier: decision kinds only). */
+export function summaryNeedsAttention(view, papier) {
+  return !!(view?.outdated || view?.items?.length && (!papier || needsDecision(view.items)));
+}
+
 /**
  * The logo of an identity for a bar `available` px tall: the wordmark with a clearance of
  * `clearance` × its height above and below (charter: at least a quarter), capped at `max`;
