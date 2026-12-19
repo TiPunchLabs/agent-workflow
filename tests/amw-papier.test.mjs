@@ -269,7 +269,18 @@ test("L3 (PD-14): control() declares press and a 2 px focus ring under Papier; h
   assert.deepEqual(r.calls, [], "historical, no radius: nothing at all");
   r = recorder();
   control(r.el, t, TYPE.papier, 4);
-  assert.deepEqual(r.calls, [["active", [["bg", t.selected]]], ["focus", [["border", 2], ["border_color", t.focus]]]], "square: no rounded");
+  assert.deepEqual(r.calls, [["focus", [["border", 2], ["border_color", t.focus]]], ["active", [["bg", t.selected]]]], "square: no rounded");
+  r = recorder();
+  control(r.el, t, TYPE.papier, 0, false);
+  assert.deepEqual(r.calls, [["focus", [["border", 2], ["border_color", t.focus]]]], "a filled control keeps its fill when pressed");
+  // Every text role that sits on a pressable element still reads on the pressed fill.
+  for (const mode of ["light", "dark"]) {
+    const tt = themeOf(THEMES[mode]);
+    for (const name of [...TEXT, "dim"]) assert.ok(contrast(role(tt, name), tt.selected) >= 4.5, `${mode} ${name} on selected: ${contrast(role(tt, name), tt.selected).toFixed(2)}`);
+  }
+  const dark = themeOf(THEMES.dark);
+  assert.ok(contrast(dark.onAttention, dark.selected) < 4.5, "why the attention control opts out of the press fill (Dark)");
+  assert.match(readFileSync(new URL("herdr-app/mods/tp-brand/main.js", root), "utf8"), /control\(count, t, type, 0, false\)[^\n]*\n\s*\.bg\(role\(t, "attention"\)\)/);
   for (const mode of ["light", "dark"]) assert.ok(contrast(THEMES[mode].colors.focus, THEMES[mode].colors.selected) >= 3, mode + " focus ring on the pressed fill");
 });
 
@@ -301,4 +312,21 @@ test("L3: the Attention Center heading follows PD-9 under Papier", () => {
   const code = readFileSync(new URL("herdr-app/mods/tp-attention/main.js", root), "utf8");
   assert.match(code, /n && \(!TY \|\| needsDecision\(view\.items\)\) \? role\(t, "attentionText"\) : t\.foreground/);
   assert.match(code, /\(TY \? DECISION_KINDS : NEEDS_OWNER\)\.has\(i\.kind\)/, "PD-11 kinds under Papier, former set historical");
+});
+
+test("L3: a detached dialog whose main window is unreachable says so, in the danger role under Papier", async () => {
+  const MSG = "Fenêtre principale injoignable : cette fenêtre reste ouverte";
+  for (const mod of ["tp-attention", "tp-stats"]) {
+    const {default: View} = await import(`../herdr-app/mods/${mod}/main.js`);
+    stubs.state.props = {detached: true};
+    stubs.state.settings = {theme: "papier-dark", dark: true};
+    const v = new View();
+    v.detached = true;
+    assert.equal(stubs.findText(v.render(undefined), MSG), null, mod + ": no message before a failed handoff");
+    v.handoffFailed = true;
+    const tree = v.render(undefined);
+    assert.ok(stubs.texts(tree).includes("Rattacher"), mod);
+    assert.equal(stubs.findText(tree, MSG)?.color, "danger", mod + ": theme() stub returns the key name");
+  }
+  stubs.state.props = {native: true};
 });

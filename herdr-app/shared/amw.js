@@ -1403,10 +1403,12 @@ export const DECISION_KINDS = new Set(["decision", "awaiting_decision", "blocked
  * Transversal states of an interactive element (L3). Papier: pressed = the selected background,
  * focus = a 2 px ring in the focus role (declared only: no tab stop is added, PD-14), square corners.
  * Historical (type null): only the element's former `rounded(radius)`, nothing else (PD-3).
+ * `press` false: a filled control keeps its fill when pressed (onAttention on selected is 1.6:1 on Dark).
  */
-export function control(el, t, type, radius = 0) {
+export function control(el, t, type, radius = 0, press = true) {
   if (!type) return radius ? el.rounded(radius) : el;
-  return el.active(s => s.bg(t.selected)).focus(s => s.border(2).border_color(role(t, "focus")));
+  const ring = el.focus(s => s.border(2).border_color(role(t, "focus")));
+  return press ? ring.active(s => s.bg(t.selected)) : ring;
 }
 
 export function needsDecision(items) {

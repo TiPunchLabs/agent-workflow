@@ -197,7 +197,7 @@ export default class Brand extends View {
         .child(attention));
     } else if (n && needsDecision(view.items)) {
       // Charter: a decision waiting for the owner = orange fill with number, text and arrow (PD-9).
-      bar.child(typeset(control(count, t, type).h(30).px(12).flex().items_center(), type, "group").text_size(15)
+      bar.child(typeset(control(count, t, type, 0, false).h(30).px(12).flex().items_center(), type, "group").text_size(15)
         .bg(role(t, "attention")).text_color(role(t, "onAttention")).border(1).border_color(role(t, "attention"))
         .hover(s => s.border_color(role(t, "onAttention")))
         .child(attention + "  →"));
