@@ -4,7 +4,7 @@ import {layout,run,theme,settings,props,layoutOptions,agents,spaces,terminals,re
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, metricsView, metricsParts,
   followData, copyLife, isNative, selectedMission, SELECTED_KEY, OPEN_CENTER, OPEN_STATS, notifyPlan, parseKeys, keysSlot,
-  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor, typeFor, typeset, needsDecision, control, barTier, metadata} from "./amw.js";
+  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor, typeFor, typeset, needsDecision, control, barTier} from "./amw.js";
 import BRAND from "./brand.js";
 
 const NOTIFIED_KEY = "tp-brand.notified";
@@ -213,7 +213,7 @@ export default class Brand extends View {
     if (layoutOptions().metrics !== false) {
       // S4 (D5): the counters open the statistics overlay, as the attention count opens the center.
       const full = metricsParts(metricsView(data, view, members));
-      const parts = papier && tier >= 3 ? metricsParts(metricsView(data, view, members), true) : full;
+      const parts = papier && tier >= 2 ? metricsParts(metricsView(data, view, members), true) : full;
       const stats = h_flex().id("metrics").gap(9).items_center().px(6).py(3).cursor_pointer()
         .hover(s => s.bg(role(t, "hover"))).role("button").accessibility_label("Ouvrir les statistiques AMW")
         .tooltip("Statistiques AMW")
@@ -235,7 +235,7 @@ export default class Brand extends View {
 
   /**
    * Papier top bar, left part (charter « Bandeau permanent »): column button, wordmark with its
-   * clearance, a rule, the expanded name in condensed capitals, the real session information.
+   * clearance, a rule, the real session information.
    */
   papierHead(t, idt, type, dark, env, tier = 0) {
     const pad = tier ? 8 : 12;
@@ -249,15 +249,8 @@ export default class Brand extends View {
       .child(toggle("sidebar", t, idt))
       .child(logo(idt, dark, BAR_PX - 1))
       .child(div().flex_none().w(1).h(24).bg(role(t, "rule")));
-    if (tier < 2) {
-      const name = typeset(text(idt.name.toLocaleUpperCase("fr"), 18, role(t, "text")), type, "group");
-      // PD-17: the credit sits on the name's baseline, in metadata size; the first label to go (tier 1).
-      // gpui centres the two boxes (items_baseline has no effect here): centred, the credit's baseline
-      // sat 3 px above the name's; a 6 px top margin lowers it 3 px (measured at 1280: both rows 27).
-      head.child(tier < 1 && idt.credit
-        ? h_flex().flex_none().items_center().gap(8).child(name).child(metadata(text(idt.credit, 13, role(t, "secondary")), type).mt(6))
-        : name);
-    }
+    // Logo only (owner 2026-12-19): the expanded name and the PD-17 credit are not drawn; the wordmark
+    // keeps both in its accessible name and tooltip.
     // The session text gives way first: it truncates with an ellipsis and keeps the full text as tooltip.
     if (env) head.child(div().id("brand-env").min_w_0().flex_shrink(4).overflow_hidden().whitespace_nowrap().text_ellipsis()
       .text_size(13).text_color(role(t, "secondary")).ml(tier ? 4 : 8).tooltip(env).child(env));

@@ -8,12 +8,13 @@
  */
 export default {
   identities: {
-    // Papier charter v1: Pli + MW wordmark, expanded name, condensed type, square shapes.
+    // Papier charter v1: Pli + MW wordmark, condensed type, square shapes. The top bar shows the logo only
+    // (mission 2026-12-19-amw-topbar-name): the name is kept as data, in the accessible name and tooltip.
     papier: {
       style: "papier",
       name: "Agent Mission Workflow",
-      // PD-17 (owner request): a credit after the expanded name, not a second logo; also in the
-      // wordmark's accessible name and tooltip, so it survives when the bar drops it.
+      // PD-17 (owner request): a credit, not a second logo. Since 2026-12-19 it is not drawn: it lives
+      // only in the wordmark's accessible name and tooltip (`accessible`, below).
       credit: "by TiPunch Labs",
       accessible: "AMW — Agent Mission Workflow, by TiPunch Labs",
       wordmark: {light: "mods/tp-brand/logo/AMW-Light.png", dark: "mods/tp-brand/logo/AMW-Dark.png", ratio: 352 / 104, max: 48},

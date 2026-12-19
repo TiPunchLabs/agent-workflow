@@ -11,7 +11,7 @@ Layout par défaut depuis le 2026-12-04 : `tipunch-native`. `tipunch-mission` (s
 reste installé comme repli.
 
 ```
-┌ AMW │ AGENT MISSION WORKFLOW  pilote t2 · espace  ATTENTION · N  n ouvertes · n bloquée · workers · n terminées ┐
+┌ AMW │ pilote t2 · espace  ATTENTION · N  n ouvertes · n bloquée · workers · n terminées ┐
 │ Spaces          │ onglets + terminal actif (JetBrains Mono 14)      │ 05 — CONTEXTE  mission choisie  │
 │ 04 — MISSIONS   │                                                   │ dossier Files/Changes · ← pilote│
 │ projet          │                                                   ├─────────────────────────────────┤
@@ -27,7 +27,7 @@ reste installé comme repli.
 `tipunch-mission` (repli) :
 
 ```
-┌ AMW │ AGENT MISSION WORKFLOW ───────────────────────────────────────────────────┐
+┌ AMW │ ──────────────────────────────────────────────────────────────────────────┐
 │ Spaces       │ 02 — ATTENTION  n en attente · p projets   │ 03 — VALIDATION     │
 │ 01 — ÉQUIPE  │ Décision  projet · mission · question      │ n critères · n OK   │
 │ Pilote · 1   │ … une ligne par élément, défile (200 px)   │ À faire / Tout      │
@@ -74,8 +74,8 @@ herdr-app do layout.switch --name tipunch-native    # ou tipunch-mission (layout
 
 ## Apparence : Papier clair et Papier sombre
 
-Les deux layouts portent l'identité AMW (Pli + MW, « Agent Mission Workflow », avec la mention
-« by TiPunch Labs » après le nom développé : PD-17) dans deux thèmes, `papier-light` et `papier-dark` (`themes/`, installés par `install.sh`). L'aspect
+Les deux layouts portent l'identité AMW (Pli + MW, « Agent Mission Workflow », mention
+« by TiPunch Labs » : PD-17) dans deux thèmes, `papier-light` et `papier-dark` (`themes/`, installés par `install.sh`). L'aspect
 historique reste disponible avec le thème `tipunch-ink`, identique au pixel près à la version
 précédente.
 
@@ -122,11 +122,13 @@ précédente.
 - **Clavier.** Sous Papier, chaque contrôle AMW déclare un anneau de focus de 2 px, mais AMW
   n'ajoute encore aucun arrêt de tabulation : l'accès clavier aux panneaux est une suite à
   donner (PD-14). Les raccourcis des colonnes ci-dessous ne changent pas.
-- **Fenêtres étroites.** La barre du haut Papier se compacte selon la largeur : d'abord la
-  mention et les marges, puis le nom développé (le mot-symbole garde le nom accessible complet), puis des
-  libellés de compteurs courts (la mention reste dans l'infobulle et le nom accessible du
-  mot-symbole) ; le texte de session se tronque avec « … » et les compteurs sont
-  coupés en dernier. Le contrôle d'attention et les deux boutons de colonne restent toujours
+- **Logo seul.** La barre du haut Papier montre le mot-symbole AMW seul (mission
+  2026-12-19-amw-topbar-name) : le nom développé et la mention ne sont pas dessinés. Les deux
+  vivent dans le nom accessible et l'infobulle du mot-symbole, « AMW — Agent Mission Workflow, by
+  TiPunch Labs » (`accessible` de `brand.js`). `tipunch-ink` ne change pas.
+- **Fenêtres étroites.** La barre du haut Papier se compacte selon la largeur : d'abord les
+  marges (sous 920 px), puis des libellés de compteurs courts (sous 880 px) ; le texte de session
+  se tronque avec « … » et les compteurs sont coupés en dernier. Le contrôle d'attention et les deux boutons de colonne restent toujours
   dans la fenêtre. Aucune option mémorisée n'est masquée.
 
 ## Le layout natif (tipunch-native)
@@ -140,7 +142,7 @@ deux exceptions près : les deux layouts ne redessinent que si `.amw-herdr.json`
 comme « Mission suivie : … · done » au lieu de « … absente … (close ou non publiée) » (table `closed`).
 
 ```
-┌ ◧ AMW │ AGENT MISSION WORKFLOW  pilote t2 · espace  ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
+┌ ◧ AMW │ pilote t2 · espace  ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
 │ Spaces        │ 02 — ATTENTION (masquée par défaut)     │ 05 — CONTEXTE mission · ligne dossier  │
 │ 04 — MISSIONS │ onglets + terminal du pilote            │ Validation | Files | Changes | Report  │
 │ 01 — ÉQUIPE   │                                         │ (files / changes natifs, bare)         │
