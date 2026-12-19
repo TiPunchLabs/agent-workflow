@@ -9,7 +9,7 @@ l'attention du propriétaire aux décisions qui comptent. Elle s'appuie sur
 [Claude Code](https://code.claude.com/docs/fr/overview) et
 [Codex CLI](https://github.com/openai/codex).
 
-![Herdr App avec la mise en page d'Agent Mission Workflow : en haut le compteur ATTENTION et les compteurs de missions, à gauche les missions en cours et l'équipe (pilote, exécutant, agent éditorial, relecteur Codex), à droite le contexte d'une mission d'article et ses critères de validation encore à faire ; le terminal du pilote est masqué](docs/assets/amw-herdr-app.png)
+![Herdr App avec la mise en page d'Agent Mission Workflow en Papier sombre, sur des données de test : en haut le mot-symbole AMW, « AGENT MISSION WORKFLOW », le contrôle orange ATTENTION · 6 et les compteurs de missions ; à gauche 04 — MISSIONS (missions de trois projets, la sélectionnée en surbrillance) et 01 — ÉQUIPE (pilote, un exécutant, un relecteur) ; au centre le terminal du pilote ; à droite 05 — CONTEXTE, les onglets Validation, Files, Changes et Report, et 03 — VALIDATION avec les critères de chaque mission](docs/assets/amw-herdr-app.png)
 
 ## Pourquoi
 

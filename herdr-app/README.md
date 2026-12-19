@@ -96,12 +96,15 @@ stays available as the theme `tipunch-ink`, pixel-identical to the previous vers
   that changes `layouts/*.json`, pick `tipunch-ink` again if you use it.
 - **Detached windows** (« Détacher ↗ »): before starting one, the launcher copies the main
   window's `appearance` and the theme pick of its AMW layout into the detached home
-  (`LOOK_SYNC`, see « What the panels do not do »). A running detached window follows an
-  appearance change at once; a new theme pick applies at its next « Détacher ».
+  (`LOOK_SYNC`, see « What the panels do not do »). The copy happens at each « Détacher »
+  only: a detached window already open keeps its look until « Détacher » runs again (a running
+  window then follows the copied appearance at once; a theme pick applies when it next starts).
+  With no `appearance` set anywhere, both windows follow the system setting live.
 - **Rollback.** Look only: pick `tipunch-ink` as above. Whole change:
   `git checkout baa9614 -- herdr-app && herdr-app/install.sh` (the base before Papier). The
   restored layouts name `ink` again and win over the stored picks; the leftover `themes/*.json`
-  files are unused and harmless.
+  files are unused and harmless. Coming back to Papier later is a reinstall of this version; as
+  for any layout change, the stored picks are dropped and the default pair applies.
 - **Fonts.** Anton (titles), Barlow Condensed (headings, labels), Barlow Semi Condensed (body),
   vendored with their OFL licences in `mods/tp-brand/fonts/` and copied into each detached home;
   JetBrains Mono ships with Herdr. No network at start.

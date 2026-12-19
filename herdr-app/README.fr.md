@@ -99,13 +99,17 @@ précédente.
   `tipunch-ink` si on l'utilise.
 - **Fenêtres détachées** (« Détacher ↗ ») : avant d'en démarrer une, le lanceur copie dans le
   home détaché l'`appearance` de la fenêtre principale et le choix de thème de son layout AMW
-  (`LOOK_SYNC`, voir « Ce que les panneaux ne font pas »). Une fenêtre détachée ouverte suit tout
-  de suite un changement d'apparence ; un nouveau choix de thème s'applique au prochain
-  « Détacher ».
+  (`LOOK_SYNC`, voir « Ce que les panneaux ne font pas »). La copie n'a lieu qu'à chaque
+  « Détacher » : une fenêtre détachée déjà ouverte garde son aspect jusqu'au prochain
+  « Détacher » (une fenêtre ouverte suit alors tout de suite l'apparence copiée ; un choix de
+  thème s'applique à son prochain démarrage). Sans `appearance` nulle part, les deux fenêtres
+  suivent le réglage du système en direct.
 - **Retour arrière.** Aspect seul : choisir `tipunch-ink` comme ci-dessus. Changement entier :
   `git checkout baa9614 -- herdr-app && herdr-app/install.sh` (la base d'avant Papier). Les
   layouts restaurés renomment `ink` et l'emportent sur les choix mémorisés ; les fichiers
-  `themes/*.json` restants ne servent plus et sont sans effet.
+  `themes/*.json` restants ne servent plus et sont sans effet. Revenir ensuite à Papier, c'est
+  réinstaller cette version ; comme pour tout changement de layout, les choix mémorisés sont
+  oubliés et la paire par défaut s'applique.
 - **Polices.** Anton (titres), Barlow Condensed (intertitres, libellés), Barlow Semi Condensed
   (texte), embarquées avec leurs licences OFL dans `mods/tp-brand/fonts/` et copiées dans chaque
   home détaché ; JetBrains Mono est livrée avec Herdr. Aucun accès réseau au démarrage.

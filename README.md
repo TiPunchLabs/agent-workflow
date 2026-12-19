@@ -8,7 +8,7 @@ matter. It is built on [Herdr](https://herdr.dev) (a terminal workspace manager 
 coding agents), [Claude Code](https://code.claude.com/docs/en/overview) and
 [Codex CLI](https://github.com/openai/codex).
 
-![Herdr App with the Agent Mission Workflow layout: at the top the ATTENTION counter and the mission counters, on the left the running missions and the team (pilot, executor, editorial agent, Codex reviewer), on the right an article mission's context and its acceptance criteria still to do; the pilot's terminal is masked](docs/assets/amw-herdr-app.png)
+![Herdr App with the Agent Mission Workflow layout in Papier Dark, on test data: at the top the AMW wordmark, « AGENT MISSION WORKFLOW », the orange ATTENTION · 6 control and the mission counters; on the left 04 — MISSIONS (missions of three projects, the selected one highlighted) and 01 — ÉQUIPE (pilot, one worker, one reviewer); in the centre the pilot's terminal; on the right 05 — CONTEXTE, the Validation, Files, Changes and Report tabs, and 03 — VALIDATION with each mission's acceptance criteria](docs/assets/amw-herdr-app.png)
 
 ## Why
 
