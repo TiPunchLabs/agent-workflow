@@ -410,3 +410,7 @@ test("V-F3 and V-F4 (PD-15): no orange series in the Papier charts; axis text fr
   assert.equal((s.match(/, 10, axisInk\)/g) || []).length, 5, "the five axis labels");
   assert.ok(!/num\([^)]*, 10, t\.dim\)/.test(s), "no axis label in raw dim");
 });
+
+test("R1: 05 — Contexte tightens its spacing under Papier only (146 px block, executor row whole)", () => {
+  assert.match(src("herdr-app/mods/tp-context/main.js"), /\.py\(type \? 5 : 8\)\.gap\(type \? 2 : 3\)/);
+});

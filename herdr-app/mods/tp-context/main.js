@@ -66,7 +66,9 @@ export default class Context extends View {
     this.sync(cx);
     const t = theme();
     const type = typeFor(settings().theme);
-    const ui = typeset(v_flex().size_full().bg(t.chrome).px(14).py(8).gap(3).overflow_y_scrollbar(), type, "body");
+    // Papier: 5/2 px instead of 8/3 so the 146 px block keeps the executor buttons whole under the taller
+    // Anton heading (R1 captures: the row lost 4 px); historical spacing unchanged.
+    const ui = typeset(v_flex().size_full().bg(t.chrome).px(14).py(type ? 5 : 8).gap(type ? 2 : 3).overflow_y_scrollbar(), type, "body");
     const {space, r, root} = current();
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
     const data = state?.data || null;
