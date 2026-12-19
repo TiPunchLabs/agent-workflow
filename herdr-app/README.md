@@ -43,7 +43,7 @@ stays installed as fallback.
 |---|---|
 | `layouts/tipunch-mission.json` | the previous layout, kept as fallback (Papier themes, Space Grotesk UI, JetBrains Mono 14 terminals) |
 | `themes/` | `papier-light`, `papier-dark` (the AMW look) and `tipunch-ink` (the historical look); see « Appearance » |
-| `mods/tp-status` | bottom status bar: Herdr's shipped `workspace-status` cloned (Apache-2.0, `LICENSE-Herdr.txt`; Herdr's mods are read-only), plus the « by TiPunch Labs » credit at its end under Papier; under `tipunch-ink` it renders the shipped bar as is |
+| `mods/tp-status` | bottom status bar: Herdr's shipped `workspace-status` cloned (Apache-2.0, `LICENSE-Herdr.txt`; Herdr's mods are read-only), plus the « by TiPunch Labs » credit at its end under Papier; under `tipunch-ink` it renders the shipped bar as is. A clone does not receive upstream `workspace-status` changes: compare after each Herdr update (see « Updating Herdr ») |
 | `mods/tp-brand` | top bar and the AMW palette entries (S4, one listener): identity from `brand.js` (AMW wordmark and Pli in `logo/`; the historical TiPunch Labs logo for `tipunch-ink`), the Papier and Space Grotesk fonts (OFL) in `fonts/`, collapse buttons for the left and right columns (Lucide icons, ISC) |
 | `mods/tp-team` | 01 — Équipe: agents grouped by `amw.role`; click a card to focus its terminal |
 | `mods/tp-decision` | 02 — Attention: everything waiting for the owner, all active missions (focused first); click a line to open the pilot or the blocked agent |
@@ -411,6 +411,12 @@ copy (`HERDR_APP_HOME=<tmp> env -i …`, never the live window) run `herdr-app/i
 `herdr-app check` on every `tp-*` mod, `node --test tests/` and a capture with `herdr-app shot`.
 After the update: `herdr-app --version`, `herdr-app status` (`errors: []`),
 `herdr-app/install.sh --check` (0 differ). Terminals survive an app restart (herdr-core holds them).
+
+**`tp-status` after each Herdr update.** `mods/tp-status` is a clone of the shipped
+`workspace-status` (Herdr App 0.1.21) and does not follow its upstream changes. After every Herdr
+update, compare the shipped `~/.config/herdr-app/mods/workspace-status/main.js` (and its `mod.json`)
+with `herdr-app/mods/tp-status/main.js`, and carry over by hand any fix or new status item, keeping
+the Papier credit (the `.when(credit, …)` child, data from `brand.js`) and the header's version.
 
 **Rolling back.** Layout: `herdr-app do layout.switch --name tipunch-mission` (immediate, nothing
 removed). Mods: `git checkout <previous commit> -- herdr-app && herdr-app/install.sh` (the

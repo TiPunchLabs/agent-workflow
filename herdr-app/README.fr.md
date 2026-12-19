@@ -43,7 +43,7 @@ reste installé comme repli.
 |---|---|
 | `layouts/tipunch-mission.json` | le layout précédent, gardé comme repli (thèmes Papier, interface Space Grotesk, terminaux JetBrains Mono 14) |
 | `themes/` | `papier-light`, `papier-dark` (l'aspect AMW) et `tipunch-ink` (l'aspect historique) ; voir « Apparence » |
-| `mods/tp-status` | barre d'état du bas : le mod `workspace-status` livré par Herdr, cloné (Apache-2.0, `LICENSE-Herdr.txt` ; les mods de Herdr sont en lecture seule), plus la mention « by TiPunch Labs » à sa fin sous Papier ; sous `tipunch-ink` il rend la barre livrée telle quelle |
+| `mods/tp-status` | barre d'état du bas : le mod `workspace-status` livré par Herdr, cloné (Apache-2.0, `LICENSE-Herdr.txt` ; les mods de Herdr sont en lecture seule), plus la mention « by TiPunch Labs » à sa fin sous Papier ; sous `tipunch-ink` il rend la barre livrée telle quelle. Un clone ne reçoit pas les évolutions de `workspace-status` : comparer après chaque mise à jour de Herdr (voir « Mettre à jour Herdr ») |
 | `mods/tp-brand` | barre du haut et entrées AMW de la palette (S4, un seul écouteur) : identité tirée de `brand.js` (mot-symbole AMW et Pli dans `logo/` ; l'ancien logo TiPunch Labs pour `tipunch-ink`), polices Papier et Space Grotesk (OFL) dans `fonts/`, boutons pour replier les colonnes de gauche et de droite (icônes Lucide, ISC) |
 | `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal |
 | `mods/tp-decision` | 02 — Attention : tout ce qui attend le propriétaire, toutes missions actives (mission suivie d'abord) ; un clic sur une ligne ouvre le pilote ou l'agent bloqué |
@@ -433,6 +433,13 @@ jamais la fenêtre live) lancer `herdr-app/install.sh`, `herdr-app check` sur ch
 `node --test tests/` et une capture `herdr-app shot`. Après la mise à jour : `herdr-app --version`,
 `herdr-app status` (`errors: []`), `herdr-app/install.sh --check` (0 écart). Les terminaux
 survivent au redémarrage de l'app (herdr-core les garde).
+
+**`tp-status` après chaque mise à jour de Herdr.** `mods/tp-status` est un clone du mod livré
+`workspace-status` (Herdr App 0.1.21) et ne suit pas ses évolutions. Après chaque mise à jour de
+Herdr, comparer le fichier livré `~/.config/herdr-app/mods/workspace-status/main.js` (et son
+`mod.json`) avec `herdr-app/mods/tp-status/main.js`, et reporter à la main tout correctif ou nouvel
+élément d'état, en gardant la mention Papier (l'enfant `.when(credit, …)`, données tirées de
+`brand.js`) et la version notée dans l'en-tête.
 
 **Revenir en arrière.** Layout : `herdr-app do layout.switch --name tipunch-mission` (immédiat,
 rien n'est retiré). Mods : `git checkout <commit précédent> -- herdr-app && herdr-app/install.sh`
