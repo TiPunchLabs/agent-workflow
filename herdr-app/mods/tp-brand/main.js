@@ -4,7 +4,7 @@ import {layout,run,theme,settings,props,layoutOptions,agents,spaces,terminals,re
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, metricsView, metricsParts,
   followData, copyLife, isNative, selectedMission, SELECTED_KEY, OPEN_CENTER, OPEN_STATS, notifyPlan, parseKeys, keysSlot,
-  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor, typeFor, typeset, needsDecision, control, barTier} from "./amw.js";
+  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor, typeFor, typeset, needsDecision, control, barTier, metadata} from "./amw.js";
 import BRAND from "./brand.js";
 
 const NOTIFIED_KEY = "tp-brand.notified";
@@ -62,8 +62,9 @@ function toggle(id, t, idt) {
 function logo(idt, dark, available) {
   const l = logoFor(idt, dark, available);
   if (!l) return div();
-  return div().flex_none().role("image").accessibility_label(idt.accessible || idt.name)
+  const el = div().flex_none().role("image").accessibility_label(idt.accessible || idt.name)
     .child(image(l.path).w(l.w).h(l.h));
+  return idt.credit ? el.tooltip(idt.accessible || idt.name) : el;
 }
 
 /** Space, roster and data root (tipunch-native only). */
@@ -248,7 +249,13 @@ export default class Brand extends View {
       .child(toggle("sidebar", t, idt))
       .child(logo(idt, dark, BAR_PX - 1))
       .child(div().flex_none().w(1).h(24).bg(role(t, "rule")));
-    if (tier < 2) head.child(typeset(text(idt.name.toLocaleUpperCase("fr"), 18, role(t, "text")), type, "group"));
+    if (tier < 2) {
+      const name = typeset(text(idt.name.toLocaleUpperCase("fr"), 18, role(t, "text")), type, "group");
+      // PD-17: the credit sits on the name's baseline, in metadata size; the first label to go (tier 1).
+      head.child(tier < 1 && idt.credit
+        ? h_flex().flex_none().items_baseline().gap(8).child(name).child(metadata(text(idt.credit, 13, role(t, "secondary")), type))
+        : name);
+    }
     // The session text gives way first: it truncates with an ellipsis and keeps the full text as tooltip.
     if (env) head.child(div().id("brand-env").min_w_0().flex_shrink(4).overflow_hidden().whitespace_nowrap().text_ellipsis()
       .text_size(13).text_color(role(t, "secondary")).ml(tier ? 4 : 8).tooltip(env).child(env));

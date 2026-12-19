@@ -426,3 +426,35 @@ test("PD-16: every Papier series stays away from the attention orange (OKLab dis
     assert.ok(contrast(c.chart8, c.chrome) >= 3 && contrast(c.chart8, c.raised) >= 3, mode + " chart8 >= 3:1");
   }
 });
+
+test("PD-17: « by TiPunch Labs » after the expanded name, first to drop, kept in the wordmark's name", () => {
+  const p = BRAND.identities.papier;
+  assert.equal(p.credit, "by TiPunch Labs");
+  assert.ok(p.accessible.includes(p.credit), "accessible name keeps the credit");
+  assert.equal(BRAND.identities.tipunch.credit, undefined, "historical identity has no credit");
+  const at = (themeName, width) => {
+    stubs.state.settings = {theme: themeName, dark: themeName !== "papier-light"};
+    stubs.state.props = {native: true};
+    const b = new Brand();
+    b.barW = width;
+    return stubs.texts(b.render(undefined));
+  };
+  for (const name of ["papier-dark", "papier-light"]) {
+    const wide = at(name, 1280);
+    const i = wide.indexOf("AGENT MISSION WORKFLOW");
+    assert.ok(i >= 0 && wide[i + 1] === "by TiPunch Labs", wide.join("|"));
+    const t1 = at(name, 1150);
+    assert.ok(t1.includes("AGENT MISSION WORKFLOW") && !t1.includes("by TiPunch Labs"), "tier 1: credit dropped before the name");
+    assert.ok(!at(name, 900).includes("by TiPunch Labs"));
+  }
+  assert.ok(!at("tipunch-ink", 1280).includes("by TiPunch Labs"), "historical unchanged");
+  stubs.state.settings = {theme: "papier-dark", dark: true};
+  assert.match(src("herdr-app/mods/tp-brand/main.js"), /return idt\.credit \? el\.tooltip\(idt\.accessible \|\| idt\.name\) : el;/);
+  assert.ok(!/TiPunch Labs/.test(src("herdr-app/mods/tp-brand/main.js")), "the credit text lives in brand.js only");
+  // PD-17a: the charter metadata type, through the shared type map.
+  assert.match(src("herdr-app/mods/tp-brand/main.js"), /metadata\(text\(idt\.credit, 13, role\(t, "secondary"\)\), type\)/);
+  const calls = [];
+  const el = new Proxy({}, {get: (_, k) => (...a) => (calls.push([k, ...a]), el)});
+  amw.metadata(el, amw.TYPE.papier);
+  assert.deepEqual(calls, [["font_family", "Barlow Semi Condensed"], ["font_weight", 500], ["text_size", 13], ["line_height", "18px"]]);
+});

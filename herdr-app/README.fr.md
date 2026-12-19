@@ -74,8 +74,8 @@ herdr-app do layout.switch --name tipunch-native    # ou tipunch-mission (layout
 
 ## Apparence : Papier clair et Papier sombre
 
-Les deux layouts portent l'identité AMW (Pli + MW, « Agent Mission Workflow ») dans deux
-thèmes, `papier-light` et `papier-dark` (`themes/`, installés par `install.sh`). L'aspect
+Les deux layouts portent l'identité AMW (Pli + MW, « Agent Mission Workflow », avec la mention
+« by TiPunch Labs » après le nom développé : PD-17) dans deux thèmes, `papier-light` et `papier-dark` (`themes/`, installés par `install.sh`). L'aspect
 historique reste disponible avec le thème `tipunch-ink`, identique au pixel près à la version
 précédente.
 
@@ -122,9 +122,10 @@ précédente.
 - **Clavier.** Sous Papier, chaque contrôle AMW déclare un anneau de focus de 2 px, mais AMW
   n'ajoute encore aucun arrêt de tabulation : l'accès clavier aux panneaux est une suite à
   donner (PD-14). Les raccourcis des colonnes ci-dessous ne changent pas.
-- **Fenêtres étroites.** La barre du haut Papier se compacte selon la largeur : d'abord les
-  marges, puis le nom développé (le mot-symbole garde le nom accessible complet), puis des
-  libellés de compteurs courts ; le texte de session se tronque avec « … » et les compteurs sont
+- **Fenêtres étroites.** La barre du haut Papier se compacte selon la largeur : d'abord la
+  mention et les marges, puis le nom développé (le mot-symbole garde le nom accessible complet), puis des
+  libellés de compteurs courts (la mention reste dans l'infobulle et le nom accessible du
+  mot-symbole) ; le texte de session se tronque avec « … » et les compteurs sont
   coupés en dernier. Le contrôle d'attention et les deux boutons de colonne restent toujours
   dans la fenêtre. Aucune option mémorisée n'est masquée.
 

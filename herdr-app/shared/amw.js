@@ -450,7 +450,8 @@ export function metricsParts(m, short = false) {
  * Papier top bar compaction (charter « Bandeau » and layout rule: when space runs out, compact the
  * margins, then the expanded name and the secondary labels; attention and the column buttons stay).
  * Width thresholds of the bar, measured with the vendored fonts on the fixture strings: the full bar
- * needs about 1,180 px. Tiers: 0 full; 1 margins 8 px; 2 + expanded name hidden (the wordmark keeps the
+ * needs about 1,180 px. Tiers: 0 full, with the identity credit (PD-17); 1 margins 8 px and the credit
+ * dropped (it stays in the wordmark's accessible name and tooltip); 2 + expanded name hidden (the wordmark keeps the
  * full accessible name); 3 + short counter labels. At every tier the session text truncates with an
  * ellipsis and the counters clip last, so the right column button never leaves the window. Nothing
  * persisted is hidden: the counters option keeps its effect at every width.
@@ -1419,6 +1420,12 @@ export function typeFor(themeName) {
 export const PANEL_TITLE = {size: 22, line: 26};
 export function panelTitle(el, type) {
   return type?.title ? typeset(el, type, "title").text_size(PANEL_TITLE.size).line_height(PANEL_TITLE.line + "px") : el;
+}
+
+/** Charter metadata type (PD-17a): the body family (Barlow Semi Condensed 500) at 13/18 px. */
+export const META_TEXT = {size: 13, line: 18};
+export function metadata(el, type) {
+  return type?.body ? typeset(el, type, "body").text_size(META_TEXT.size).line_height(META_TEXT.line + "px") : el;
 }
 
 /** Sets the family and weight of `kind` from `type` on `el`; `el` unchanged when type is null. */

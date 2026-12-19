@@ -12,7 +12,10 @@ export default {
     papier: {
       style: "papier",
       name: "Agent Mission Workflow",
-      accessible: "AMW — Agent Mission Workflow",
+      // PD-17 (owner request): a credit after the expanded name, not a second logo; also in the
+      // wordmark's accessible name and tooltip, so it survives when the bar drops it.
+      credit: "by TiPunch Labs",
+      accessible: "AMW — Agent Mission Workflow, by TiPunch Labs",
       wordmark: {light: "mods/tp-brand/logo/AMW-Light.png", dark: "mods/tp-brand/logo/AMW-Dark.png", ratio: 352 / 104, max: 48},
       symbol: {file: "mods/tp-brand/logo/Pli.png", ratio: 124 / 104, below: 24},
       clearance: 0.25,

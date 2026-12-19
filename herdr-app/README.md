@@ -75,7 +75,8 @@ herdr-app do layout.switch --name tipunch-native    # or tipunch-mission (previo
 
 ## Appearance: Papier Light and Papier Dark
 
-Both layouts use the AMW identity (Pli + MW, « Agent Mission Workflow ») in two themes,
+Both layouts use the AMW identity (Pli + MW, « Agent Mission Workflow », with the credit
+« by TiPunch Labs » after the expanded name: PD-17) in two themes,
 `papier-light` and `papier-dark` (`themes/`, installed by `install.sh`). The historical look
 stays available as the theme `tipunch-ink`, pixel-identical to the previous version.
 
@@ -116,9 +117,9 @@ stays available as the theme `tipunch-ink`, pixel-identical to the previous vers
 - **Keyboard.** Under Papier every AMW control declares a 2 px focus ring, but AMW adds no tab
   stop yet: keyboard reachability of the panels is a follow-up (PD-14). The column shortcuts
   below are unchanged.
-- **Narrow windows.** The Papier top bar compacts by width: margins first, then the expanded
-  name (the wordmark keeps the full accessible name), then short counter labels; the session
-  text truncates with « … » and the counters clip last. The attention control and both column
+- **Narrow windows.** The Papier top bar compacts by width: the credit and the margins first,
+  then the expanded name (the wordmark keeps the full accessible name), then short counter labels (the credit stays in the wordmark's tooltip and accessible
+  name); the session text truncates with « … » and the counters clip last. The attention control and both column
   buttons always stay in the window. No stored option is hidden.
 
 ## The native layout (tipunch-native)
