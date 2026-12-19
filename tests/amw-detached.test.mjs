@@ -6,7 +6,7 @@ import {readFileSync, writeFileSync, mkdtempSync, chmodSync, mkdirSync, existsSy
 import {execFileSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {DETACHED, detachedHome, mainHomeOf, shWord, launcherArgs, launchWindow, handoffToMain, isDetached, ATTENTION_MOD,
+import {DETACHED, LOOK_SYNC, detachedHome, mainHomeOf, shWord, launcherArgs, launchWindow, handoffToMain, isDetached, ATTENTION_MOD,
   STATS_MOD} from "../herdr-app/shared/amw.js";
 
 const HOME = "/home/u/.config/herdr-app";
@@ -25,7 +25,8 @@ test("each detachable mod has its own home next to the main one, and back", () =
 
 test("launcherArgs: fixed sh -c shapes, quoted home, nothing for unknown kinds or mods", () => {
   assert.deepEqual(launcherArgs("detach", "/h/x-amw-stats", STATS_MOD), ["sh", ["-c",
-    "HERDR_APP_HOME='/h/x-amw-stats' herdr-app status >/dev/null 2>&1 || { printf '{\"last_run\": \"%s\", \"presented\": []}\\n'"
+    "M='/h/x' D='/h/x-amw-stats' L='amw-stats'; " + LOOK_SYNC + "; "
+    + "HERDR_APP_HOME='/h/x-amw-stats' herdr-app status >/dev/null 2>&1 || { printf '{\"last_run\": \"%s\", \"presented\": []}\\n'"
     + " \"$(herdr-app --version | cut -d' ' -f2)\" > '/h/x-amw-stats/update-notes.json'"
     + " && HERDR_APP_HOME='/h/x-amw-stats' setsid -f herdr-app </dev/null >/dev/null 2>&1; }"]]);
   assert.deepEqual(launcherArgs("main", "/h/x", ATTENTION_MOD), ["sh", ["-c",
@@ -149,4 +150,51 @@ test("detached layouts: a draggable title bar, then the mod with {detached: true
   assert.match(bar, /on_mouse_down\("left", \(_e, cx\) => cx\.stop_propagation\(\)\)/);
   const quiet = readFileSync(new URL("../herdr-app/detached/mods/tp-quiet/main.js", import.meta.url), "utf8");
   assert.match(quiet, /closeOverlay\(props\(\)\?\.overlay\)/);
+});
+
+/** A main home and its detached Attention home, as install.sh and the app leave them. */
+function homes(dir, {appearance, layout = "tipunch-native", pick, detachedPick} = {}) {
+  const main = join(dir, "main"), det = main + "-amw-attention";
+  mkdirSync(join(main, "layouts", ".state"), {recursive: true});
+  mkdirSync(join(det, "layouts"), {recursive: true});
+  writeFileSync(join(main, "settings.json"), JSON.stringify(appearance === undefined ? {zoom: 1} : {zoom: 1, appearance}));
+  writeFileSync(join(main, "shared.json"), JSON.stringify({layout}));
+  if (pick !== undefined) writeFileSync(join(main, "layouts", ".state", layout + ".json"), JSON.stringify({file: {id: "root"}, theme: pick}));
+  writeFileSync(join(det, "settings.json"), JSON.stringify({sounds: {enabled: false}, updates: "off", appearance: "light"}));
+  if (detachedPick) {
+    mkdirSync(join(det, "layouts", ".state"));
+    writeFileSync(join(det, "layouts", ".state", "amw-attention.json"), JSON.stringify({file: {id: "root"}, nodes: {}, theme: detachedPick}));
+  }
+  const read = rel => JSON.parse(readFileSync(join(det, rel), "utf8"));
+  return {main, det, read};
+}
+
+test("PD-12: detach copies the main window's appearance and AMW theme pick into the detached home", () => {
+  const {dir, run} = fakeApp();
+  const h = homes(dir, {appearance: "dark", pick: {light: "papier-light", dark: "tipunch-ink"}});
+  assert.equal(run(launcherArgs("detach", h.det, ATTENTION_MOD), {RUNNING: "1"}), 0);
+  assert.deepEqual(h.read("settings.json"), {sounds: {enabled: false}, updates: "off", appearance: "dark"}, "other keys kept");
+  assert.deepEqual(h.read("layouts/.state/amw-attention.json"), {theme: {light: "papier-light", dark: "tipunch-ink"}});
+});
+
+test("PD-12: no appearance and no pick in the main home remove them from the detached home, other keys kept", () => {
+  const {dir, run} = fakeApp();
+  const h = homes(dir, {detachedPick: {light: "papier-light", dark: "tipunch-ink"}});
+  assert.equal(run(launcherArgs("detach", h.det, ATTENTION_MOD), {RUNNING: "1"}), 0);
+  assert.deepEqual(h.read("settings.json"), {sounds: {enabled: false}, updates: "off"});
+  assert.deepEqual(h.read("layouts/.state/amw-attention.json"), {file: {id: "root"}, nodes: {}});
+});
+
+test("PD-12: a non-AMW main layout, an odd appearance or unreadable files change nothing, and the start goes on", () => {
+  const {dir, run, lines} = fakeApp();
+  const pick = {light: "papier-light", dark: "papier-dark"};
+  const h = homes(dir, {appearance: "dark", layout: "win98", pick: {dark: "ink"}, detachedPick: pick});
+  assert.equal(run(launcherArgs("detach", h.det, ATTENTION_MOD), {RUNNING: "1"}), 0);
+  assert.deepEqual(h.read("layouts/.state/amw-attention.json").theme, pick, "another layout's pick is not copied");
+  writeFileSync(join(h.main, "settings.json"), JSON.stringify({appearance: "$(touch /tmp/x)"}));
+  writeFileSync(join(h.main, "shared.json"), "{ not json");
+  assert.equal(run(launcherArgs("detach", h.det, ATTENTION_MOD), {RUNNING: "0"}), 0);
+  assert.equal(h.read("settings.json").appearance, "dark", "an unknown appearance value is not copied");
+  assert.deepEqual(h.read("layouts/.state/amw-attention.json").theme, pick);
+  assert.ok(lines(4).includes(h.det + "|"), "the window still starts");
 });

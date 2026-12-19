@@ -45,6 +45,8 @@
   "surface": "#000000",
   "unknown": "#65696f",
   "working": "#ffffff",
-  "brandSeparator": "#aaaaaa"
+  "brandSeparator": "#aaaaaa",
+  "chartGood": "#0aac23",
+  "chartCritical": "#dc3c3d"
  }
 }

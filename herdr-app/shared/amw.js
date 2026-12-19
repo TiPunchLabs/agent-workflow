@@ -965,7 +965,6 @@ export const CHART_PALETTE = {
   light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
   dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
 };
-export const CHART_STATUS = {good: "#0aac23", critical: "#dc3c3d"};
 export const KIND_WORDS = {framing: "cadrage", exchange: "échange", decision: "décision", review: "relecture",
   manual_fix: "correction manuelle", copy_paste: "copier-coller", context_recovery: "reprise de contexte",
   install: "installation", other: "autre type"};
@@ -978,11 +977,22 @@ export const KIND_SLOTS = ["framing", "exchange", "decision", "review", "manual_
 const kindSlot = key => (key === "install" ? -2 : KIND_SLOTS.indexOf(key));
 export const CHART_WEEKS = 12;
 
-/**
- * Ink of the charts' own annotations (captions, per-week asides) in light mode: the paper theme's
- * dim ink is about 2.8:1 on its dialog surface #f1f1ee; this one is >= 4.5:1. Dark keeps the theme's.
+/*
+ * Series colours of a theme (PD-13): its own chart1…chart8 when it carries all eight (Papier: each
+ * >= 3:1 on its surfaces, dataviz-validated), else the reference palette above for its lightness.
  */
-export const CHART_NOTE_INK_LIGHT = "#595959";
+export function chartColors(t, mode) {
+  const own = Array.from({length: 8}, (_, i) => t?.["chart" + (i + 1)]);
+  return own.every(c => typeof c === "string" && c) ? own : CHART_PALETTE[mode];
+}
+
+/**
+ * Ink of the charts' own annotations (captions, per-week asides) in light mode: the theme's dim when
+ * it reads at 4.5:1 on its chrome and raised surfaces, else its muted (paper: dim 3.5:1, muted 4.8:1).
+ */
+export function chartNoteInk(t) {
+  return [t.chrome, t.raised].every(bg => contrast(t.dim, bg) >= 4.5) ? t.dim : t.muted;
+}
 
 /** WCAG contrast ratio of two #rrggbb colours. */
 export function contrast(a, b) {
@@ -1052,7 +1062,7 @@ export function dialogSizeButtons(kit, t, view, viewport) {
   for (const [id, label] of DIALOG_SIZES) {
     const preset = dialogSize(id, viewport.width, viewport.height);
     const on = !!view.box && preset.width === view.box.width && preset.height === view.box.height;
-    row.child(kit.div().id("size-" + id).flex_none().px(7).py(2).text_size(11).rounded(4).border(1)
+    row.child(control(kit.div(), t, kit.type, 4).id("size-" + id).flex_none().px(7).py(2).text_size(11).border(1)
       .border_color(on ? t.foreground : t.border).text_color(on ? t.foreground : t.muted)
       .hover(st => st.bg(t.hover).text_color(t.foreground)).cursor_pointer().role("button")
       .accessibility_label("taille " + label).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -1065,7 +1075,7 @@ export function dialogSizeButtons(kit, t, view, viewport) {
 /**
  * The frameless dialog: a centred panel of `view.box` holding `children`, a bottom-right grip, and
  * a window-wide layer that follows the drag and closes on a press beside the panel (as beside a
- * dialog). Esc still closes it: the overlay stays a dialog. `kit` = {div, v_flex, PathBuilder,
+ * dialog). Esc still closes it: the overlay stays a dialog. `kit` = {div, v_flex, PathBuilder, type (TYPE entry or null),
  * paint(path, color), closeOverlay}; `overlay` = props().overlay read during render.
  */
 export function resizableDialog(kit, t, view, viewport, overlay, children) {
@@ -1074,8 +1084,9 @@ export function resizableDialog(kit, t, view, viewport, overlay, children) {
     .accessibility_label("redimensionner")
     .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); view.drag = {x: e.position.x, y: e.position.y, ...box}; })
     .child(kit.paint(kit.PathBuilder.stroke(1.5).move_to(16, 6).line_to(6, 16).move_to(16, 11).line_to(11, 16).build(), t.muted));
-  const panel = kit.v_flex().id("panel").relative().w(box.width).h(box.height).flex_none().bg(t.chrome)
-    .rounded(8).border(1).border_color(t.border).shadow_lg().overflow_hidden()
+  const frame = kit.v_flex().id("panel").relative().w(box.width).h(box.height).flex_none().bg(t.chrome);
+  // Papier: square panel (charter); historical: the former rounded corners.
+  const panel = (kit.type ? frame : frame.rounded(8)).border(1).border_color(t.border).shadow_lg().overflow_hidden()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
   for (const c of children) panel.child(c);
   panel.child(grip);
@@ -1251,6 +1262,28 @@ export function mainHomeOf(home, mod) {
   return s && typeof home === "string" && home.length > s.length && home.endsWith(s) ? home.slice(0, -s.length) : null;
 }
 
+/*
+ * PD-5 / PD-12: before each detach, the detached home takes the look of the main window: the main
+ * home's `appearance` (removed when it has none, so both follow the system; a running detached
+ * window follows this edit live) and the theme pick of the main window's AMW layout (the "theme" of
+ * layouts/.state/<layout>.json, removed when there is none; read by the app at the window's start).
+ * Runs with M (main home), D (detached home), L (its layout) set by launcherArgs. Every step is
+ * guarded and non-fatal: a failure leaves the detached home as it was and the start goes on. jq reads
+ * the files as data; nothing from them is spliced into this text. Nothing runs if D does not exist.
+ */
+export const LOOK_SYNC = [
+  'if [ -d "$D" ] && command -v jq >/dev/null 2>&1; then',
+  'if a=$(jq -c \'.appearance // null\' "$M/settings.json" 2>/dev/null); then case "$a" in \'"light"\'|\'"dark"\'|null)',
+  'jq --argjson a "$a" \'if $a == null then del(.appearance) else .appearance = $a end\' "$D/settings.json" >"$D/settings.json.amw-new" 2>/dev/null'
+    + ' && mv -f "$D/settings.json.amw-new" "$D/settings.json";; esac; fi;',
+  'l=$(jq -r \'.layout // empty\' "$M/shared.json" 2>/dev/null); case "$l" in tipunch-native|tipunch-mission)',
+  'p=$(jq -c \'.theme | if type == "object" then . else null end\' "$M/layouts/.state/$l.json" 2>/dev/null) || p=null;',
+  's="$D/layouts/.state/$L.json"; mkdir -p "$D/layouts/.state" 2>/dev/null;',
+  '{ if [ -f "$s" ]; then cat "$s"; else echo "{}"; fi; } | jq --argjson p "$p" \'if $p == null then del(.theme) else .theme = $p end\''
+    + ' >"$s.amw-new" 2>/dev/null && mv -f "$s.amw-new" "$s";; esac;',
+  "fi",
+].join(" ");
+
 /** A word for sh, single-quoted. */
 export const shWord = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
@@ -1264,9 +1297,11 @@ export const shWord = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
 export function launcherArgs(kind, home, mod) {
   if (!DETACHED[mod] || typeof home !== "string" || !home) return null;
   const env = "HERDR_APP_HOME=" + shWord(home);
+  const main = mainHomeOf(home, mod);
+  const sync = main ? "M=" + shWord(main) + " D=" + shWord(home) + " L=" + shWord(DETACHED[mod].layout) + "; " + LOOK_SYNC + "; " : "";
   // Before a start, the running version's notes count as seen there: no « Updated to » pill, now or
   // after a Herdr update (visual review 1 F2). The home must exist (install.sh), else nothing starts.
-  if (kind === "detach") return ["sh", ["-c", env + " herdr-app status >/dev/null 2>&1 || { printf '{\"last_run\": \"%s\", \"presented\": []}\\n' \"$(herdr-app --version | cut -d' ' -f2)\" > "
+  if (kind === "detach") return ["sh", ["-c", sync + env + " herdr-app status >/dev/null 2>&1 || { printf '{\"last_run\": \"%s\", \"presented\": []}\\n' \"$(herdr-app --version | cut -d' ' -f2)\" > "
     + shWord(home + "/update-notes.json") + " && " + env + " setsid -f herdr-app </dev/null >/dev/null 2>&1; }"]];
   if (kind === "main") return ["sh", ["-c", env + " herdr-app status </dev/null 2>/dev/null | tr -d ' \\n' | grep -q '\"overlays\":\\[[^]]*\"" + mod
     + "\"' || " + env + " herdr-app do mod.open --name " + mod + " </dev/null >/dev/null 2>&1"]];
@@ -1309,6 +1344,7 @@ export const ROLE_FALLBACK = {
   text: "foreground", secondary: "muted", rule: "border", primary: "solid", onPrimary: "solid_foreground",
   link: "accent", focus: "ring", attention: "blocked", attentionText: "blocked", onAttention: "chrome",
   success: "done", danger: "blocked", review: "accent", warning: "working", brandSeparator: "dim",
+  chartGood: "done", chartCritical: "blocked",
 };
 
 /** Colour of a semantic role in theme `t` (see ROLE_FALLBACK); the theme's foreground if unknown. */
@@ -1362,6 +1398,16 @@ export function typeset(el, type, kind) {
  * dialog) is included: zone 02 already marks it strong, and only the owner may answer it.
  */
 export const DECISION_KINDS = new Set(["decision", "awaiting_decision", "blocked", "owner", "dialog"]);
+
+/*
+ * Transversal states of an interactive element (L3). Papier: pressed = the selected background,
+ * focus = a 2 px ring in the focus role (declared only: no tab stop is added, PD-14), square corners.
+ * Historical (type null): only the element's former `rounded(radius)`, nothing else (PD-3).
+ */
+export function control(el, t, type, radius = 0) {
+  if (!type) return radius ? el.rounded(radius) : el;
+  return el.active(s => s.bg(t.selected)).focus(s => s.border(2).border_color(role(t, "focus")));
+}
 
 export function needsDecision(items) {
   return (items || []).some(i => DECISION_KINDS.has(i?.kind));

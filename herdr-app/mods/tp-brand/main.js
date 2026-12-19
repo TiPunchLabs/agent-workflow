@@ -4,7 +4,7 @@ import {layout,run,theme,settings,props,layoutOptions,agents,spaces,terminals,re
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, metricsView, metricsParts,
   followData, copyLife, isNative, selectedMission, SELECTED_KEY, OPEN_CENTER, OPEN_STATS, notifyPlan, parseKeys, keysSlot,
-  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor, typeFor, typeset, needsDecision} from "./amw.js";
+  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor, typeFor, typeset, needsDecision, control} from "./amw.js";
 import BRAND from "./brand.js";
 
 const NOTIFIED_KEY = "tp-brand.notified";
@@ -55,7 +55,7 @@ function toggle(id, t, idt) {
   const frame = div().w(20).h(14).flex().border(1).border_color(role(t, "text"))
     .justify_start().child(pane[side](1).border_color(role(t, "text")));
   if (id !== "sidebar") frame.justify_end();
-  return box.hover(s => s.bg(role(t, "hover"))).child(frame);
+  return control(box, t, typeFor(settings().theme)).hover(s => s.bg(role(t, "hover"))).child(frame);
 }
 
 /** The wordmark (or the symbol alone below its minimum height), with its accessible name. */
@@ -197,13 +197,13 @@ export default class Brand extends View {
         .child(attention));
     } else if (n && needsDecision(view.items)) {
       // Charter: a decision waiting for the owner = orange fill with number, text and arrow (PD-9).
-      bar.child(typeset(count.h(30).px(12).flex().items_center(), type, "group").text_size(15)
+      bar.child(typeset(control(count, t, type).h(30).px(12).flex().items_center(), type, "group").text_size(15)
         .bg(role(t, "attention")).text_color(role(t, "onAttention")).border(1).border_color(role(t, "attention"))
         .hover(s => s.border_color(role(t, "onAttention")))
         .child(attention + "  →"));
     } else {
       // Nothing waiting, or pilot messages only: a neutral outlined control with the same count.
-      bar.child(typeset(count.h(30).px(12).flex().items_center(), type, "group").text_size(15)
+      bar.child(typeset(control(count, t, type).h(30).px(12).flex().items_center(), type, "group").text_size(15)
         .border(1).border_color(role(t, "rule")).text_color(role(t, "secondary"))
         .hover(s => s.bg(role(t, "hover")).text_color(role(t, "text")))
         .child(attention));
@@ -217,7 +217,7 @@ export default class Brand extends View {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => run(OPEN_STATS.name, OPEN_STATS.args));
       if (!papier) stats.rounded(4);
-      else typeset(stats, type, "body");
+      else typeset(control(stats, t, type), type, "body");
       const size = papier ? 15 : 12;
       parts.forEach(([value, strong], i) => {
         if (i) stats.child(text("·", size, role(t, papier ? "secondary" : "dim")));

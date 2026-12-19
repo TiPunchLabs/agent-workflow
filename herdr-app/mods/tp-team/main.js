@@ -1,7 +1,7 @@
 import {View, div} from "gpui-kit";
 import {v_flex} from "gpui-base";
 import {agents, spaces, terminals, theme, settings, run, setAgentOrder, props, layoutOptions} from "herdr";
-import {ROLE_GROUPS, STATUS_TEXT, roster, pilotHint, cardTitle, isNative, role as colour, typeFor, typeset} from "./amw.js";
+import {ROLE_GROUPS, STATUS_TEXT, roster, pilotHint, cardTitle, isNative, role as colour, typeFor, typeset, control} from "./amw.js";
 
 function shortMission(id) {
   return id ? id.slice(id.lastIndexOf("/") + 1) : "";
@@ -29,7 +29,7 @@ export default class Team extends View {
       if (role === "pilot" && r.problem) root.child(div().text_size(12).text_color(colour(t, "danger")).child(pilotHint(r)));
       for (const m of group) {
         order.push(m.address);
-        const card = v_flex().id("focus-" + m.address).p(8).gap(5).bg(t.surface)
+        const card = control(v_flex(), t, type).id("focus-" + m.address).p(8).gap(5).bg(t.surface)
           .hover(s => s.bg(t.hover)).when(type, el => el.border(1).border_color(t.border))
           .on_click(() => run("agent.focus", {terminal: m.address}));
         card.child(typeset(div().font_semibold().text_size(15), type, "group").child(cardTitle(m)));

@@ -169,7 +169,7 @@ test("visual review 1 F3/F4/F5: blocked flag, empty breakdowns, neutral not-nati
   assert.equal(v.active[0].status, "bloquée");
   assert.deepEqual([v.attention.kinds, v.attention.weeks, v.attention.projects, v.projects], [[], [], [], []]);
   assert.equal(v.attention.ratioText, "ratio sur baseline indisponible : aucune baseline enregistrée");
-  assert.match(code("tp-stats"), /a\.blocked \? t\.blocked/);
+  assert.match(code("tp-stats"), /a\.blocked \? role\(t, "attentionText"\)/, "blocked: the attention ink (t.blocked under tipunch-ink)");
   assert.match(code("tp-stats"), /"aucune donnée"/);
   assert.equal(paletteAction("pilot", {native: false, r: null}).toast.body,
     "Commande AMW disponible seulement dans le layout TiPunch natif (tipunch-native).");

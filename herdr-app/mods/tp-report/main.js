@@ -3,7 +3,7 @@ import {v_flex, h_flex, TextView} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, theme, settings, shared, layout} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, activeMission, followData, selectedMission,
-  reportSources, SELECTED_KEY, POLL_MS, typeFor, typeset} from "./amw.js";
+  reportSources, SELECTED_KEY, POLL_MS, typeFor, typeset, control} from "./amw.js";
 
 function current() {
   const space = spaces().find(s => s.active);
@@ -127,12 +127,12 @@ export default class Report extends View {
     const shown = this.sources.find(s => s.key === this.pick) || this.sources[0];
     for (const s of this.sources) {
       const on = s === shown;
-      bar.child(div().id("src-" + s.key).px(8).py(3).text_size(12).border(1).border_color(on ? t.foreground : t.border)
+      bar.child(control(div(), t, type).id("src-" + s.key).px(8).py(3).text_size(12).border(1).border_color(on ? t.foreground : t.border)
         .bg(on ? t.raised : t.chrome).text_color(on ? t.foreground : t.muted).hover(st => st.bg(t.hover)).cursor_pointer()
         .role("button").on_click((_e, cx) => { this.pick = s.key; cx.notify(); }).child(s.label));
     }
     bar.child(div().flex_1());
-    bar.child(div().id("reload").px(8).py(3).text_size(12).text_color(t.muted).hover(st => st.text_color(t.foreground))
+    bar.child(control(div(), t, type).id("reload").px(8).py(3).text_size(12).text_color(t.muted).hover(st => st.text_color(t.foreground))
       .cursor_pointer().role("button").on_click((_e, cx) => this.load(dir, cx)).child("Recharger"));
     ui.child(bar);
     if (!shown) return ui.child(line("Aucun report.md, review-N.md ni mission.md dans " + dir + ".", 13, t.muted));

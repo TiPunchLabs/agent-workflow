@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, theme, settings, props, shared} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, criteriaOverview, criteriaRatio,
-  followData, isNative, selectedMission, SELECTED_KEY, role, typeFor, typeset} from "./amw.js";
+  followData, isNative, selectedMission, SELECTED_KEY, role, typeFor, typeset, control} from "./amw.js";
 
 const BAR_WIDTH = 72;
 
@@ -14,7 +14,7 @@ function line(value, size, color) {
 /** A two-state choice: the selected option is raised, the other one muted. */
 function choice(label, id, selected, action) {
   const t = theme();
-  return div().id(id).px(9).py(4).text_size(12).border(1).border_color(selected ? t.foreground : t.border)
+  return control(div(), t, typeFor(settings().theme)).id(id).px(9).py(4).text_size(12).border(1).border_color(selected ? t.foreground : t.border)
     .bg(selected ? t.raised : t.chrome).text_color(selected ? t.foreground : t.muted)
     .hover(s => s.bg(t.hover)).on_click(action).child(label);
 }

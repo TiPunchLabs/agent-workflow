@@ -52,6 +52,16 @@
   "review": "#63329E",
   "warning": "#794C00",
   "link": "#1436BE",
-  "focus": "#1231B9"
+  "focus": "#1231B9",
+  "chart1": "#257DE0",
+  "chart2": "#C8560F",
+  "chart3": "#008A70",
+  "chart4": "#9E6C00",
+  "chart5": "#CC4A85",
+  "chart6": "#008A17",
+  "chart7": "#6A4CE2",
+  "chart8": "#DC3A3C",
+  "chartGood": "#116336",
+  "chartCritical": "#A01A2B"
  }
 }

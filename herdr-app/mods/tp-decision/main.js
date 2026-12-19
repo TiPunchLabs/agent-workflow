@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, run, theme, settings, props, shared, layout, layoutOptions} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionLine, activeMission,
-  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE, copyableId, COPIED_MS, role, typeFor, typeset, summaryNeedsAttention} from "./amw.js";
+  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE, copyableId, COPIED_MS, role, typeFor, typeset, summaryNeedsAttention, control} from "./amw.js";
 
 function line(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
@@ -15,8 +15,8 @@ function oneLine(value, size, color) {
 }
 
 function button(label, id, action) {
-  const t = theme();
-  return typeset(div(), typeFor(settings().theme), "group").id(id).px(9).py(4).text_size(12).bg(t.raised).truncate()
+  const t = theme(), type = typeFor(settings().theme);
+  return typeset(control(div(), t, type), type, "group").id(id).px(9).py(4).text_size(12).bg(t.raised).truncate()
     .hover(s => s.bg(t.hover)).on_click(action).child(label);
 }
 
@@ -80,7 +80,8 @@ export default class AttentionPanel extends View {
    */
   idChip(t, id, key, size) {
     const done = this.copied === key;
-    return typeset(div(), typeFor(settings().theme), "code").id("copy-" + key).flex_none().text_size(size).text_color(done ? role(t, "link") : t.muted)
+    const type = typeFor(settings().theme);
+    return typeset(control(div(), t, type), type, "code").id("copy-" + key).flex_none().text_size(size).text_color(done ? role(t, "link") : t.muted)
       .hover(s => s.text_color(t.foreground)).cursor_pointer().role("button").accessibility_label("Copier " + id)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => {

@@ -48,15 +48,17 @@ for d in "${detached[@]}"; do
 	cp -R "$src/mods/$mod" "$src/detached/mods/tp-quiet" "$src/detached/mods/tp-detached-bar" "$ds/mods/"
 	cp "$src"/themes/*.json "$ds/themes/"
 	cp "$src/detached/layouts/$name.json" "$ds/layouts/"
+	# Papier fonts (and their OFL licences) for this window too: a mod's fonts/ folder is loaded
+	# app-wide, and a detached home has no tp-brand. Staged copy only, nothing duplicated in git.
+	cp -R "$src/mods/tp-brand/fonts" "$ds/mods/tp-detached-bar/"
 done
-for m in "$stage_root"/*/mods/*/; do
-	if grep -q '"./amw.js"' "$m/main.js" 2>/dev/null; then cp "$src/shared/amw.js" "$m/amw.js"; fi
-done
-
 # The detached-only mods are checked on copies: herdr-app check writes typing files into a mod
 # folder without them.
 mkdir -p "$stage_root/check"
 cp -R "$src/detached/mods/tp-quiet" "$src/detached/mods/tp-detached-bar" "$stage_root/check/"
+for m in "$stage_root"/*/mods/*/ "$stage_root"/check/*/; do
+	if grep -q '"./amw.js"' "$m/main.js" 2>/dev/null; then cp "$src/shared/amw.js" "$m/amw.js"; fi
+done
 for m in "$stage_root"/main/mods/*/ "$stage_root"/check/*/; do
 	herdr-app check "${m%/}" >/dev/null || {
 		echo "check failed: $(basename "$m") — nothing installed" >&2

@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, theme, settings, shared, setShared, layout, run} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, missionList, followData,
-  role, typeFor, typeset, needsDecision,
+  role, typeFor, typeset, needsDecision, control,
   selectedMission, selectionValue, SELECTED_KEY, MISSION_STATUS_TEXT} from "./amw.js";
 
 function current() {
@@ -97,7 +97,7 @@ export default class Missions extends View {
     const list = missionList(state.data, sel.id, items);
     // In the heading row, so selecting never shifts the list under the pointer.
     if (sel.source === "click") {
-      head.child(div().flex_1()).child(div().id("back-to-pilot").flex_none().text_size(12).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
+      head.child(div().flex_1()).child(control(div(), t, type).id("back-to-pilot").flex_none().text_size(12).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
         .role("button").on_click(() => setShared(SELECTED_KEY, null)).accessibility_label("Revenir à la mission du pilote").child("← pilote"));
     }
     ui.child(head);
@@ -109,7 +109,7 @@ export default class Missions extends View {
         // One count per line: the marker « ● N en attente » (same count as the header) replaces « N décision(s) ».
         const status = (MISSION_STATUS_TEXT[m.status] || m.status) + (m.decisions && !m.waiting ? " · " + m.decisions + " décision" + (m.decisions > 1 ? "s" : "") : "");
         // Lime only for what needs the owner (visual review 1 F1): the selection bar, « bloquée », « attend ».
-        const row = v_flex().id("mission-" + m.id).px(8).py(4).gap(1).border_l(2)
+        const row = control(v_flex(), t, type).id("mission-" + m.id).px(8).py(4).gap(1).border_l(2)
           .border_color(m.selected ? role(t, "link") : t.chrome).bg(m.selected ? t.raised : t.chrome)
           .hover(s => s.bg(t.hover)).cursor_pointer().role("button")
           .accessibility_label("Afficher la mission " + m.title)

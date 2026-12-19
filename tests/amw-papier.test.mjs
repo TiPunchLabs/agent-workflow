@@ -7,7 +7,7 @@ import {readFileSync, readdirSync, existsSync} from "node:fs";
 
 register("./stubs/host-loader.mjs", import.meta.url);
 const stubs = await import("./stubs/host-stubs.mjs");
-const {role, ROLE_FALLBACK, identityFor, logoFor, contrast, styleOf, typeFor, typeset, TYPE, needsDecision, DECISION_KINDS, summaryNeedsAttention} = await import("../herdr-app/shared/amw.js");
+const {role, ROLE_FALLBACK, identityFor, logoFor, contrast, styleOf, typeFor, typeset, TYPE, needsDecision, DECISION_KINDS, summaryNeedsAttention, control} = await import("../herdr-app/shared/amw.js");
 const {default: BRAND} = await import("../herdr-app/mods/tp-brand/brand.js");
 const {default: Brand} = await import("../herdr-app/mods/tp-brand/main.js");
 
@@ -180,10 +180,11 @@ test("PD-9: orange fill only when a decision-kind item is open", () => {
 
 /*
  * PD-7: no hex colour literal in the mods' code and shared/amw.js, comments aside. Documented
- * exceptions: the attention charts' data-viz palette (mission 2026-12-18-attention-charts),
- * series colours that are not theme roles; to be re-examined with the Statistics dialog (L3).
+ * exception: the attention charts' reference data-viz palette (mission 2026-12-18-attention-charts),
+ * used only by themes without chart1…chart8 (PD-13; Papier carries its own). Re-examined in L3:
+ * CHART_STATUS became the chartGood/chartCritical roles, CHART_NOTE_INK_LIGHT the theme's ink.
  */
-const EXCEPTIONS = [/export const CHART_PALETTE = \{[\s\S]*?\n\};/, /export const CHART_STATUS = \{[^}]*\};/, /export const CHART_NOTE_INK_LIGHT = "#[0-9a-f]{6}";/];
+const EXCEPTIONS = [/export const CHART_PALETTE = \{[\s\S]*?\n\};/];
 test("PD-7: no hex colour literal in tp-* mods, detached mods, brand.js and amw.js (exceptions listed)", () => {
   const files = ["herdr-app/shared/amw.js"];
   for (const dir of ["herdr-app/mods/", "herdr-app/detached/mods/"]) {
@@ -248,4 +249,56 @@ test("PD-9: tp-brand fills the attention control only for a decision-kind item, 
   const loud = barWith("papier-dark", decision);
   assert.ok(loud.includes("ATTENTION · 3  →"), loud.join("|"));
   assert.ok(barWith("tipunch-ink", messages).includes("ATTENTION · 2"), "historical control unchanged");
+});
+
+test("L3 (PD-14): control() declares press and a 2 px focus ring under Papier; historical keeps only its corners", () => {
+  const recorder = () => {
+    const calls = [];
+    const el = new Proxy({}, {get: (_o, k) => (...a) => {
+      if (typeof a[0] === "function") { const inner = recorder(); a[0](inner.el); calls.push([k, inner.calls]); } else calls.push([k, ...a]);
+      return el;
+    }});
+    return {el, calls};
+  };
+  const t = themeOf(THEMES.light);
+  let r = recorder();
+  control(r.el, INK.colors, null, 4);
+  assert.deepEqual(r.calls, [["rounded", 4]]);
+  r = recorder();
+  control(r.el, INK.colors, null);
+  assert.deepEqual(r.calls, [], "historical, no radius: nothing at all");
+  r = recorder();
+  control(r.el, t, TYPE.papier, 4);
+  assert.deepEqual(r.calls, [["active", [["bg", t.selected]]], ["focus", [["border", 2], ["border_color", t.focus]]]], "square: no rounded");
+  for (const mode of ["light", "dark"]) assert.ok(contrast(THEMES[mode].colors.focus, THEMES[mode].colors.selected) >= 3, mode + " focus ring on the pressed fill");
+});
+
+test("L3 (PD-13): Papier series colours >= 3:1 on chrome and raised; chart status roles keep the historical values", () => {
+  for (const [mode, f] of Object.entries(THEMES)) {
+    const c = f.colors;
+    for (let i = 1; i <= 8; i++) for (const bg of ["chrome", "raised"]) {
+      assert.ok(contrast(c["chart" + i], c[bg]) >= 3, `${mode} chart${i} on ${bg}: ${contrast(c["chart" + i], c[bg]).toFixed(2)}`);
+    }
+    assert.equal(c.chartGood, c.success);
+    assert.equal(c.chartCritical, c.danger);
+  }
+  assert.equal(role(themeOf(INK), "chartGood"), "#0aac23", "the former CHART_STATUS.good");
+  assert.equal(role(themeOf(INK), "chartCritical"), "#dc3c3d", "the former CHART_STATUS.critical");
+  assert.equal(INK.colors.chart1, undefined, "historical: the reference palette");
+});
+
+test("L3 (PD-5): the detached layouts name the Papier pair and pin no colour, like the main ones", () => {
+  for (const name of ["amw-attention", "amw-stats"]) {
+    const l = json("herdr-app/detached/layouts/" + name + ".json");
+    assert.deepEqual(l.theme, {light: "papier-light", dark: "papier-dark"}, name);
+    assert.equal(l.colors, undefined, name);
+  }
+  const install = readFileSync(new URL("herdr-app/install.sh", root), "utf8");
+  assert.match(install, /cp -R "\$src\/mods\/tp-brand\/fonts" "\$ds\/mods\/tp-detached-bar\/"/, "Papier fonts staged into each detached home");
+});
+
+test("L3: the Attention Center heading follows PD-9 under Papier", () => {
+  const code = readFileSync(new URL("herdr-app/mods/tp-attention/main.js", root), "utf8");
+  assert.match(code, /n && \(!TY \|\| needsDecision\(view\.items\)\) \? role\(t, "attentionText"\) : t\.foreground/);
+  assert.match(code, /\(TY \? DECISION_KINDS : NEEDS_OWNER\)\.has\(i\.kind\)/, "PD-11 kinds under Papier, former set historical");
 });

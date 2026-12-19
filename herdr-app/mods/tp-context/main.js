@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, panes, focused, readTextFile, run, theme, settings, shared, home} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, activeMission, followData, selectedMission,
-  nativeContext, nativeContextLine, nativeContextRows, SELECTED_KEY, MISSION_STATUS_TEXT, typeFor, typeset} from "./amw.js";
+  nativeContext, nativeContextLine, nativeContextRows, SELECTED_KEY, MISSION_STATUS_TEXT, typeFor, typeset, control} from "./amw.js";
 
 function current() {
   const space = spaces().find(s => s.active);
@@ -88,7 +88,7 @@ export default class Context extends View {
     if (c.state === "mismatch" && c.executors.length) {
       const row = h_flex().flex_none().gap(6).mt(2);
       for (const e of c.executors) {
-        row.child(div().id("see-" + e.address).px(8).py(2).text_size(12).bg(t.raised).hover(s => s.bg(t.hover))
+        row.child(control(div(), t, type).id("see-" + e.address).px(8).py(2).text_size(12).bg(t.raised).hover(s => s.bg(t.hover))
           .cursor_pointer().role("button").accessibility_label("Voir l'exécuteur " + e.name + " (" + e.address + ")")
           .on_click(() => run("agent.focus", {terminal: e.address})).tooltip(e.name + " · " + e.address).child((c.executors.length > 1 ? "Voir " + e.name : "Voir l'exécuteur") + " ↗"));
       }
