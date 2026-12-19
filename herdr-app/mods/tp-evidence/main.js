@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, theme, settings, props, shared} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, criteriaOverview, criteriaRatio,
-  followData, isNative, selectedMission, SELECTED_KEY, role, typeFor, typeset, control} from "./amw.js";
+  followData, isNative, selectedMission, SELECTED_KEY, role, typeFor, typeset, control, panelTitle} from "./amw.js";
 
 const BAR_WIDTH = 72;
 
@@ -14,8 +14,10 @@ function line(value, size, color) {
 /** A two-state choice: the selected option is raised, the other one muted. */
 function choice(label, id, selected, action) {
   const t = theme();
-  return control(div(), t, typeFor(settings().theme)).id(id).px(9).py(4).text_size(12).border(1).border_color(selected ? t.foreground : t.border)
-    .bg(selected ? t.raised : t.chrome).text_color(selected ? t.foreground : t.muted)
+  const type = typeFor(settings().theme);
+  // Papier (visual review 1 F2): the current option wears the selected role, as Herdr's active space row.
+  return control(div(), t, type).id(id).px(9).py(4).text_size(12).border(1).border_color(selected ? t.foreground : t.border)
+    .bg(selected ? (type ? t.selected : t.raised) : t.chrome).text_color(selected ? t.foreground : t.muted)
     .hover(s => s.bg(t.hover)).on_click(action).child(label);
 }
 
@@ -130,7 +132,7 @@ export default class EvidencePanel extends View {
     const missionId = native ? selectedMission(shared(SELECTED_KEY), pilotMission, state?.data).id : loadId;
     const type = typeFor(settings().theme);
     const ui = typeset(v_flex().size_full().bg(t.chrome).p(16).gap(7).overflow_y_scrollbar(), type, "body");
-    ui.child(typeset(line("03 — VALIDATION", 12, t.foreground), type, "group"));
+    ui.child(panelTitle(typeset(line("03 — VALIDATION", 12, t.foreground), type, "group"), type));
     if (!space) return ui.child("Ouvrir un espace projet.");
     if (!state) return ui.child(line("Lecture du dossier de mission…", 13, t.muted));
     if (state.error) ui.child(line(state.error, 13, role(t, "danger")));

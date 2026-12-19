@@ -4,7 +4,7 @@ import {agents, spaces, terminals, readTextFile, theme, settings, shared, setSha
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, missionList, followData,
   role, typeFor, typeset, needsDecision, control,
-  selectedMission, selectionValue, SELECTED_KEY, MISSION_STATUS_TEXT} from "./amw.js";
+  selectedMission, selectionValue, SELECTED_KEY, MISSION_STATUS_TEXT, panelTitle, PANEL_TITLE} from "./amw.js";
 
 function current() {
   const space = spaces().find(s => s.active);
@@ -71,7 +71,9 @@ export default class Missions extends View {
    * Runs from the list's on_size_change, a host event (layout.resize is a UI click, no data).
    */
   fit(height) {
-    const want = Math.max(FIT_MIN, Math.min(FIT_MAX, Math.round(height) + FIT_CHROME));
+    // Papier: the heading is PANEL_TITLE.line tall instead of the 16 px of the 12 px heading.
+    const chrome = FIT_CHROME + (typeFor(settings().theme) ? PANEL_TITLE.line - 16 : 0);
+    const want = Math.max(FIT_MIN, Math.min(FIT_MAX, Math.round(height) + chrome));
     const px = find(layout(), "missions")?.size?.px;
     if (typeof px === "number" && Math.abs(px - want) <= 4) return;
     run("layout.resize", {id: "missions", px: want});
@@ -85,7 +87,7 @@ export default class Missions extends View {
     const ui = typeset(v_flex().size_full().bg(t.chrome).px(12).py(10).gap(6), type, "body");
     // gpui elements are added once: the heading row is built completely, then added (round 2:
     // adding the back link after ui.child(head) broke the view on the first click).
-    const head = h_flex().flex_none().gap(8).items_center().child(typeset(line("04 — MISSIONS", 12, t.foreground).font_semibold(), type, "group").flex_none());
+    const head = h_flex().flex_none().gap(8).items_center().child(panelTitle(typeset(line("04 — MISSIONS", 12, t.foreground).font_semibold(), type, "group"), type).flex_none());
     const {space, r, root} = current();
     if (!space) return ui.child(head).child(line("Sélectionner un espace.", 13, t.muted));
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
@@ -110,7 +112,7 @@ export default class Missions extends View {
         const status = (MISSION_STATUS_TEXT[m.status] || m.status) + (m.decisions && !m.waiting ? " · " + m.decisions + " décision" + (m.decisions > 1 ? "s" : "") : "");
         // Lime only for what needs the owner (visual review 1 F1): the selection bar, « bloquée », « attend ».
         const row = control(v_flex(), t, type).id("mission-" + m.id).px(8).py(4).gap(1).border_l(2)
-          .border_color(m.selected ? role(t, "link") : t.chrome).bg(m.selected ? t.raised : t.chrome)
+          .border_color(m.selected ? role(t, "link") : t.chrome).bg(m.selected ? (type ? t.selected : t.raised) : t.chrome)
           .hover(s => s.bg(t.hover)).cursor_pointer().role("button")
           .accessibility_label("Afficher la mission " + m.title)
           .on_click(() => setShared(SELECTED_KEY, selectionValue(m.id, pilotMission)))

@@ -111,6 +111,8 @@ function legend(t, keys, colors, observed) {
  * square) with « minutes / budget » written out.
  */
 function curveChart(t, c, colors) {
+  // Axis text (visual review 1 F4): the theme ink computed >= 4.5:1 on chrome and raised (chartNoteInk).
+  const axisInk = chartNoteInk(t);
   const n = c.weeks.length;
   // Weeks are inset by PLOT_PAD so every objective dash keeps one width, centred on its week tick.
   const inner = PLOT_W - 2 * PLOT_PAD;
@@ -158,9 +160,9 @@ function curveChart(t, c, colors) {
       .left(Math.max(0, Math.min(PLOT_W - wordsW, x(i) - (v.length * 6 + 6) / 2))));
   });
   const axis = v_flex().w(AXIS_W).h(PLOT_H).flex_none().justify_between()
-    .child(num(frNum(c.max), 10, t.dim)).child(num(frNum(c.max / 2), 10, t.dim)).child(num("0", 10, t.dim));
+    .child(num(frNum(c.max), 10, axisInk)).child(num(frNum(c.max / 2), 10, axisInk)).child(num("0", 10, axisInk));
   const labels = div().relative().w(PLOT_W).h(16).flex_none();
-  c.weeks.forEach((w, i) => labels.child(num(w, 10, t.dim).absolute().top(2).left(Math.max(0, Math.min(PLOT_W - 24, x(i) - 10)))));
+  c.weeks.forEach((w, i) => labels.child(num(w, 10, axisInk).absolute().top(2).left(Math.max(0, Math.min(PLOT_W - 24, x(i) - 10)))));
   const out = v_flex().gap(2);
   out.child(h_flex().flex_wrap().gap_x(14).gap_y(4).items_center().mb(4)
     .child(h_flex().gap(5).items_center().child(div().w(14).h(2).bg(colors[0])).child(text("minutes estimées, toutes missions", 11, t.muted)))
@@ -173,7 +175,7 @@ function curveChart(t, c, colors) {
   out.child(h_flex().items_start().child(axis.pr(6)).child(plot)
     .child(c.last ? num(frNum(c.last.minutes) + " min", 11, t.foreground).ml(6).mt(Math.max(0, y(c.last.minutes) - 7)) : div()));
   out.child(h_flex().child(div().w(AXIS_W).flex_none()).child(labels));
-  if (rows) out.child(h_flex().child(num("obj.", 10, t.dim).w(AXIS_W).flex_none()).child(versusRow));
+  if (rows) out.child(h_flex().child(num("obj.", 10, axisInk).w(AXIS_W).flex_none()).child(versusRow));
   else if (c.versus.some(Boolean)) out.child(text("minutes / budget : " + c.weeks.map((w, i) => (c.versus[i] ? w + " " + c.versus[i] : ""))
     .filter(Boolean).join(" · "), 10, t.muted).ml(AXIS_W));
   out.child(text(c.objectiveText, 11, t.dim).mt(2));

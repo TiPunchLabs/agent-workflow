@@ -4,7 +4,7 @@ import {layout,run,theme,settings,props,layoutOptions,agents,spaces,terminals,re
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, metricsView, metricsParts,
   followData, copyLife, isNative, selectedMission, SELECTED_KEY, OPEN_CENTER, OPEN_STATS, notifyPlan, parseKeys, keysSlot,
-  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor, typeFor, typeset, needsDecision, control} from "./amw.js";
+  paletteAction, runCommands, MESSAGE_LEVEL, role, identityFor, logoFor, typeFor, typeset, needsDecision, control, barTier} from "./amw.js";
 import BRAND from "./brand.js";
 
 const NOTIFIED_KEY = "tp-brand.notified";
@@ -178,7 +178,8 @@ export default class Brand extends View {
     const {id: idt, type, dark} = look();
     const papier = idt?.style === "papier";
     const env = [r?.pilot ? "pilote " + r.pilot.address : "aucun pilote", space?.name || ""].filter(Boolean).join(" · ");
-    const bar = papier ? this.papierHead(t, idt, type, dark, env)
+    const tier = this.tier();
+    const bar = papier ? this.papierHead(t, idt, type, dark, env, tier)
       : h_flex().size_full().bg(role(t, "surface")).px(8).gap(9).items_center()
         .child(toggle("sidebar", t, idt)).child(logo(idt, dark, BAR_PX)).children(parts(idt, t, true))
         .child(text(env, 12, role(t, "secondary")).ml(10));
@@ -210,14 +211,17 @@ export default class Brand extends View {
     }
     if (layoutOptions().metrics !== false) {
       // S4 (D5): the counters open the statistics overlay, as the attention count opens the center.
-      const parts = metricsParts(metricsView(data, view, members));
-      const stats = h_flex().id("metrics").flex_none().gap(9).items_center().px(6).py(3).cursor_pointer()
+      const full = metricsParts(metricsView(data, view, members));
+      const parts = papier && tier >= 3 ? metricsParts(metricsView(data, view, members), true) : full;
+      const stats = h_flex().id("metrics").gap(9).items_center().px(6).py(3).cursor_pointer()
         .hover(s => s.bg(role(t, "hover"))).role("button").accessibility_label("Ouvrir les statistiques AMW")
         .tooltip("Statistiques AMW")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => run(OPEN_STATS.name, OPEN_STATS.args));
-      if (!papier) stats.rounded(4);
-      else typeset(control(stats, t, type), type, "body");
+      // Papier: the counters clip last (after the session text) rather than push the column button out.
+      if (!papier) stats.flex_none().rounded(4);
+      else typeset(control(stats, t, type), type, "body").min_w_0().flex_shrink(1).overflow_hidden()
+        .tooltip("Statistiques AMW : " + full.map(p => p[0]).join(" · "));
       const size = papier ? 15 : 12;
       parts.forEach(([value, strong], i) => {
         if (i) stats.child(text("·", size, role(t, papier ? "secondary" : "dim")));
@@ -232,21 +236,36 @@ export default class Brand extends View {
    * Papier top bar, left part (charter « Bandeau permanent »): column button, wordmark with its
    * clearance, a rule, the expanded name in condensed capitals, the real session information.
    */
-  papierHead(t, idt, type, dark, env) {
-    return typeset(h_flex().size_full().bg(role(t, "surface")).border_b(1).border_color(role(t, "rule"))
-      .px(12).gap(12).items_center(), type, "body")
+  papierHead(t, idt, type, dark, env, tier = 0) {
+    const pad = tier ? 8 : 12;
+    const head = typeset(h_flex().id("brand-bar").size_full().bg(role(t, "surface")).border_b(1).border_color(role(t, "rule"))
+      .px(pad).gap(pad).items_center(), type, "body")
+      .on_size_change((size, c) => {
+        const before = barTier(this.barW);
+        this.barW = size.width;
+        if (barTier(size.width) !== before) c?.notify?.();
+      })
       .child(toggle("sidebar", t, idt))
       .child(logo(idt, dark, BAR_PX - 1))
-      .child(div().flex_none().w(1).h(24).bg(role(t, "rule")))
-      .child(typeset(text(idt.name.toLocaleUpperCase("fr"), 18, role(t, "text")), type, "group"))
-      .child(text(env, 13, role(t, "secondary")).ml(8));
+      .child(div().flex_none().w(1).h(24).bg(role(t, "rule")));
+    if (tier < 2) head.child(typeset(text(idt.name.toLocaleUpperCase("fr"), 18, role(t, "text")), type, "group"));
+    // The session text gives way first: it truncates with an ellipsis and keeps the full text as tooltip.
+    if (env) head.child(div().id("brand-env").min_w_0().flex_shrink(4).overflow_hidden().whitespace_nowrap().text_ellipsis()
+      .text_size(13).text_color(role(t, "secondary")).ml(tier ? 4 : 8).tooltip(env).child(env));
+    return head;
+  }
+
+  /** Compaction tier of the Papier bar: its measured width, else the window's (first frame). */
+  tier() {
+    const w = this.barW || globalThis.window?.viewport_size?.()?.width || 0;
+    return barTier(w);
   }
 
   render(cx) {
     const t = theme();
     if (isNative(props())) return this.native(t, cx);
     const {id: idt, type, dark} = look();
-    const head = idt?.style === "papier" ? this.papierHead(t, idt, type, dark, "")
+    const head = idt?.style === "papier" ? this.papierHead(t, idt, type, dark, "", this.tier())
       : h_flex().size_full().bg(role(t, "surface")).px(8).gap(9).items_center()
         .child(toggle("sidebar", t, idt)).child(logo(idt, dark, BAR_PX)).children(parts(idt, t, false));
     return head.child(div().flex_1()).child(toggle("validation", t, idt));

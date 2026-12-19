@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, panes, focused, readTextFile, run, theme, settings, shared, home} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, activeMission, followData, selectedMission,
-  nativeContext, nativeContextLine, nativeContextRows, SELECTED_KEY, MISSION_STATUS_TEXT, typeFor, typeset, control} from "./amw.js";
+  nativeContext, nativeContextLine, nativeContextRows, SELECTED_KEY, MISSION_STATUS_TEXT, typeFor, typeset, control, panelTitle} from "./amw.js";
 
 function current() {
   const space = spaces().find(s => s.active);
@@ -72,7 +72,7 @@ export default class Context extends View {
     const data = state?.data || null;
     const sel = selectedMission(shared(SELECTED_KEY), r?.mission || "", data);
     const m = activeMission(data, sel.id);
-    const head = h_flex().flex_none().gap(8).items_center().child(typeset(line("05 — CONTEXTE", 12, t.foreground), type, "group").flex_none());
+    const head = h_flex().flex_none().gap(8).items_center().child(panelTitle(typeset(line("05 — CONTEXTE", 12, t.foreground), type, "group"), type).flex_none());
     if (m) head.child(line([m.project, MISSION_STATUS_TEXT[m.status] || m.status, sel.source === "click" ? "sélection" : "suivie"].filter(Boolean).join(" · "), 11, t.dim).min_w_0().truncate());
     ui.child(head);
     const title = m ? (typeof m.title === "string" ? m.title : sel.id) : state?.error || sel.id || "";

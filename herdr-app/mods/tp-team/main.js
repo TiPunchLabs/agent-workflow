@@ -1,7 +1,7 @@
 import {View, div} from "gpui-kit";
 import {v_flex} from "gpui-base";
 import {agents, spaces, terminals, theme, settings, run, setAgentOrder, props, layoutOptions} from "herdr";
-import {ROLE_GROUPS, STATUS_TEXT, roster, pilotHint, cardTitle, isNative, role as colour, typeFor, typeset, control} from "./amw.js";
+import {ROLE_GROUPS, STATUS_TEXT, roster, pilotHint, cardTitle, isNative, role as colour, typeFor, typeset, control, panelTitle} from "./amw.js";
 
 function shortMission(id) {
   return id ? id.slice(id.lastIndexOf("/") + 1) : "";
@@ -12,7 +12,7 @@ export default class Team extends View {
     const t = theme();
     const type = typeFor(settings().theme);
     const root = typeset(v_flex().size_full().p(12).gap(9).bg(t.chrome).overflow_y_scrollbar(), type, "body");
-    root.child(typeset(div().font_semibold().text_size(12), type, "group").child("01 — ÉQUIPE"));
+    root.child(panelTitle(typeset(div().font_semibold().text_size(12), type, "group"), type).child("01 — ÉQUIPE"));
     const space = spaces().find(s => s.active);
     if (!space) return root.child("Sélectionner un espace.");
     const r = roster(terminals(), agents(), space.id);

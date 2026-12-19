@@ -174,7 +174,10 @@ test("PD-9: orange fill only when a decision-kind item is open", () => {
   assert.equal(summaryNeedsAttention(messages, true), false, "zone 02 summary, Papier, messages only");
   assert.equal(summaryNeedsAttention(messages, false), true, "historical: unchanged, any item");
   assert.equal(summaryNeedsAttention({items: [{kind: "decision"}]}, true), true);
-  assert.equal(summaryNeedsAttention({items: [], outdated: true}, true), true, "data to republish");
+  // Changed by Codex review 1 F2: data to republish alone is a technical state, never orange under Papier.
+  assert.equal(summaryNeedsAttention({items: [], outdated: true}, true), false, "Papier: data to republish alone");
+  assert.equal(summaryNeedsAttention({items: [{kind: "decision"}], outdated: true}, true), true, "Papier: a decision still counts");
+  assert.equal(summaryNeedsAttention({items: [], outdated: true}, false), true, "historical: data to republish unchanged");
   assert.equal(summaryNeedsAttention({items: []}, false), false);
 });
 
@@ -329,4 +332,81 @@ test("L3: a detached dialog whose main window is unreachable says so, in the dan
     assert.equal(stubs.findText(tree, MSG)?.color, "danger", mod + ": theme() stub returns the key name");
   }
   stubs.state.props = {native: true};
+});
+
+/* R-fix (Codex review 1, visual review 1, PD-15). */
+const src = rel => readFileSync(new URL(rel, root), "utf8");
+const amw = await import("../herdr-app/shared/amw.js");
+
+test("Codex F1: the Papier top bar compacts by width; attention and both column buttons always stay", () => {
+  const {barTier, BAR_TIERS} = amw;
+  assert.deepEqual([barTier(0), barTier(1280), barTier(1199), barTier(1099), barTier(959), barTier(600)], [0, 0, 1, 2, 3, 3]);
+  assert.deepEqual(BAR_TIERS, [...BAR_TIERS].sort((a, b) => b - a), "thresholds descend");
+  const data = {missions: {}, attention: [{kind: "decision", id: "D-1", mission: "x/m", text: "q?"}]};
+  const at = (themeName, width) => {
+    stubs.state.settings = {theme: themeName, dark: true};
+    stubs.state.props = {native: true};
+    const b = new Brand();
+    b.barW = width;
+    b.state = {key: JSON.stringify(["", ""]), data};
+    return stubs.texts(b.render(undefined));
+  };
+  const wide = at("papier-dark", 1280), mid = at("papier-dark", 1050), narrow = at("papier-dark", 700);
+  assert.ok(wide.includes("AGENT MISSION WORKFLOW") && wide.some(s => s.endsWith("ouvertes")), wide.join("|"));
+  assert.ok(!mid.includes("AGENT MISSION WORKFLOW") && mid.some(s => s.endsWith("ouvertes")), "tier 2: name compacted, labels full");
+  assert.ok(!narrow.includes("AGENT MISSION WORKFLOW") && narrow.some(s => s.endsWith(" ouv.")) && !narrow.some(s => s.endsWith("ouvertes")), narrow.join("|"));
+  for (const v of [wide, mid, narrow]) assert.ok(v.some(s => s.startsWith("ATTENTION · 1")), "attention control at every width");
+  const ink = at("tipunch-ink", 700);
+  assert.ok(ink.some(s => s.endsWith("ouvertes")), "historical: no compaction");
+  stubs.state.settings = {theme: "papier-dark", dark: true};
+  const b = src("herdr-app/mods/tp-brand/main.js");
+  assert.match(b, /size\(26\)\.flex_none\(\)/, "column buttons never shrink");
+  assert.match(b, /div\(\)\.id\("attention-count"\)\.flex_none\(\)/, "attention control never shrinks");
+  assert.match(b, /id\("brand-env"\)\.min_w_0\(\)\.flex_shrink\(4\)\.overflow_hidden\(\)\.whitespace_nowrap\(\)\.text_ellipsis\(\)/, "session text gives way first");
+  assert.match(b, /min_w_0\(\)\.flex_shrink\(1\)\.overflow_hidden\(\)/, "counters clip last");
+  assert.match(b, /if \(!papier\) stats\.flex_none\(\)\.rounded\(4\)/, "historical counters unchanged");
+});
+
+test("V-F1 (PD-15): the five AMW panel headings take the title kind under Papier, one shared size", () => {
+  const {PANEL_TITLE, panelTitle, TYPE} = amw;
+  assert.ok(PANEL_TITLE.size >= 22 && PANEL_TITLE.line > PANEL_TITLE.size);
+  for (const [mod, label] of [["tp-missions", "04 — MISSIONS"], ["tp-team", "01 — ÉQUIPE"], ["tp-context", "05 — CONTEXTE"],
+    ["tp-evidence", "03 — VALIDATION"], ["tp-decision", "02 — ATTENTION"]]) {
+    const s = src(`herdr-app/mods/${mod}/main.js`);
+    assert.ok(s.includes(label) && new RegExp("panelTitle\\(typeset\\([^\\n]*" + label).test(s), mod);
+  }
+  const calls = [];
+  const el = new Proxy({}, {get: (_, k) => (...a) => (calls.push([k, ...a]), el)});
+  panelTitle(el, TYPE.papier);
+  assert.deepEqual(calls, [["font_family", "Anton"], ["font_weight", 400], ["text_size", PANEL_TITLE.size], ["line_height", PANEL_TITLE.line + "px"]]);
+  calls.length = 0;
+  panelTitle(el, null);
+  assert.equal(calls.length, 0, "historical unchanged");
+  assert.match(src("herdr-app/mods/tp-missions/main.js"), /FIT_CHROME \+ \(typeFor\(settings\(\)\.theme\) \? PANEL_TITLE\.line - 16 : 0\)/, "04 fit counts the taller heading");
+});
+
+test("V-F2 and V-F5 (PD-15): current items wear the selected role, the active context tab is solid", () => {
+  for (const [mod, re] of [["tp-missions", /bg\(m\.selected \? \(type \? t\.selected : t\.raised\) : t\.chrome\)/],
+    ["tp-evidence", /bg\(selected \? \(type \? t\.selected : t\.raised\) : t\.chrome\)/],
+    ["tp-report", /bg\(on \? \(type \? t\.selected : t\.raised\) : t\.chrome\)/]]) assert.match(src(`herdr-app/mods/${mod}/main.js`), re, mod);
+  assert.match(src("herdr-app/mods/tp-tabs/main.js"),
+    /type && on\s*\? control\(div\(\), t, type, 0, false\)\.bg\(role\(t, "primary"\)\)\.text_color\(role\(t, "onPrimary"\)\)/);
+  for (const mode of ["light", "dark"]) {
+    const c = THEMES[mode].colors;
+    assert.ok(contrast(c.solid_foreground, c.solid) >= 4.5, mode + " active tab text");
+    for (const k of ["foreground", "muted", "dim", "link"]) assert.ok(contrast(c[k], c.selected) >= 4.5, `${mode} ${k} on selected`);
+  }
+});
+
+test("V-F3 and V-F4 (PD-15): no orange series in the Papier charts; axis text from the computed ink", async () => {
+  const {oklabHue} = await import("./stubs/oklab.mjs");
+  const att = oklabHue(THEMES.dark.colors.attention);
+  for (const mode of ["light", "dark"]) for (let i = 1; i <= 8; i++) {
+    const h = oklabHue(THEMES[mode].colors["chart" + i]);
+    assert.ok(h < 30 || h > 70, `${mode} chart${i} hue ${h.toFixed(0)} is in the orange band (attention ${att.toFixed(0)})`);
+  }
+  const s = src("herdr-app/mods/tp-stats/main.js");
+  assert.match(s, /const axisInk = chartNoteInk\(t\);/);
+  assert.equal((s.match(/, 10, axisInk\)/g) || []).length, 5, "the five axis labels");
+  assert.ok(!/num\([^)]*, 10, t\.dim\)/.test(s), "no axis label in raw dim");
 });

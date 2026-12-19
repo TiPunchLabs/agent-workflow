@@ -430,14 +430,35 @@ export function metricsView(data, view, members) {
 }
 
 /** Short header pieces for metricsView(): [[text, emphasis]]; null counts read "—". */
-export function metricsParts(m) {
+export function metricsParts(m, short = false) {
   const n = v => v == null ? "—" : String(v);
+  if (short) return [
+    [n(m.open) + " ouv.", false],
+    [n(m.blocked) + " bloq.", !!m.blocked],
+    [m.working + "/" + m.workers + " act.", false],
+    [n(m.done) + " term.", false],
+  ];
   return [
     [n(m.open) + " ouvertes", false],
     [n(m.blocked) + " bloquée" + (m.blocked > 1 ? "s" : ""), !!m.blocked],
     [m.working + "/" + m.workers + " workers actifs", false],
     [n(m.done) + " terminées", false],
   ];
+}
+
+/**
+ * Papier top bar compaction (charter « Bandeau » and layout rule: when space runs out, compact the
+ * margins, then the expanded name and the secondary labels; attention and the column buttons stay).
+ * Width thresholds of the bar, measured with the vendored fonts on the fixture strings: the full bar
+ * needs about 1,180 px. Tiers: 0 full; 1 margins 8 px; 2 + expanded name hidden (the wordmark keeps the
+ * full accessible name); 3 + short counter labels. At every tier the session text truncates with an
+ * ellipsis and the counters clip last, so the right column button never leaves the window. Nothing
+ * persisted is hidden: the counters option keeps its effect at every width.
+ */
+export const BAR_TIERS = [1200, 1100, 960];
+export function barTier(width) {
+  if (!(width > 0)) return 0;
+  return BAR_TIERS.filter(w => width < w).length;
 }
 
 /**
@@ -1386,6 +1407,20 @@ export function typeFor(themeName) {
   return TYPE[styleOf(themeName)] || null;
 }
 
+/*
+ * Panel headings under Papier (charter title role: Anton, capitals; visual review 1 F1, PD-15).
+ * 22/26 px, below the charter's 28/34 because of the two fixed boxes the headings share with
+ * their content (layout sizes are not changed: that would alter the historical look and drop the
+ * stored theme picks): 05 — Contexte (146 px) must still show its executor buttons without
+ * scrolling (28/34: 153 px of content, 24/28: 147, 22/26: 145), and zone 02 in compact mode
+ * (96 px) must still show one attention row (28/34 leaves 18 px for a 22 px row; 22/26 leaves 26).
+ * Historical (type null): `el` unchanged.
+ */
+export const PANEL_TITLE = {size: 22, line: 26};
+export function panelTitle(el, type) {
+  return type?.title ? typeset(el, type, "title").text_size(PANEL_TITLE.size).line_height(PANEL_TITLE.line + "px") : el;
+}
+
 /** Sets the family and weight of `kind` from `type` on `el`; `el` unchanged when type is null. */
 export function typeset(el, type, kind) {
   const f = type?.[kind];
@@ -1417,7 +1452,9 @@ export function needsDecision(items) {
 
 /** Whether zone 02's summary takes the attention ink: data to republish, or items waiting (Papier: decision kinds only). */
 export function summaryNeedsAttention(view, papier) {
-  return !!(view?.outdated || view?.items?.length && (!papier || needsDecision(view.items)));
+  // Papier (review 1 F2): data to republish is a technical state, not a decision: no orange for it alone.
+  if (papier) return needsDecision(view?.items || []);
+  return !!(view?.outdated || view?.items?.length);
 }
 
 /**

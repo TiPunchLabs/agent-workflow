@@ -128,7 +128,7 @@ export default class Report extends View {
     for (const s of this.sources) {
       const on = s === shown;
       bar.child(control(div(), t, type).id("src-" + s.key).px(8).py(3).text_size(12).border(1).border_color(on ? t.foreground : t.border)
-        .bg(on ? t.raised : t.chrome).text_color(on ? t.foreground : t.muted).hover(st => st.bg(t.hover)).cursor_pointer()
+        .bg(on ? (type ? t.selected : t.raised) : t.chrome).text_color(on ? t.foreground : t.muted).hover(st => st.bg(t.hover)).cursor_pointer()
         .role("button").on_click((_e, cx) => { this.pick = s.key; cx.notify(); }).child(s.label));
     }
     bar.child(div().flex_1());

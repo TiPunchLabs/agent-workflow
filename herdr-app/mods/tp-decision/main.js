@@ -3,7 +3,7 @@ import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, readTextFile, run, theme, settings, props, shared, layout, layoutOptions} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, attentionLine, activeMission,
-  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE, copyableId, COPIED_MS, role, typeFor, typeset, summaryNeedsAttention, control} from "./amw.js";
+  followData, isNative, selectedMission, SELECTED_KEY, shortPath, DATA_FILE, copyableId, COPIED_MS, role, typeFor, typeset, summaryNeedsAttention, control, panelTitle} from "./amw.js";
 
 function line(value, size, color) {
   return div().text_size(size).text_color(color).child(value);
@@ -180,10 +180,10 @@ export default class AttentionPanel extends View {
     const ui = typeset(v_flex().size_full().bg(t.chrome).px(16).py(10).gap(4).overflow_y_scrollbar(), type, "body");
     // Native: everything goes in one measured column (fit, overflow cue).
     const col = native ? v_flex().id("att-col").flex_none().gap(4) : ui;
-    if (!space) return ui.child(typeset(line("02 — ATTENTION", 12, t.muted), type, "group")).child(line("Ouvrir un espace.", 13, t.muted));
+    if (!space) return ui.child(panelTitle(typeset(line("02 — ATTENTION", 12, t.muted), type, "group"), type)).child(line("Ouvrir un espace.", 13, t.muted));
     const view = attentionView(state?.data, missionId, r ? r.members : []);
     const header = h_flex().gap(10).items_center()
-      .child(typeset(line("02 — ATTENTION", 12, t.muted), type, "group").flex_none())
+      .child(panelTitle(typeset(line("02 — ATTENTION", 12, t.muted), type, "group"), type).flex_none())
       .child(oneLine(state ? view.summary : "Lecture…", 13, native ? t.muted : summaryNeedsAttention(view, !!type) ? role(t, "attentionText") : t.muted).flex_1());
     // Native: rows below the visible height are announced (visual review 1 F3).
     const hidden = native ? this.hiddenRows(view.items.length) : 0;
