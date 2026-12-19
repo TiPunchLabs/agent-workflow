@@ -215,7 +215,8 @@ herdr-app/install.sh --check   # check: N unchanged, 0 differ or missing
 bin/aw herdr status            # last line: pilot: <terminal>
 ```
 
-The window shows « TiPunch Labs / AMW » in the header, 04 — MISSIONS and 01 — ÉQUIPE
+The window shows the AMW wordmark and « AGENT MISSION WORKFLOW » in the header (Papier, following the
+system light/dark setting; see [`herdr-app/README.md`](herdr-app/README.md#appearance-papier-light-and-papier-dark)), 04 — MISSIONS and 01 — ÉQUIPE
 (« Pilote · 1 ») on the left, 05 — CONTEXTE on the right. « Pilote · 0 »: run `bin/aw herdr pilot`
 in the pilot's terminal. Other symptoms: [`docs/quickstart.md` §9](docs/quickstart.md#9-troubleshooting),
 [`herdr-app/README.md`](herdr-app/README.md#troubleshooting).

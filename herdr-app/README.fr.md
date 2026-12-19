@@ -11,7 +11,7 @@ Layout par défaut depuis le 2026-12-04 : `tipunch-native`. `tipunch-mission` (s
 reste installé comme repli.
 
 ```
-┌ TiPunch Labs / AMW   pilote t2 · espace   ATTENTION · N  n ouvertes · n bloquée · workers · n terminées ┐
+┌ AMW │ AGENT MISSION WORKFLOW  pilote t2 · espace  ATTENTION · N  n ouvertes · n bloquée · workers · n terminées ┐
 │ Spaces          │ onglets + terminal actif (JetBrains Mono 14)      │ 05 — CONTEXTE  mission choisie  │
 │ 04 — MISSIONS   │                                                   │ dossier Files/Changes · ← pilote│
 │ projet          │                                                   ├─────────────────────────────────┤
@@ -27,7 +27,7 @@ reste installé comme repli.
 `tipunch-mission` (repli) :
 
 ```
-┌ TiPunch Labs / Herdr ───────────────────────────────────────────────────────────┐
+┌ AMW │ AGENT MISSION WORKFLOW ───────────────────────────────────────────────────┐
 │ Spaces       │ 02 — ATTENTION  n en attente · p projets   │ 03 — VALIDATION     │
 │ 01 — ÉQUIPE  │ Décision  projet · mission · question      │ n critères · n OK   │
 │ Pilote · 1   │ … une ligne par élément, défile (200 px)   │ À faire / Tout      │
@@ -41,8 +41,9 @@ reste installé comme repli.
 
 | Chemin | Rôle |
 |---|---|
-| `layouts/tipunch-mission.json` | le layout précédent, gardé comme repli (couleurs, interface Space Grotesk, terminaux JetBrains Mono 14) |
-| `mods/tp-brand` | barre du haut et entrées AMW de la palette (S4, un seul écouteur) : logo, Space Grotesk (OFL), boutons pour replier les colonnes de gauche et de droite (icônes Lucide, ISC) |
+| `layouts/tipunch-mission.json` | le layout précédent, gardé comme repli (thèmes Papier, interface Space Grotesk, terminaux JetBrains Mono 14) |
+| `themes/` | `papier-light`, `papier-dark` (l'aspect AMW) et `tipunch-ink` (l'aspect historique) ; voir « Apparence » |
+| `mods/tp-brand` | barre du haut et entrées AMW de la palette (S4, un seul écouteur) : identité tirée de `brand.js` (mot-symbole AMW et Pli dans `logo/` ; l'ancien logo TiPunch Labs pour `tipunch-ink`), polices Papier et Space Grotesk (OFL) dans `fonts/`, boutons pour replier les colonnes de gauche et de droite (icônes Lucide, ISC) |
 | `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal |
 | `mods/tp-decision` | 02 — Attention : tout ce qui attend le propriétaire, toutes missions actives (mission suivie d'abord) ; un clic sur une ligne ouvre le pilote ou l'agent bloqué |
 | `mods/tp-evidence` | 03 — Validation : critères de toutes les missions actives (mission suivie d'abord) |
@@ -71,6 +72,58 @@ herdr-app do layout.switch --name tipunch-native    # ou tipunch-mission (layout
   remplacement ; rien n'est jamais supprimé. Un second passage affiche `0 added, 0 updated`.
 - L'application recharge les mods à chaud ; aucun redémarrage n'est nécessaire.
 
+## Apparence : Papier clair et Papier sombre
+
+Les deux layouts portent l'identité AMW (Pli + MW, « Agent Mission Workflow ») dans deux
+thèmes, `papier-light` et `papier-dark` (`themes/`, installés par `install.sh`). L'aspect
+historique reste disponible avec le thème `tipunch-ink`, identique au pixel près à la version
+précédente.
+
+- **Par défaut.** Chaque layout nomme la paire `{light: papier-light, dark: papier-dark}`. Sans
+  `appearance` dans `<home>/settings.json`, la fenêtre suit le réglage clair/sombre du système ;
+  si le système ne dit rien, le sombre par défaut de Herdr s'applique (Papier sombre). Une
+  configuration existante avec `"appearance": "dark"` affiche Papier sombre après installation.
+  L'installeur n'écrit ni `settings.json` ni aucun choix mémorisé.
+- **Passer en clair / sombre.** Réglages → apparence, ou `appearance` dans `settings.json`
+  (`"light"`, `"dark"`, ou absent pour suivre le système). La fenêtre suit tout de suite, sans
+  redémarrage.
+- **Aspect historique.** En apparence sombre, sur chaque layout AMW utilisé (le choix est
+  mémorisé par layout) : `herdr-app do app.theme --name tipunch-ink`, ou choisir « tipunch-ink »
+  dans le sélecteur de thème. Un choix ne règle que la moitié qui correspond à la luminosité du
+  thème : en apparence claire, il apparaît une fois passé en sombre. Retour à Papier : choisir
+  `papier-dark` de la même façon.
+- **Persistance.** Les choix sont dans `<home>/layouts/.state/<layout>.json` (`theme`) et
+  survivent à un redémarrage. Aucune commande ne les efface (`layout.reset` refuse ces layouts) :
+  on revient en choisissant de nouveau. Herdr oublie les choix mémorisés quand un fichier de
+  layout change : après une mise à jour qui modifie `layouts/*.json`, choisir de nouveau
+  `tipunch-ink` si on l'utilise.
+- **Fenêtres détachées** (« Détacher ↗ ») : avant d'en démarrer une, le lanceur copie dans le
+  home détaché l'`appearance` de la fenêtre principale et le choix de thème de son layout AMW
+  (`LOOK_SYNC`, voir « Ce que les panneaux ne font pas »). Une fenêtre détachée ouverte suit tout
+  de suite un changement d'apparence ; un nouveau choix de thème s'applique au prochain
+  « Détacher ».
+- **Retour arrière.** Aspect seul : choisir `tipunch-ink` comme ci-dessus. Changement entier :
+  `git checkout baa9614 -- herdr-app && herdr-app/install.sh` (la base d'avant Papier). Les
+  layouts restaurés renomment `ink` et l'emportent sur les choix mémorisés ; les fichiers
+  `themes/*.json` restants ne servent plus et sont sans effet.
+- **Polices.** Anton (titres), Barlow Condensed (intertitres, libellés), Barlow Semi Condensed
+  (texte), embarquées avec leurs licences OFL dans `mods/tp-brand/fonts/` et copiées dans chaque
+  home détaché ; JetBrains Mono est livrée avec Herdr. Aucun accès réseau au démarrage.
+- **Écarts acceptés par rapport à la charte** (décisions du pilote) : la barre d'onglets
+  livrée `tabs` garde le style d'onglet actif de Herdr, un onglet en relief plutôt qu'un aplat
+  bleu (PD-8) ; les mods propres à Herdr gardent la police d'interface du layout, Space Grotesk,
+  et la barre du haut reste à 42 px avec le mot-symbole compact (PD-10) ; les titres des
+  panneaux AMW sont en 22/26 px au lieu de 28/34, parce que le bloc fixe 05 — Contexte et la
+  zone 02 en mode compact doivent garder leur contenu (PD-16).
+- **Clavier.** Sous Papier, chaque contrôle AMW déclare un anneau de focus de 2 px, mais AMW
+  n'ajoute encore aucun arrêt de tabulation : l'accès clavier aux panneaux est une suite à
+  donner (PD-14). Les raccourcis des colonnes ci-dessous ne changent pas.
+- **Fenêtres étroites.** La barre du haut Papier se compacte selon la largeur : d'abord les
+  marges, puis le nom développé (le mot-symbole garde le nom accessible complet), puis des
+  libellés de compteurs courts ; le texte de session se tronque avec « … » et les compteurs sont
+  coupés en dernier. Le contrôle d'attention et les deux boutons de colonne restent toujours
+  dans la fenêtre. Aucune option mémorisée n'est masquée.
+
 ## Le layout natif (tipunch-native)
 
 `tipunch-native` est le layout par défaut (construit en S2–S4 d'AMW Native Herdr Evolution, en
@@ -82,7 +135,7 @@ deux exceptions près : les deux layouts ne redessinent que si `.amw-herdr.json`
 comme « Mission suivie : … · done » au lieu de « … absente … (close ou non publiée) » (table `closed`).
 
 ```
-┌ ◧ TiPunch Labs / AMW  pilote t2 · espace   ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
+┌ ◧ AMW │ AGENT MISSION WORKFLOW  pilote t2 · espace  ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
 │ Spaces        │ 02 — ATTENTION (masquée par défaut)     │ 05 — CONTEXTE mission · ligne dossier  │
 │ 04 — MISSIONS │ onglets + terminal du pilote            │ Validation | Files | Changes | Report  │
 │ 01 — ÉQUIPE   │                                         │ (files / changes natifs, bare)         │
@@ -135,8 +188,9 @@ comme « Mission suivie : … · done » au lieu de « … absente … (close ou
 Deux boutons de la barre du haut masquent ou affichent une colonne : celui de gauche (tout à
 gauche) la colonne `sidebar` (Spaces + 01 — Équipe), celui de droite (tout à droite) la colonne
 `validation` (03 — Validation). Ils restent visibles quand une colonne est masquée : une colonne
-repliée se rouvre toujours à la souris. L'icône est vert citron quand sa colonne est affichée,
-grise quand elle est repliée ; l'infobulle et le libellé pour lecteur d'écran disent « Replier »
+repliée se rouvre toujours à la souris. Sous Papier, le bouton dessine la colonne comme un volet, plein quand la colonne
+est affichée et vide quand elle est repliée ; dans l'aspect historique, l'icône est vert citron
+quand sa colonne est affichée, grise quand elle est repliée ; l'infobulle et le libellé pour lecteur d'écran disent « Replier »
 ou « Déplier » avec le raccourci. L'état est lu dans la disposition vivante : il est juste aussi
 après un basculement au clavier.
 
@@ -200,8 +254,8 @@ du panneau le ferme, et le clavier revient au terminal qui l'avait.
 - **Notifications.** `tp-brand` est le seul émetteur. À l'apparition d'une nouvelle décision,
   mission bloquée, mission en attente de décision, mission « à toi » ou message du pilote, il
   lève un toast dans l'app (plusieurs nouveautés : un toast groupé). Décisions et missions
-  bloquées ou « à toi » : point lime, 60 s ; messages : point neutre, durée par défaut (le toast
-  livré colore son point selon le niveau : AMW utilise le niveau `error` pour le lime « blocked »
+  bloquées ou « à toi » : point de la couleur `blocked` (lime dans l'aspect historique, encre d'attention sous Papier), 60 s ; messages : point neutre, durée par défaut (le toast
+  livré colore son point selon le niveau : AMW utilise le niveau `error` pour la couleur « blocked »
   et `success` pour le neutre ; le niveau n'a pas d'autre sens). Un
   clic sur le toast ouvre le centre. Chaque élément n'est notifié qu'une fois (clés mémorisées
   par racine de données, conservées au redémarrage) : après un redémarrage, les éléments déjà
@@ -321,7 +375,8 @@ côté du panneau, Échap ou × le ferment comme avant. La taille dure tant que 
   entrées dont la mission n'est pas au registre, et le ratio à une baseline quand elle nomme une
   mission. L'attention passe avant les missions par projet, pour rester visible en 1366×768.
 - Graphiques d'attention, en premier après les compteurs (`attention.series`, calculé par `bin/aw` ;
-  `PathBuilder` natif + `window.paint_path` pour la courbe, barres en div ailleurs ; couleurs de la
+  `PathBuilder` natif + `window.paint_path` pour la courbe, barres en div ailleurs ; couleurs des clés
+  `chart1`…`chart8` du thème sous Papier (pas d'orange : l'orange signifie une décision), sinon la
   palette de référence dataviz, colonne claire ou sombre choisie d'après le `chrome` du thème) :
   1. minutes hebdomadaires sur tout l'historique (semaines vides conservées sur l'axe), avec
      l'objectif en traits pointillés quand il est calculable : 20 % de la baseline de chaque

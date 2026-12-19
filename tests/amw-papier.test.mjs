@@ -414,3 +414,15 @@ test("V-F3 and V-F4 (PD-15): no orange series in the Papier charts; axis text fr
 test("R1: 05 — Contexte tightens its spacing under Papier only (146 px block, executor row whole)", () => {
   assert.match(src("herdr-app/mods/tp-context/main.js"), /\.py\(type \? 5 : 8\)\.gap\(type \? 2 : 3\)/);
 });
+
+test("PD-16: every Papier series stays away from the attention orange (OKLab distance >= 9.5)", async () => {
+  const {oklabDistance} = await import("./stubs/oklab.mjs");
+  for (const mode of ["light", "dark"]) {
+    const c = THEMES[mode].colors;
+    for (let i = 1; i <= 8; i++) {
+      const d = oklabDistance(c["chart" + i], c.attention);
+      assert.ok(d >= 9.5, `${mode} chart${i} ${c["chart" + i]} at ${d.toFixed(1)} from attention`);
+    }
+    assert.ok(contrast(c.chart8, c.chrome) >= 3 && contrast(c.chart8, c.raised) >= 3, mode + " chart8 >= 3:1");
+  }
+});
