@@ -448,15 +448,16 @@ export function metricsParts(m, short = false) {
 
 /**
  * Papier top bar compaction (charter « Bandeau » and layout rule: when space runs out, compact the
- * margins, then the expanded name and the secondary labels; attention and the column buttons stay).
+ * margins, then the secondary labels; attention and the column buttons stay). The bar shows the logo
+ * only (mission 2026-12-19-amw-topbar-name): no expanded name, and the PD-17 credit sits in the bottom
+ * status bar (tp-status); the wordmark keeps both in its accessible name and tooltip.
  * Width thresholds of the bar, measured with the vendored fonts on the fixture strings: the full bar
- * needs about 1,180 px. Tiers: 0 full, with the identity credit (PD-17); 1 margins 8 px and the credit
- * dropped (it stays in the wordmark's accessible name and tooltip); 2 + expanded name hidden (the wordmark keeps the
- * full accessible name); 3 + short counter labels. At every tier the session text truncates with an
- * ellipsis and the counters clip last, so the right column button never leaves the window. Nothing
- * persisted is hidden: the counters option keeps its effect at every width.
+ * needs about 875 px, about 840 px with 8 px margins. Tiers: 0 full; 1 margins 8 px; 2 + short counter
+ * labels. At every tier the session text truncates with an ellipsis and the counters clip last, so the
+ * right column button never leaves the window. Nothing persisted is hidden: the counters option keeps
+ * its effect at every width.
  */
-export const BAR_TIERS = [1200, 1100, 960];
+export const BAR_TIERS = [920, 880];
 export function barTier(width) {
   if (!(width > 0)) return 0;
   return BAR_TIERS.filter(w => width < w).length;

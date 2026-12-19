@@ -11,7 +11,7 @@ Default layout since 2026-12-04: `tipunch-native`. `tipunch-mission` (diagram fu
 stays installed as fallback.
 
 ```
-┌ AMW │ AGENT MISSION WORKFLOW  pilote t2 · space  ATTENTION · N  n ouvertes · n bloquée · workers · n terminées ┐
+┌ AMW │ pilote t2 · space  ATTENTION · N  n ouvertes · n bloquée · workers · n terminées ┐
 │ Spaces          │ tabs + active terminal (JetBrains Mono 14)        │ 05 — CONTEXTE  selected mission │
 │ 04 — MISSIONS   │                                                   │ Files/Changes folder · ← pilote │
 │ project         │                                                   ├─────────────────────────────────┤
@@ -27,7 +27,7 @@ stays installed as fallback.
 `tipunch-mission` (fallback):
 
 ```
-┌ AMW │ AGENT MISSION WORKFLOW ───────────────────────────────────────────────────┐
+┌ AMW │ ──────────────────────────────────────────────────────────────────────────┐
 │ Spaces       │ 02 — ATTENTION  n waiting · p projects     │ 03 — VALIDATION     │
 │ 01 — ÉQUIPE  │ Décision  project · mission · question     │ n criteria · n OK   │
 │ Pilote · 1   │ … one line per item, scrolls (200 px)      │ À faire / Tout      │
@@ -43,6 +43,7 @@ stays installed as fallback.
 |---|---|
 | `layouts/tipunch-mission.json` | the previous layout, kept as fallback (Papier themes, Space Grotesk UI, JetBrains Mono 14 terminals) |
 | `themes/` | `papier-light`, `papier-dark` (the AMW look) and `tipunch-ink` (the historical look); see « Appearance » |
+| `mods/tp-status` | bottom status bar: Herdr's shipped `workspace-status` cloned (Apache-2.0, `LICENSE-Herdr.txt`; Herdr's mods are read-only), plus the « by TiPunch Labs » credit at its end under Papier; under `tipunch-ink` it renders the shipped bar as is |
 | `mods/tp-brand` | top bar and the AMW palette entries (S4, one listener): identity from `brand.js` (AMW wordmark and Pli in `logo/`; the historical TiPunch Labs logo for `tipunch-ink`), the Papier and Space Grotesk fonts (OFL) in `fonts/`, collapse buttons for the left and right columns (Lucide icons, ISC) |
 | `mods/tp-team` | 01 — Équipe: agents grouped by `amw.role`; click a card to focus its terminal |
 | `mods/tp-decision` | 02 — Attention: everything waiting for the owner, all active missions (focused first); click a line to open the pilot or the blocked agent |
@@ -75,8 +76,8 @@ herdr-app do layout.switch --name tipunch-native    # or tipunch-mission (previo
 
 ## Appearance: Papier Light and Papier Dark
 
-Both layouts use the AMW identity (Pli + MW, « Agent Mission Workflow », with the credit
-« by TiPunch Labs » after the expanded name: PD-17) in two themes,
+Both layouts use the AMW identity (Pli + MW, « Agent Mission Workflow », credit « by TiPunch Labs »:
+PD-17) in two themes,
 `papier-light` and `papier-dark` (`themes/`, installed by `install.sh`). The historical look
 stays available as the theme `tipunch-ink`, pixel-identical to the previous version.
 
@@ -117,10 +118,14 @@ stays available as the theme `tipunch-ink`, pixel-identical to the previous vers
 - **Keyboard.** Under Papier every AMW control declares a 2 px focus ring, but AMW adds no tab
   stop yet: keyboard reachability of the panels is a follow-up (PD-14). The column shortcuts
   below are unchanged.
-- **Narrow windows.** The Papier top bar compacts by width: the credit and the margins first,
-  then the expanded name (the wordmark keeps the full accessible name), then short counter labels (the credit stays in the wordmark's tooltip and accessible
-  name); the session text truncates with « … » and the counters clip last. The attention control and both column
-  buttons always stay in the window. No stored option is hidden.
+- **Logo only, credit below.** The Papier top bar shows the AMW wordmark without the expanded name
+  (mission 2026-12-19-amw-topbar-name); the wordmark's accessible name and tooltip keep « AMW — Agent
+  Mission Workflow, by TiPunch Labs ». The credit « by TiPunch Labs » closes the bottom status bar
+  (`tp-status`, after the « commands » hint), in the charter metadata type (PD-17a), secondary role.
+  `tipunch-ink` shows neither change.
+- **Narrow windows.** The Papier top bar compacts by width: the margins first (below 920 px), then
+  short counter labels (below 880 px); the session text truncates with « … » and the counters clip
+  last. The attention control and both column buttons always stay in the window. No stored option is hidden.
 
 ## The native layout (tipunch-native)
 
@@ -133,7 +138,7 @@ a followed mission among the 10 most recently closed is shown in zone 02 as « M
 · done » instead of « … absente … (close ou non publiée) » (payload `closed`).
 
 ```
-┌ ◧ AMW │ AGENT MISSION WORKFLOW  pilote t2 · space  ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
+┌ ◧ AMW │ pilote t2 · space  ATTENTION · n  n ouvertes · n bloquée · w/n workers actifs · n terminées ◨ ┐
 │ Spaces        │ 02 — ATTENTION (hidden by default)      │ 05 — CONTEXTE mission · folder line    │
 │ 04 — MISSIONS │ tabs + pilot terminal                   │ Validation | Files | Changes | Report  │
 │ 01 — ÉQUIPE   │                                         │ (native files / changes, bare)         │

@@ -7,7 +7,8 @@ function el() {
   const proxy = new Proxy(node, {
     get: (o, k) => k === "kids" ? o.kids : k === "then" ? undefined
       : k === "child" ? c => (o.kids.push(c), proxy) : k === "children" ? cs => (o.kids.push(...cs), proxy)
-      : k === "text_color" ? c => (o.color = c, proxy) : k === "color" ? o.color : () => proxy,
+      : k === "text_color" ? c => (o.color = c, proxy) : k === "color" ? o.color
+      : k === "when" ? (c, f) => (c ? f(proxy) : proxy) : () => proxy,
   });
   return proxy;
 }
@@ -37,6 +38,8 @@ export const settings = () => state.settings;
 export const image = el, svg = el;
 export const layout = () => ({id: "root", children: []}), layoutOptions = () => ({});
 export const run = () => null, notify = () => null, setShared = () => null;
+// tp-status (clone of the shipped workspace-status): key bindings and the window's platform.
+export const keys = () => [], window = () => null;
 // L3: what the dialog mods (tp-attention, tp-stats) import, so their render runs under the stubs.
 export const PathBuilder = new Proxy({}, {get: () => () => PathBuilder});
 export const Background = new Proxy({}, {get: () => () => Background});

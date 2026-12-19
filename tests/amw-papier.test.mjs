@@ -220,7 +220,7 @@ function bar(themeName, dark, native = true) {
 test("tp-brand renders the identity of the active theme (native and classic layouts)", () => {
   for (const dark of [true, false]) {
     const papier = bar(dark ? "papier-dark" : "papier-light", dark);
-    assert.ok(papier.includes("AGENT MISSION WORKFLOW"), papier.join("|"));
+    assert.ok(!papier.includes("AGENT MISSION WORKFLOW") && !papier.includes("by TiPunch Labs"), "logo only: " + papier.join("|"));
     assert.ok(!papier.includes("TiPunch Labs"));
     assert.ok(papier.some(s => s.startsWith("ATTENTION")));
   }
@@ -228,7 +228,8 @@ test("tp-brand renders the identity of the active theme (native and classic layo
   for (const s of ["TiPunch Labs", "/", "AMW"]) assert.ok(ink.includes(s), s);
   const classic = bar("tipunch-ink", true, false);
   for (const s of ["TiPunch Labs", "/", "Herdr"]) assert.ok(classic.includes(s), s);
-  assert.ok(bar("papier-light", false, false).includes("AGENT MISSION WORKFLOW"));
+  const classicPapier = bar("papier-light", false, false);
+  assert.ok(!classicPapier.includes("AGENT MISSION WORKFLOW") && !classicPapier.includes("by TiPunch Labs"), classicPapier.join("|"));
   stubs.state.settings = {theme: "papier-dark", dark: true};
   stubs.state.props = {native: true};
 });
@@ -340,7 +341,7 @@ const amw = await import("../herdr-app/shared/amw.js");
 
 test("Codex F1: the Papier top bar compacts by width; attention and both column buttons always stay", () => {
   const {barTier, BAR_TIERS} = amw;
-  assert.deepEqual([barTier(0), barTier(1280), barTier(1199), barTier(1099), barTier(959), barTier(600)], [0, 0, 1, 2, 3, 3]);
+  assert.deepEqual([barTier(0), barTier(1280), barTier(920), barTier(919), barTier(880), barTier(879), barTier(600)], [0, 0, 0, 1, 1, 2, 2]);
   assert.deepEqual(BAR_TIERS, [...BAR_TIERS].sort((a, b) => b - a), "thresholds descend");
   const data = {missions: {}, attention: [{kind: "decision", id: "D-1", mission: "x/m", text: "q?"}]};
   const at = (themeName, width) => {
@@ -351,10 +352,11 @@ test("Codex F1: the Papier top bar compacts by width; attention and both column 
     b.state = {key: JSON.stringify(["", ""]), data};
     return stubs.texts(b.render(undefined));
   };
-  const wide = at("papier-dark", 1280), mid = at("papier-dark", 1050), narrow = at("papier-dark", 700);
-  assert.ok(wide.includes("AGENT MISSION WORKFLOW") && wide.some(s => s.endsWith("ouvertes")), wide.join("|"));
-  assert.ok(!mid.includes("AGENT MISSION WORKFLOW") && mid.some(s => s.endsWith("ouvertes")), "tier 2: name compacted, labels full");
-  assert.ok(!narrow.includes("AGENT MISSION WORKFLOW") && narrow.some(s => s.endsWith(" ouv.")) && !narrow.some(s => s.endsWith("ouvertes")), narrow.join("|"));
+  const wide = at("papier-dark", 1280), mid = at("papier-dark", 900), narrow = at("papier-dark", 700);
+  for (const v of [wide, mid, narrow]) assert.ok(!v.includes("AGENT MISSION WORKFLOW"), "logo only at every width");
+  assert.ok(wide.some(s => s.endsWith("ouvertes")), wide.join("|"));
+  assert.ok(mid.some(s => s.endsWith("ouvertes")), "tier 1: margins compacted, labels full");
+  assert.ok(narrow.some(s => s.endsWith(" ouv.")) && !narrow.some(s => s.endsWith("ouvertes")), narrow.join("|"));
   for (const v of [wide, mid, narrow]) assert.ok(v.some(s => s.startsWith("ATTENTION · 1")), "attention control at every width");
   const ink = at("tipunch-ink", 700);
   assert.ok(ink.some(s => s.endsWith("ouvertes")), "historical: no compaction");
@@ -427,11 +429,13 @@ test("PD-16: every Papier series stays away from the attention orange (OKLab dis
   }
 });
 
-test("PD-17: « by TiPunch Labs » after the expanded name, first to drop, kept in the wordmark's name", () => {
+test("PD-17 (revision 2026-12-19): logo-only top bar; « by TiPunch Labs » closes the bottom status bar under Papier", async () => {
   const p = BRAND.identities.papier;
   assert.equal(p.credit, "by TiPunch Labs");
-  assert.ok(p.accessible.includes(p.credit), "accessible name keeps the credit");
+  assert.equal(p.name, "Agent Mission Workflow", "the name stays as data");
+  assert.ok(p.accessible.includes(p.name) && p.accessible.includes(p.credit), "accessible name keeps the name and the credit");
   assert.equal(BRAND.identities.tipunch.credit, undefined, "historical identity has no credit");
+  const {default: Status} = await import("../herdr-app/mods/tp-status/main.js");
   const at = (themeName, width) => {
     stubs.state.settings = {theme: themeName, dark: themeName !== "papier-light"};
     stubs.state.props = {native: true};
@@ -439,20 +443,34 @@ test("PD-17: « by TiPunch Labs » after the expanded name, first to drop, kept 
     b.barW = width;
     return stubs.texts(b.render(undefined));
   };
+  const status = themeName => {
+    stubs.state.settings = {theme: themeName, dark: themeName !== "papier-light"};
+    return stubs.texts(new Status().render());
+  };
   for (const name of ["papier-dark", "papier-light"]) {
-    const wide = at(name, 1280);
-    const i = wide.indexOf("AGENT MISSION WORKFLOW");
-    assert.ok(i >= 0 && wide[i + 1] === "by TiPunch Labs", wide.join("|"));
-    const t1 = at(name, 1150);
-    assert.ok(t1.includes("AGENT MISSION WORKFLOW") && !t1.includes("by TiPunch Labs"), "tier 1: credit dropped before the name");
-    assert.ok(!at(name, 900).includes("by TiPunch Labs"));
+    for (const w of [1280, 900, 700]) {
+      const top = at(name, w);
+      assert.ok(!top.includes("AGENT MISSION WORKFLOW") && !top.includes("by TiPunch Labs"), `${name} ${w}: ${top.join("|")}`);
+    }
+    const s = status(name);
+    assert.equal(s.at(-1), "by TiPunch Labs", s.join("|"));
+    assert.equal(s.at(-2), "commands", "after the palette hint");
   }
-  assert.ok(!at("tipunch-ink", 1280).includes("by TiPunch Labs"), "historical unchanged");
+  const ink = status("tipunch-ink");
+  assert.ok(!ink.includes("by TiPunch Labs") && ink.at(-1) === "commands", "historical: the shipped bar as is");
+  assert.ok(!at("tipunch-ink", 1280).includes("by TiPunch Labs"), "historical top bar unchanged");
   stubs.state.settings = {theme: "papier-dark", dark: true};
-  assert.match(src("herdr-app/mods/tp-brand/main.js"), /return idt\.credit \? el\.tooltip\(idt\.accessible \|\| idt\.name\) : el;/);
-  assert.ok(!/TiPunch Labs/.test(src("herdr-app/mods/tp-brand/main.js")), "the credit text lives in brand.js only");
+  const brandSrc = src("herdr-app/mods/tp-brand/main.js"), statusSrc = src("herdr-app/mods/tp-status/main.js");
+  assert.match(brandSrc, /return idt\.credit \? el\.tooltip\(idt\.accessible \|\| idt\.name\) : el;/);
+  assert.ok(!/idt\.name\.toLocaleUpperCase|text\(idt\.credit/.test(brandSrc), "the top bar draws neither the name nor the credit");
+  for (const code of [brandSrc, statusSrc]) assert.ok(!/TiPunch Labs/.test(code.replace(/\/\*[\s\S]*?\*\//g, "")), "the credit text lives in brand.js only");
+  for (const l of ["tipunch-native", "tipunch-mission"]) {
+    const json = src(`herdr-app/layouts/${l}.json`);
+    assert.ok(json.includes('"mod": "tp-status"') && !json.includes('"mod": "workspace-status"'), l);
+  }
+  assert.match(src("herdr-app/install.sh"), /cp "\$src\/mods\/tp-brand\/brand\.js" "\$m\/brand\.js"/, "brand.js staged into tp-status");
   // PD-17a: the charter metadata type, through the shared type map.
-  assert.match(src("herdr-app/mods/tp-brand/main.js"), /metadata\(text\(idt\.credit, 13, role\(t, "secondary"\)\), type\)\.mt\(6\)/);
+  assert.match(statusSrc, /metadata\(div\(\)\.flex_none\(\)\.text_color\(role\(t, "secondary"\)\)\.child\(credit\), typeFor\(theme_\)\)/);
   const calls = [];
   const el = new Proxy({}, {get: (_, k) => (...a) => (calls.push([k, ...a]), el)});
   amw.metadata(el, amw.TYPE.papier);
