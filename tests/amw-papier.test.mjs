@@ -452,7 +452,7 @@ test("PD-17: « by TiPunch Labs » after the expanded name, first to drop, kept 
   assert.match(src("herdr-app/mods/tp-brand/main.js"), /return idt\.credit \? el\.tooltip\(idt\.accessible \|\| idt\.name\) : el;/);
   assert.ok(!/TiPunch Labs/.test(src("herdr-app/mods/tp-brand/main.js")), "the credit text lives in brand.js only");
   // PD-17a: the charter metadata type, through the shared type map.
-  assert.match(src("herdr-app/mods/tp-brand/main.js"), /metadata\(text\(idt\.credit, 13, role\(t, "secondary"\)\), type\)\.mb\(6\)/);
+  assert.match(src("herdr-app/mods/tp-brand/main.js"), /metadata\(text\(idt\.credit, 13, role\(t, "secondary"\)\), type\)\.mt\(6\)/);
   const calls = [];
   const el = new Proxy({}, {get: (_, k) => (...a) => (calls.push([k, ...a]), el)});
   amw.metadata(el, amw.TYPE.papier);
