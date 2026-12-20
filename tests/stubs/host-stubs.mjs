@@ -39,8 +39,8 @@ export const image = el, svg = el;
 export const layout = () => state.layout || {id: "root", children: []}, layoutOptions = () => ({});
 // state.runs: when an array, every run(name, args) is recorded (sidebar resize tests).
 export const run = (name, args) => (state.runs?.push([name, args]), null), notify = () => null, setShared = () => null;
-// tp-team render (2026-12-19-amw-sidebar-collapse).
-export const setAgentOrder = () => null;
+// tp-team and tp-context renders (2026-12-19-amw-sidebar-collapse).
+export const setAgentOrder = () => null, panes = () => [], focused = () => null, home = () => "";
 // L3: what the dialog mods (tp-attention, tp-stats) import, so their render runs under the stubs.
 export const PathBuilder = new Proxy({}, {get: () => () => PathBuilder});
 export const Background = new Proxy({}, {get: () => () => Background});

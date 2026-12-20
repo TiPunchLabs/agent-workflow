@@ -1485,13 +1485,16 @@ export function logoFor(identity, dark, available) {
 }
 
 /*
- * Collapsible sections of the left column (mission 2026-12-19-amw-sidebar-collapse): 04 — Missions
- * (block `missions`) and 01 — Équipe (block `agents`). The state is UI state in shared(): it
+ * Collapsible sections (mission 2026-12-19-amw-sidebar-collapse): 04 — Missions (block `missions`)
+ * and 01 — Équipe (block `agents`) in the left column, 05 — Contexte (block `context-head`, S2)
+ * above the context stack. The state is UI state in shared(): it
  * survives restarts (shared.json) and holds for every layout. Sizes follow it through the native
  * layout.resize; a size alone cannot tell a collapsed section from a small dragged one.
  */
 export const COLLAPSED_KEY = "amw.collapsed";
-export const SECTIONS = {missions: "04 — MISSIONS", agents: "01 — ÉQUIPE"};
+export const SECTIONS = {missions: "04 — MISSIONS", agents: "01 — ÉQUIPE", "context-head": "05 — CONTEXTE"};
+/** Expanded height of the 05 block: the size tipunch-native.json gives `context-head`. */
+export const CONTEXT_PX = 146;
 
 /** Whether section `id` is collapsed in the shared value; anything malformed reads as expanded. */
 export function collapsedOf(value, id) {
@@ -1526,6 +1529,11 @@ export function missionsSize(value, type, fit) {
 /** Wanted size of the 01 block: its heading when collapsed, otherwise the rest of the column. */
 export function teamSize(value, type) {
   return collapsedOf(value, "agents") ? {px: collapsedPx(type)} : {weight: 1};
+}
+
+/** Wanted size of the 05 block: its heading when collapsed, else its fixed height; the stack below takes the rest. */
+export function contextSize(value, type) {
+  return {px: collapsedOf(value, "context-head") ? collapsedPx(type) : CONTEXT_PX};
 }
 
 /** Whether a layout node already has size `want` (px within 4; no size counts as weight 1). */
@@ -1581,24 +1589,27 @@ export function teamSummary(members) {
 
 /**
  * Clickable heading of a collapsible section: chevron, title and, collapsed, the summary on the
- * same line (truncated when narrow). `ui` = {div, h_flex}; `summary` = {text, attention} or null
- * (no data yet: nothing rather than « 0 »). The caller adds siblings (« ← pilote ») to the returned
- * row, outside the click target.
+ * same line (truncated when narrow). `ui` = {div, h_flex}; `summary` = {text, attention, color?}
+ * or null (no data yet: nothing rather than « 0 »); `always`: the summary also shows expanded
+ * (05, whose heading line already is its summary); `bold` false keeps a regular-weight title
+ * (05's historical heading). The caller adds siblings (« ← pilote ») to the returned row,
+ * outside the click target.
  */
-export function sectionHead(ui, t, type, {id, collapsed, summary, onToggle}) {
+export function sectionHead(ui, t, type, {id, collapsed, summary, onToggle, always = false, bold = true}) {
   const title = SECTIONS[id];
-  const label = panelTitle(typeset(ui.div().font_semibold().text_size(12).text_color(t.foreground), type, "group"), type)
+  const text = ui.div().text_size(12).text_color(t.foreground);
+  const label = panelTitle(typeset(bold ? text.font_semibold() : text, type, "group"), type)
     .flex_none().child(title);
   const target = control(ui.h_flex(), t, type).id("toggle-" + id).flex_1().min_w_0().gap(5).items_center()
     .cursor_pointer().role("button").on_click(onToggle)
     .child(ui.div().flex_none().w(12).text_size(12).text_color(t.muted).child(collapsed ? "▸" : "▾"))
     .child(label);
-  const full = (collapsed ? "Déplier " : "Replier ") + title + (collapsed && summary ? " : " + summary.text : "");
+  const full = (collapsed ? "Déplier " : "Replier ") + title + ((collapsed || always) && summary ? " : " + summary.text : "");
   // The whole summary stays readable where a narrow column truncates it (Papier title at 232 px).
   target.accessibility_label(full).tooltip(full);
-  if (collapsed && summary) {
+  if ((collapsed || always) && summary) {
     target.child(ui.div().min_w_0().truncate().text_size(11)
-      .text_color(summary.attention ? role(t, "attentionText") : t.muted).child(summary.text));
+      .text_color(summary.attention ? role(t, "attentionText") : summary.color || t.muted).child(summary.text));
   }
   return ui.h_flex().flex_none().gap(8).items_center().child(target);
 }

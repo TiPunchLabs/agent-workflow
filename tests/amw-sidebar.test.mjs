@@ -9,9 +9,10 @@ register("./stubs/host-loader.mjs", import.meta.url);
 const stubs = await import("./stubs/host-stubs.mjs");
 const amw = await import("../herdr-app/shared/amw.js");
 const {COLLAPSED_KEY, collapsedOf, toggleCollapsed, collapsedPx, missionsSize, teamSize, sizeMatches, resizeStep,
-  missionsSummary, teamSummary, sectionHead, missionList, attentionView, TYPE, PANEL_TITLE} = amw;
+  missionsSummary, teamSummary, sectionHead, missionList, attentionView, TYPE, PANEL_TITLE, contextSize, CONTEXT_PX} = amw;
 const {default: Missions} = await import("../herdr-app/mods/tp-missions/main.js");
 const {default: Team} = await import("../herdr-app/mods/tp-team/main.js");
+const {default: Context} = await import("../herdr-app/mods/tp-context/main.js");
 
 const json = rel => JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8"));
 const FIT = {min: 120, max: 420};
@@ -172,4 +173,64 @@ test("collapsed renders: 04 and 01 show their heading only, expanded ones keep t
   m.close();
   delete stubs.state.shared[COLLAPSED_KEY];
   stubs.state.settings = {theme: "papier-dark", dark: true};
+});
+
+/*
+ * S2 (revision 2026-12-20): 05 — Contexte (block `context-head`) collapses the same way; the
+ * `context` stack below has no size and takes the freed height.
+ */
+test("S2 sizes: 05 keeps its layout height expanded, its heading height collapsed", () => {
+  const layout = json("../herdr-app/layouts/tipunch-native.json");
+  const find = n => n.id === "context-head" ? n : (n.children || []).map(find).find(Boolean);
+  const head = find(layout), stack = layout.children[1].children[2].children.find(n => n.id === "context");
+  assert.equal(head.size.px, CONTEXT_PX, "CONTEXT_PX is the layout's own size");
+  assert.equal(stack.size, undefined, "the stack takes the rest");
+  assert.deepEqual(contextSize({}, TYPE.papier), {px: 146});
+  assert.deepEqual(contextSize({"context-head": true}, TYPE.papier), {px: collapsedPx(TYPE.papier)});
+  assert.deepEqual(contextSize({"context-head": true}, null), {px: 38});
+  assert.deepEqual(contextSize({missions: true, agents: true}, null), {px: 146}, "R3: independent of 04/01");
+  assert.deepEqual(toggleCollapsed({missions: true}, "context-head"), {missions: true, "context-head": true});
+});
+
+test("S2 sectionHead: 05 keeps its heading line expanded and collapsed, regular-weight title, dim colour", () => {
+  const sum = {text: "homelab · en cours · suivie", color: "dim"};
+  for (const collapsed of [false, true]) {
+    const row = sectionHead(ui, t, null, {id: "context-head", collapsed, summary: sum, always: true, bold: false, onToggle() {}});
+    assert.deepEqual(textsOf(row), [collapsed ? "▸" : "▾", "05 — CONTEXTE", sum.text]);
+    const calls = target(row).calls;
+    assert.ok(calls.some(c => c[0] === "accessibility_label" && c[1] === (collapsed ? "Déplier" : "Replier") + " 05 — CONTEXTE : " + sum.text));
+    const [label, summary] = target(row).kids.slice(1);
+    assert.ok(!label.calls.some(c => c[0] === "font_semibold"), "historical regular weight");
+    assert.ok(summary.calls.some(c => c[0] === "text_color" && c[1] === "dim"));
+  }
+  const bold = sectionHead(ui, t, null, {id: "missions", collapsed: false, summary: null, onToggle() {}});
+  assert.ok(target(bold).kids[1].calls.some(c => c[0] === "font_semibold"), "04/01 unchanged");
+});
+
+test("S2 transitions: collapse 05, external resize reconciled, restart collapsed then expand to 146", () => {
+  stubs.state.settings = {theme: "papier-dark", dark: true};
+  stubs.state.runs = [];
+  const cx = {spawn: fn => fn.length === 0 ? fn() : null, notify() {}};
+  const tree = px => ({id: "root", children: [{id: "validation", children: [{id: "context-head", size: {px}}, {id: "context"}]}]});
+  stubs.state.layout = tree(146);
+  stubs.state.shared[COLLAPSED_KEY] = {"context-head": true};
+  const c = new Context(); c.init({}, cx);
+  assert.deepEqual(stubs.texts(c.render(cx)), ["▸", "05 — CONTEXTE"], "collapsed: heading only");
+  assert.deepEqual(stubs.state.runs, [["layout.resize", {id: "context-head", px: 46}]]);
+  stubs.state.layout = tree(46);
+  c.render(cx);
+  assert.equal(stubs.state.runs.length, 1, "taken: nothing more");
+  stubs.state.layout = tree(146);
+  c.render(cx);
+  assert.deepEqual(stubs.state.runs[1], ["layout.resize", {id: "context-head", px: 46}], "external reset reconciled");
+  // Restart: a fresh copy starts collapsed at 46 px, then the heading is clicked open.
+  stubs.state.layout = tree(46);
+  const fresh = new Context(); fresh.init({}, cx);
+  fresh.render(cx);
+  assert.equal(stubs.state.runs.length, 2);
+  stubs.state.shared[COLLAPSED_KEY] = {"context-head": false};
+  assert.deepEqual(stubs.texts(fresh.render(cx)).slice(0, 2), ["▾", "05 — CONTEXTE"]);
+  assert.deepEqual(stubs.state.runs[2], ["layout.resize", {id: "context-head", px: 146}]);
+  c.close(); fresh.close();
+  delete stubs.state.runs; delete stubs.state.layout; delete stubs.state.shared[COLLAPSED_KEY];
 });

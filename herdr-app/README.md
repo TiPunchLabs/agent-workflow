@@ -49,7 +49,7 @@ stays installed as fallback.
 | `mods/tp-evidence` | 03 — Validation: criteria of every active mission (focused first) |
 | `layouts/tipunch-native.json` | the default layout (S2–S4): header counters, mission list, mission context column with tabs; see « The native layout » |
 | `mods/tp-missions` | 04 — Missions (tipunch-native): open missions by project; a click selects the mission the panels show; click the heading to collapse it |
-| `mods/tp-context` | 05 — Contexte (tipunch-native): selected mission, the folder Files/Changes show, mismatch line and « Voir l'exécuteur » |
+| `mods/tp-context` | 05 — Contexte (tipunch-native): selected mission, the folder Files/Changes show, mismatch line and « Voir l'exécuteur »; click the heading to collapse it |
 | `mods/tp-tabs` | tab strip of the context stack (Validation, Files, Changes, Report) |
 | `mods/tp-attention` | Attention Center (S3): a dialog opened from the header count or a toast; every waiting item by project and mission, decision detail, navigation; records nothing; « Détacher ↗ » opens it in its own OS window (read-only, « Rattacher » brings it back) |
 | `mods/tp-stats` | Statistics (S4): a dialog opened from the palette or the header counters; renders the published `stats` block, read-only; « Détacher ↗ » opens it in its own OS window |
@@ -157,6 +157,10 @@ a followed mission among the 10 most recently closed is shown in zone 02 as « M
   state (`amw.collapsed` with `setShared`, kept across restarts). Sizes follow it through Herdr's
   `layout.resize`, so dragging the divider between the two sections is overridden at the next
   click or restart.
+  05 — Contexte (tipunch-native, right column) collapses the same way. Its heading line
+  (« project · status · suivie/sélection ») stays visible and serves as the summary, and the
+  Validation / Files / Changes / Report tabs below take the freed height. Expanded, it keeps its
+  146 px.
 - **Files and Changes are Herdr's own panels.** They show the folder of the focused terminal,
   not the selected mission. 05 — Contexte always names that folder and compares it with the
   mission's worktree or project path (`missions[].worktree`, `projects[].path` in `.amw-herdr.json`): on a mismatch it says so and offers « Voir l'exécuteur »,
