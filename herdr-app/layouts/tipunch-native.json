@@ -65,7 +65,7 @@
               "size": {
                 "weight": 1
               },
-              "min": 120
+              "min": 38
             },
             {
               "id": "agents",
@@ -79,7 +79,7 @@
               "size": {
                 "weight": 1
               },
-              "min": 120
+              "min": 38
             }
           ],
           "size": {

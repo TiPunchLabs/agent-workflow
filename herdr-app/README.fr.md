@@ -44,11 +44,11 @@ reste installé comme repli.
 | `layouts/tipunch-mission.json` | le layout précédent, gardé comme repli (thèmes Papier, interface Space Grotesk, terminaux JetBrains Mono 14) |
 | `themes/` | `papier-light`, `papier-dark` (l'aspect AMW) et `tipunch-ink` (l'aspect historique) ; voir « Apparence » |
 | `mods/tp-brand` | barre du haut et entrées AMW de la palette (S4, un seul écouteur) : identité tirée de `brand.js` (mot-symbole AMW et Pli dans `logo/` ; l'ancien logo TiPunch Labs pour `tipunch-ink`), polices Papier et Space Grotesk (OFL) dans `fonts/`, boutons pour replier les colonnes de gauche et de droite (icônes Lucide, ISC) |
-| `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal |
+| `mods/tp-team` | 01 — Équipe : agents groupés par `amw.role` ; un clic sur une carte affiche son terminal ; un clic sur le titre la replie |
 | `mods/tp-decision` | 02 — Attention : tout ce qui attend le propriétaire, toutes missions actives (mission suivie d'abord) ; un clic sur une ligne ouvre le pilote ou l'agent bloqué |
 | `mods/tp-evidence` | 03 — Validation : critères de toutes les missions actives (mission suivie d'abord) |
 | `layouts/tipunch-native.json` | le layout par défaut (S2–S4) : compteurs dans l'en-tête, liste des missions, colonne de contexte à onglets ; voir « Le layout natif » |
-| `mods/tp-missions` | 04 — Missions (tipunch-native) : missions ouvertes par projet ; un clic sélectionne la mission que montrent les panneaux |
+| `mods/tp-missions` | 04 — Missions (tipunch-native) : missions ouvertes par projet ; un clic sélectionne la mission que montrent les panneaux ; un clic sur le titre la replie |
 | `mods/tp-context` | 05 — Contexte (tipunch-native) : mission sélectionnée, dossier montré par Files/Changes, ligne d'écart et « Voir l'exécuteur » |
 | `mods/tp-tabs` | bande d'onglets de la pile de contexte (Validation, Files, Changes, Report) |
 | `mods/tp-attention` | centre d'attention (S3) : dialogue ouvert depuis le compteur de l'en-tête ou un toast ; tout ce qui attend, par projet et mission, détail de décision, navigation ; n'enregistre rien ; « Détacher ↗ » l'ouvre dans sa propre fenêtre du système (lecture seule, « Rattacher » la ramène) |
@@ -154,6 +154,15 @@ comme « Mission suivie : … · done » au lieu de « … absente … (close ou
   que l'`amw.mission` du pilote ne change pas ; après `bin/aw herdr focus <autre>`, ils suivent
   de nouveau le pilote. « ← pilote » (titre de 04 — Missions) l'efface. Sélectionner n'écrit
   jamais de label, de fichier ni le registre.
+- **Sections repliables.** Un clic sur le titre de 04 — Missions ou de 01 — Équipe (chevron ▾/▸)
+  la replie sur cette seule ligne, avec un résumé court : missions ouvertes et missions qui
+  attendent le propriétaire (« 4 · 3 en attente »), ou agents, ceux qui attendent une réponse et
+  ceux hors ligne (« 3 · 1 en attente · 2 hors ligne »). Le résumé est tronqué dans une colonne
+  étroite ; son infobulle le donne en entier. La hauteur libérée va à l'autre section ; les deux
+  repliées, le bas de la colonne reste vide. Les sections se replient indépendamment, dans les
+  deux layouts, et l'état est un état d'interface (`amw.collapsed` par `setShared`, conservé au
+  redémarrage). Les tailles le suivent par le `layout.resize` de Herdr : faire glisser le
+  séparateur entre les deux sections est annulé au clic ou au redémarrage suivant.
 - **Files et Changes sont les panneaux de Herdr.** Ils montrent le dossier du terminal qui a le
   focus, pas la mission sélectionnée. 05 — Contexte nomme toujours ce dossier et le compare au
   worktree de la mission ou au chemin du projet (`missions[].worktree`, `projects[].path` dans `.amw-herdr.json`) : en cas d'écart il le dit et propose « Voir

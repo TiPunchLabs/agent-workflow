@@ -1483,3 +1483,116 @@ export function logoFor(identity, dark, available) {
   }
   return {path: dark ? mark.dark : mark.light, w: Math.round(h * mark.ratio), h, symbol: false};
 }
+
+/*
+ * Collapsible sections of the left column (mission 2026-12-19-amw-sidebar-collapse): 04 — Missions
+ * (block `missions`) and 01 — Équipe (block `agents`). The state is UI state in shared(): it
+ * survives restarts (shared.json) and holds for every layout. Sizes follow it through the native
+ * layout.resize; a size alone cannot tell a collapsed section from a small dragged one.
+ */
+export const COLLAPSED_KEY = "amw.collapsed";
+export const SECTIONS = {missions: "04 — MISSIONS", agents: "01 — ÉQUIPE"};
+
+/** Whether section `id` is collapsed in the shared value; anything malformed reads as expanded. */
+export function collapsedOf(value, id) {
+  return !!(value && typeof value === "object" && value[id] === true);
+}
+
+/** The shared value after a click on the heading of section `id`; other sections keep their state. */
+export function toggleCollapsed(value, id) {
+  const base = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return {...base, [id]: !collapsedOf(base, id)};
+}
+
+/** Height of a collapsed section: its heading line and 10 px above and below. */
+export function collapsedPx(type) {
+  return 20 + (type?.title ? PANEL_TITLE.line : 18);
+}
+
+/**
+ * Wanted size of the 04 block: its heading when collapsed; the rest of the column while 01 is
+ * collapsed (no cap, H3); otherwise its list fitted between `fit.min` and `fit.max` (`fit.px`
+ * = list height + chrome). null while the list height is not known yet.
+ */
+export function missionsSize(value, type, fit) {
+  if (collapsedOf(value, "missions")) return {px: collapsedPx(type)};
+  if (collapsedOf(value, "agents")) return {weight: 1};
+  if (typeof fit?.px !== "number") return null;
+  return {px: Math.max(fit.min, Math.min(fit.max, Math.round(fit.px)))};
+}
+
+/** Wanted size of the 01 block: its heading when collapsed, otherwise the rest of the column. */
+export function teamSize(value, type) {
+  return collapsedOf(value, "agents") ? {px: collapsedPx(type)} : {weight: 1};
+}
+
+/** Whether a layout node already has size `want` (px within 4; no size counts as weight 1). */
+export function sizeMatches(node, want) {
+  const size = node?.size || {weight: 1};
+  if (want.px != null) return typeof size.px === "number" && Math.abs(size.px - want.px) <= 4;
+  return size.px == null && (size.weight ?? 1) === want.weight;
+}
+
+/** Finds a layout node by id. */
+export function findNode(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * The layout.resize args that bring block `id` to `want`, or null when nothing is to do: the block
+ * is absent from the shown layout, already at that size, or the same resize was already asked
+ * (`last` = the previous return value's key; no loop when a resize does not take).
+ */
+export function resizeFor(tree, id, want, last) {
+  const node = want && findNode(tree, id);
+  if (!node || sizeMatches(node, want)) return null;
+  const args = {id, ...want};
+  return JSON.stringify(args) === last ? null : args;
+}
+
+/** R2 summary of a collapsed 04: open missions, then missions with a waiting item (« 4 · 3 en attente »). */
+export function missionsSummary(list) {
+  const missions = (list?.groups || []).flatMap(g => g.missions);
+  const waiting = missions.filter(m => m.waiting).length;
+  return {text: String(missions.length) + (waiting ? " · " + waiting + " en attente" : ""), waiting};
+}
+
+/**
+ * R2 summary of a collapsed 01, every member counted (idle_workers hidden ones included): agents,
+ * then those waiting for an answer (blocked), then those offline (« 3 · 1 en attente · 2 hors ligne »).
+ */
+export function teamSummary(members) {
+  const all = members || [];
+  const waiting = all.filter(m => m.status === "blocked").length;
+  const offline = all.filter(m => m.status === "offline").length;
+  return {text: [String(all.length), waiting && waiting + " en attente", offline && offline + " hors ligne"].filter(Boolean).join(" · "), waiting};
+}
+
+/**
+ * Clickable heading of a collapsible section: chevron, title and, collapsed, the summary on the
+ * same line (truncated when narrow). `ui` = {div, h_flex}; `summary` = {text, attention} or null
+ * (no data yet: nothing rather than « 0 »). The caller adds siblings (« ← pilote ») to the returned
+ * row, outside the click target.
+ */
+export function sectionHead(ui, t, type, {id, collapsed, summary, onToggle}) {
+  const title = SECTIONS[id];
+  const label = panelTitle(typeset(ui.div().font_semibold().text_size(12).text_color(t.foreground), type, "group"), type)
+    .flex_none().child(title);
+  const target = control(ui.h_flex(), t, type).id("toggle-" + id).flex_1().min_w_0().gap(5).items_center()
+    .cursor_pointer().role("button").on_click(onToggle)
+    .child(ui.div().flex_none().w(12).text_size(12).text_color(t.muted).child(collapsed ? "▸" : "▾"))
+    .child(label);
+  const full = (collapsed ? "Déplier " : "Replier ") + title + (collapsed && summary ? " : " + summary.text : "");
+  // The whole summary stays readable where a narrow column truncates it (Papier title at 232 px).
+  target.accessibility_label(full).tooltip(full);
+  if (collapsed && summary) {
+    target.child(ui.div().min_w_0().truncate().text_size(11)
+      .text_color(summary.attention ? role(t, "attentionText") : t.muted).child(summary.text));
+  }
+  return ui.h_flex().flex_none().gap(8).items_center().child(target);
+}

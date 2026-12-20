@@ -44,11 +44,11 @@ stays installed as fallback.
 | `layouts/tipunch-mission.json` | the previous layout, kept as fallback (Papier themes, Space Grotesk UI, JetBrains Mono 14 terminals) |
 | `themes/` | `papier-light`, `papier-dark` (the AMW look) and `tipunch-ink` (the historical look); see « Appearance » |
 | `mods/tp-brand` | top bar and the AMW palette entries (S4, one listener): identity from `brand.js` (AMW wordmark and Pli in `logo/`; the historical TiPunch Labs logo for `tipunch-ink`), the Papier and Space Grotesk fonts (OFL) in `fonts/`, collapse buttons for the left and right columns (Lucide icons, ISC) |
-| `mods/tp-team` | 01 — Équipe: agents grouped by `amw.role`; click a card to focus its terminal |
+| `mods/tp-team` | 01 — Équipe: agents grouped by `amw.role`; click a card to focus its terminal; click the heading to collapse it |
 | `mods/tp-decision` | 02 — Attention: everything waiting for the owner, all active missions (focused first); click a line to open the pilot or the blocked agent |
 | `mods/tp-evidence` | 03 — Validation: criteria of every active mission (focused first) |
 | `layouts/tipunch-native.json` | the default layout (S2–S4): header counters, mission list, mission context column with tabs; see « The native layout » |
-| `mods/tp-missions` | 04 — Missions (tipunch-native): open missions by project; a click selects the mission the panels show |
+| `mods/tp-missions` | 04 — Missions (tipunch-native): open missions by project; a click selects the mission the panels show; click the heading to collapse it |
 | `mods/tp-context` | 05 — Contexte (tipunch-native): selected mission, the folder Files/Changes show, mismatch line and « Voir l'exécuteur » |
 | `mods/tp-tabs` | tab strip of the context stack (Validation, Files, Changes, Report) |
 | `mods/tp-attention` | Attention Center (S3): a dialog opened from the header count or a toast; every waiting item by project and mission, decision detail, navigation; records nothing; « Détacher ↗ » opens it in its own OS window (read-only, « Rattacher » brings it back) |
@@ -148,6 +148,15 @@ a followed mission among the 10 most recently closed is shown in zone 02 as « M
   `amw.mission` is unchanged; after `bin/aw herdr focus <other>` they follow the pilot again.
   « ← pilote » (04 — Missions heading) clears it. Selecting never writes a label, a file or the
   registry.
+- **Collapsible sections.** A click on the heading of 04 — Missions or 01 — Équipe (chevron ▾/▸)
+  collapses it to that one line, with a short summary: open missions and missions waiting for
+  the owner (« 4 · 3 en attente »), or agents, those waiting for an answer and those offline
+  (« 3 · 1 en attente · 2 hors ligne »). The summary is truncated in a narrow column; its tooltip
+  gives it whole. The freed height goes to the other section; with both collapsed, the bottom of
+  the column stays empty. Sections collapse independently, in both layouts, and the state is UI
+  state (`amw.collapsed` with `setShared`, kept across restarts). Sizes follow it through Herdr's
+  `layout.resize`, so dragging the divider between the two sections is overridden at the next
+  click or restart.
 - **Files and Changes are Herdr's own panels.** They show the folder of the focused terminal,
   not the selected mission. 05 — Contexte always names that folder and compares it with the
   mission's worktree or project path (`missions[].worktree`, `projects[].path` in `.amw-herdr.json`): on a mismatch it says so and offers « Voir l'exécuteur »,

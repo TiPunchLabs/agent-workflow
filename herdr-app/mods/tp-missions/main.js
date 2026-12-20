@@ -4,7 +4,8 @@ import {agents, spaces, terminals, readTextFile, theme, settings, shared, setSha
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, missionList, followData,
   role, typeFor, typeset, needsDecision, control,
-  selectedMission, selectionValue, SELECTED_KEY, MISSION_STATUS_TEXT, panelTitle, PANEL_TITLE} from "./amw.js";
+  selectedMission, selectionValue, SELECTED_KEY, MISSION_STATUS_TEXT, PANEL_TITLE,
+  COLLAPSED_KEY, collapsedOf, toggleCollapsed, missionsSize, resizeFor, missionsSummary, sectionHead} from "./amw.js";
 
 function current() {
   const space = spaces().find(s => s.active);
@@ -23,16 +24,6 @@ function line(value, size, color) {
  */
 // 04 block height = list height + heading and padding, between these bounds (px).
 const FIT_MIN = 120, FIT_MAX = 420, FIT_CHROME = 44;
-
-/** Finds a layout node by id. */
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
 
 export default class Missions extends View {
   init(_props, cx) {
@@ -67,16 +58,21 @@ export default class Missions extends View {
   }
 
   /**
-   * Sizes the 04 block to its list (visual review 1 F6): the rest of the column goes to 01 — Équipe.
-   * Runs from the list's on_size_change, a host event (layout.resize is a UI click, no data).
+   * Sizes the 04 block (layout.resize is a UI click, no data): to its list when both sections are
+   * expanded (visual review 1 F6), to its heading when collapsed, to the rest of the column while
+   * 01 is collapsed. The list height comes from its on_size_change and is kept, since a click on
+   * 01 or a restart does not re-measure it.
    */
   fit(height) {
+    if (typeof height === "number") this.listHeight = height;
+    const type = typeFor(settings().theme);
     // Papier: the heading is PANEL_TITLE.line tall instead of the 16 px of the 12 px heading.
-    const chrome = FIT_CHROME + (typeFor(settings().theme) ? PANEL_TITLE.line - 16 : 0);
-    const want = Math.max(FIT_MIN, Math.min(FIT_MAX, Math.round(height) + chrome));
-    const px = find(layout(), "missions")?.size?.px;
-    if (typeof px === "number" && Math.abs(px - want) <= 4) return;
-    run("layout.resize", {id: "missions", px: want});
+    const chrome = FIT_CHROME + (type ? PANEL_TITLE.line - 16 : 0);
+    const fit = this.listHeight == null ? null : {px: this.listHeight + chrome, min: FIT_MIN, max: FIT_MAX};
+    const args = resizeFor(layout(), "missions", missionsSize(shared(COLLAPSED_KEY), type, fit), this.resized);
+    if (!args) return;
+    this.resized = JSON.stringify(args);
+    run("layout.resize", args);
   }
 
   render(cx) {
@@ -85,18 +81,33 @@ export default class Missions extends View {
     const type = typeFor(settings().theme);
     // Heading outside the scroll area so it never scrolls under Spaces (visual review 1 F7).
     const ui = typeset(v_flex().size_full().bg(t.chrome).px(12).py(10).gap(6), type, "body");
+    const collapsed = collapsedOf(shared(COLLAPSED_KEY), "missions");
+    // Out of render: a click on 01 or a restart changes the wanted size without a new measure.
+    cx?.spawn(async () => this.fit());
     // gpui elements are added once: the heading row is built completely, then added (round 2:
     // adding the back link after ui.child(head) broke the view on the first click).
-    const head = h_flex().flex_none().gap(8).items_center().child(panelTitle(typeset(line("04 — MISSIONS", 12, t.foreground).font_semibold(), type, "group"), type).flex_none());
+    const heading = summary => sectionHead({div, h_flex}, t, type, {id: "missions", collapsed, summary,
+      onToggle: () => setShared(COLLAPSED_KEY, toggleCollapsed(shared(COLLAPSED_KEY), "missions"))});
     const {space, r, root} = current();
-    if (!space) return ui.child(head).child(line("Sélectionner un espace.", 13, t.muted));
-    const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
-    if (!state) return ui.child(head).child(line(root ? "Lecture…" : "Aucun pilote : pas de données.", 13, t.muted));
-    if (state.error) return ui.child(head).child(line(state.error, 12, role(t, "danger")));
+    const state = space && this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
+    if (!space || !state || state.error) {
+      const head = heading(null);
+      if (collapsed) return ui.child(head);
+      if (!space) return ui.child(head).child(line("Sélectionner un espace.", 13, t.muted));
+      if (!state) return ui.child(head).child(line(root ? "Lecture…" : "Aucun pilote : pas de données.", 13, t.muted));
+      return ui.child(head).child(line(state.error, 12, role(t, "danger")));
+    }
     const pilotMission = r?.mission || "";
     const sel = selectedMission(shared(SELECTED_KEY), pilotMission, state.data);
     const items = attentionView(state.data, sel.id, r ? r.members : []).items;
     const list = missionList(state.data, sel.id, items);
+    if (collapsed) {
+      const sum = missionsSummary(list);
+      const waiting = items.filter(i => list.groups.some(g => g.missions.some(m => m.waiting && m.id === i.mission)));
+      // Same ink rule as the « ● N en attente » markers (PD-9).
+      return ui.child(heading({text: sum.text, attention: sum.waiting > 0 && (!type || needsDecision(waiting))}));
+    }
+    const head = heading(null);
     // In the heading row, so selecting never shifts the list under the pointer.
     if (sel.source === "click") {
       head.child(div().flex_1()).child(control(div(), t, type).id("back-to-pilot").flex_none().text_size(12).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()

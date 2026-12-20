@@ -37,6 +37,8 @@ export const settings = () => state.settings;
 export const image = el, svg = el;
 export const layout = () => ({id: "root", children: []}), layoutOptions = () => ({});
 export const run = () => null, notify = () => null, setShared = () => null;
+// tp-team render (2026-12-19-amw-sidebar-collapse).
+export const setAgentOrder = () => null;
 // L3: what the dialog mods (tp-attention, tp-stats) import, so their render runs under the stubs.
 export const PathBuilder = new Proxy({}, {get: () => () => PathBuilder});
 export const Background = new Proxy({}, {get: () => () => Background});

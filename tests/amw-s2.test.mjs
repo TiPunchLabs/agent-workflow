@@ -216,11 +216,11 @@ function capabilityIssues(src) {
     for (const cap of WRITE_CAPS) if (new RegExp("\\b" + ns + "\\s*\\.\\s*" + cap + "\\b").test(code)) issues.push(`${ns}.${cap}`);
   }
   if (/"terminal\.(send|keys|type)|"(keys|send)"/.test(code)) issues.push("send/keys action");
-  for (const m of code.matchAll(/setShared\(([^,]+),/g)) if (!["SELECTED_KEY", "PICK_KEY", "w.key"].includes(m[1].trim())) issues.push("setShared " + m[1].trim());
+  for (const m of code.matchAll(/setShared\(([^,]+),/g)) if (!["SELECTED_KEY", "PICK_KEY", "COLLAPSED_KEY", "w.key"].includes(m[1].trim())) issues.push("setShared " + m[1].trim());
   return issues;
 }
 
-test("AC-23/AC-30 heuristic scan: tp-* mods and amw.js import no write capability, send no keys, share only the selection", () => {
+test("AC-23/AC-30 heuristic scan: tp-* mods and amw.js import no write capability, send no keys, share only the selection and UI state", () => {
   const dir = new URL("../herdr-app/mods/", import.meta.url);
   const files = readdirSync(dir).filter(n => n.startsWith("tp-")).map(n => new URL(n + "/main.js", dir));
   files.push(new URL("../herdr-app/shared/amw.js", import.meta.url));
@@ -229,6 +229,8 @@ test("AC-23/AC-30 heuristic scan: tp-* mods and amw.js import no write capabilit
   const amw = readFileSync(new URL("../herdr-app/shared/amw.js", import.meta.url), "utf8");
   assert.match(amw, /export const SELECTED_KEY = "amw\.selected";/);
   assert.match(amw, /export const PICK_KEY = "amw\.attention\.pick";/);
+  // Collapsed sections of the left column (2026-12-19-amw-sidebar-collapse): UI state only.
+  assert.match(amw, /export const COLLAPSED_KEY = "amw\.collapsed";/);
   // `w.key` comes only from selectMissionWrite() / pickDecisionWrite(), which return one of the two keys.
   assert.deepEqual([...amw.matchAll(/return \{key: (\w+),/g)].map(m => m[1]).sort(), ["PICK_KEY", "SELECTED_KEY"]);
 });
