@@ -372,10 +372,15 @@ test("Codex F1: the Papier top bar compacts by width; attention and both column 
 test("V-F1 (PD-15): the five AMW panel headings take the title kind under Papier, one shared size", () => {
   const {PANEL_TITLE, panelTitle, TYPE} = amw;
   assert.ok(PANEL_TITLE.size >= 22 && PANEL_TITLE.line > PANEL_TITLE.size);
-  for (const [mod, label] of [["tp-missions", "04 — MISSIONS"], ["tp-team", "01 — ÉQUIPE"], ["tp-context", "05 — CONTEXTE"],
-    ["tp-evidence", "03 — VALIDATION"], ["tp-decision", "02 — ATTENTION"]]) {
+  for (const [mod, label] of [["tp-context", "05 — CONTEXTE"], ["tp-evidence", "03 — VALIDATION"], ["tp-decision", "02 — ATTENTION"]]) {
     const s = src(`herdr-app/mods/${mod}/main.js`);
     assert.ok(s.includes(label) && new RegExp("panelTitle\\(typeset\\([^\\n]*" + label).test(s), mod);
+  }
+  // 04 and 01 draw their heading through the collapsible sectionHead (2026-12-19-amw-sidebar-collapse).
+  assert.deepEqual(amw.SECTIONS, {missions: "04 — MISSIONS", agents: "01 — ÉQUIPE"});
+  assert.match(src("herdr-app/shared/amw.js"), /const label = panelTitle\(typeset\([^\n]*"group"\), type\)/);
+  for (const [mod, id] of [["tp-missions", "missions"], ["tp-team", "agents"]]) {
+    assert.match(src(`herdr-app/mods/${mod}/main.js`), new RegExp("sectionHead\\([^\\n]*\\{id: \"" + id + "\""), mod);
   }
   const calls = [];
   const el = new Proxy({}, {get: (_, k) => (...a) => (calls.push([k, ...a]), el)});
@@ -384,7 +389,7 @@ test("V-F1 (PD-15): the five AMW panel headings take the title kind under Papier
   calls.length = 0;
   panelTitle(el, null);
   assert.equal(calls.length, 0, "historical unchanged");
-  assert.match(src("herdr-app/mods/tp-missions/main.js"), /FIT_CHROME \+ \(typeFor\(settings\(\)\.theme\) \? PANEL_TITLE\.line - 16 : 0\)/, "04 fit counts the taller heading");
+  assert.match(src("herdr-app/mods/tp-missions/main.js"), /FIT_CHROME \+ \(type \? PANEL_TITLE\.line - 16 : 0\)/, "04 fit counts the taller heading");
 });
 
 test("V-F2 and V-F5 (PD-15): current items wear the selected role, the active context tab is solid", () => {
