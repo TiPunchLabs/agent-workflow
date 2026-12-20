@@ -35,8 +35,10 @@ export const checking = () => true;
 state.settings = {theme: "papier-dark", dark: true};
 export const settings = () => state.settings;
 export const image = el, svg = el;
-export const layout = () => ({id: "root", children: []}), layoutOptions = () => ({});
-export const run = () => null, notify = () => null, setShared = () => null;
+// state.layout: the shown layout tree (sidebar resize tests); default an empty root.
+export const layout = () => state.layout || {id: "root", children: []}, layoutOptions = () => ({});
+// state.runs: when an array, every run(name, args) is recorded (sidebar resize tests).
+export const run = (name, args) => (state.runs?.push([name, args]), null), notify = () => null, setShared = () => null;
 // tp-team render (2026-12-19-amw-sidebar-collapse).
 export const setAgentOrder = () => null;
 // L3: what the dialog mods (tp-attention, tp-stats) import, so their render runs under the stubs.

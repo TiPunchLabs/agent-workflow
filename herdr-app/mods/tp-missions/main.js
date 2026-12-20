@@ -5,7 +5,7 @@ import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView, missionList, followData,
   role, typeFor, typeset, needsDecision, control,
   selectedMission, selectionValue, SELECTED_KEY, MISSION_STATUS_TEXT, PANEL_TITLE,
-  COLLAPSED_KEY, collapsedOf, toggleCollapsed, missionsSize, resizeFor, missionsSummary, sectionHead} from "./amw.js";
+  COLLAPSED_KEY, collapsedOf, toggleCollapsed, missionsSize, resizeStep, missionsSummary, sectionHead} from "./amw.js";
 
 function current() {
   const space = spaces().find(s => s.active);
@@ -61,18 +61,17 @@ export default class Missions extends View {
    * Sizes the 04 block (layout.resize is a UI click, no data): to its list when both sections are
    * expanded (visual review 1 F6), to its heading when collapsed, to the rest of the column while
    * 01 is collapsed. The list height comes from its on_size_change and is kept, since a click on
-   * 01 or a restart does not re-measure it.
+   * 01 or a restart does not re-measure it; with no list shown it is null (FIT_MIN, review 1 F2).
    */
   fit(height) {
-    if (typeof height === "number") this.listHeight = height;
+    if (height !== undefined) this.listHeight = height;
     const type = typeFor(settings().theme);
     // Papier: the heading is PANEL_TITLE.line tall instead of the 16 px of the 12 px heading.
     const chrome = FIT_CHROME + (type ? PANEL_TITLE.line - 16 : 0);
-    const fit = this.listHeight == null ? null : {px: this.listHeight + chrome, min: FIT_MIN, max: FIT_MAX};
-    const args = resizeFor(layout(), "missions", missionsSize(shared(COLLAPSED_KEY), type, fit), this.resized);
-    if (!args) return;
-    this.resized = JSON.stringify(args);
-    run("layout.resize", args);
+    const fit = {px: this.listHeight == null ? null : this.listHeight + chrome, min: FIT_MIN, max: FIT_MAX};
+    const step = resizeStep(layout(), "missions", missionsSize(shared(COLLAPSED_KEY), type, fit), this.sizeGuard, shared("layout"));
+    this.sizeGuard = step.guard;
+    if (step.args) run("layout.resize", step.args);
   }
 
   render(cx) {
@@ -82,15 +81,18 @@ export default class Missions extends View {
     // Heading outside the scroll area so it never scrolls under Spaces (visual review 1 F7).
     const ui = typeset(v_flex().size_full().bg(t.chrome).px(12).py(10).gap(6), type, "body");
     const collapsed = collapsedOf(shared(COLLAPSED_KEY), "missions");
-    // Out of render: a click on 01 or a restart changes the wanted size without a new measure.
-    cx?.spawn(async () => this.fit());
     // gpui elements are added once: the heading row is built completely, then added (round 2:
     // adding the back link after ui.child(head) broke the view on the first click).
     const heading = summary => sectionHead({div, h_flex}, t, type, {id: "missions", collapsed, summary,
       onToggle: () => setShared(COLLAPSED_KEY, toggleCollapsed(shared(COLLAPSED_KEY), "missions"))});
     const {space, r, root} = current();
     const state = space && this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
-    if (!space || !state || state.error) {
+    const noList = !space || !state || state.error;
+    // No list shown: the next fit uses FIT_MIN, not the height of a list no longer there (review 1 F2).
+    if (noList) this.listHeight = null;
+    // Out of render: a click on 01 or a restart changes the wanted size without a new measure.
+    cx?.spawn(async () => this.fit());
+    if (noList) {
       const head = heading(null);
       if (collapsed) return ui.child(head);
       if (!space) return ui.child(head).child(line("Sélectionner un espace.", 13, t.muted));

@@ -8,7 +8,7 @@ import {readFileSync} from "node:fs";
 register("./stubs/host-loader.mjs", import.meta.url);
 const stubs = await import("./stubs/host-stubs.mjs");
 const amw = await import("../herdr-app/shared/amw.js");
-const {COLLAPSED_KEY, collapsedOf, toggleCollapsed, collapsedPx, missionsSize, teamSize, sizeMatches, resizeFor,
+const {COLLAPSED_KEY, collapsedOf, toggleCollapsed, collapsedPx, missionsSize, teamSize, sizeMatches, resizeStep,
   missionsSummary, teamSummary, sectionHead, missionList, attentionView, TYPE, PANEL_TITLE} = amw;
 const {default: Missions} = await import("../herdr-app/mods/tp-missions/main.js");
 const {default: Team} = await import("../herdr-app/mods/tp-team/main.js");
@@ -45,7 +45,8 @@ test("sizes (H3): 04 fits its list while both are expanded, takes the rest while
   assert.deepEqual(missionsSize({}, null, fit(300)), {px: 300});
   assert.deepEqual(missionsSize({}, null, fit(40)), {px: 120});
   assert.deepEqual(missionsSize({}, null, fit(900)), {px: 420});
-  assert.equal(missionsSize({}, null, null), null, "no list height yet: nothing to do");
+  assert.equal(missionsSize({}, null, null), null, "no fit bounds: nothing to do");
+  assert.deepEqual(missionsSize({}, TYPE.papier, fit(null)), {px: 120}, "review 1 F2: unmeasured list gets FIT_MIN");
   assert.deepEqual(missionsSize({missions: true}, null, fit(300)), {px: 38});
   assert.deepEqual(missionsSize({missions: true}, TYPE.papier, null), {px: collapsedPx(TYPE.papier)});
   assert.deepEqual(missionsSize({agents: true}, null, fit(300)), {weight: 1}, "no cap leaving a gap");
@@ -54,17 +55,36 @@ test("sizes (H3): 04 fits its list while both are expanded, takes the rest while
   assert.deepEqual(teamSize({agents: true}, TYPE.papier), {px: collapsedPx(TYPE.papier)});
 });
 
-test("resize guard: only when the block is shown and differs, never the same resize twice", () => {
-  const tree = {id: "root", children: [{id: "sidebar", children: [{id: "missions", size: {px: 300}}, {id: "agents"}]}]};
-  assert.equal(resizeFor(tree, "missions", {px: 302}, null), null, "within 4 px");
-  assert.deepEqual(resizeFor(tree, "missions", {px: 38}, null), {id: "missions", px: 38});
-  assert.equal(resizeFor(tree, "missions", {px: 38}, JSON.stringify({id: "missions", px: 38})), null, "no loop");
-  assert.equal(resizeFor(tree, "agents", {weight: 1}, null), null, "no size = weight 1");
-  assert.deepEqual(resizeFor(tree, "agents", {px: 38}, null), {id: "agents", px: 38});
-  assert.deepEqual(resizeFor(tree, "missions", {weight: 1}, null), {id: "missions", weight: 1});
-  assert.equal(resizeFor(tree, "missing", {px: 38}, null), null, "tipunch-mission has no 04");
-  assert.equal(resizeFor(tree, "missions", null, null), null);
+const sidebar = (missions, agents) => ({id: "root", children: [{id: "sidebar", children: [
+  {id: "missions", ...(missions && {size: missions})}, {id: "agents", ...(agents && {size: agents})}]}]});
+
+test("resize step: only when the block is shown and differs; an outstanding request is not repeated", () => {
+  const tree = sidebar({px: 300});
+  assert.deepEqual(resizeStep(tree, "missions", {px: 302}, null), {args: null, guard: null}, "within 4 px");
+  const s1 = resizeStep(tree, "missions", {px: 38}, null, "tipunch-native");
+  assert.deepEqual(s1.args, {id: "missions", px: 38});
+  assert.deepEqual(resizeStep(tree, "missions", {px: 38}, s1.guard, "tipunch-native"), {args: null, guard: s1.guard},
+    "not taken yet (or rejected): no repeat, no loop");
+  assert.equal(resizeStep(tree, "agents", {weight: 1}, null).args, null, "no size = weight 1");
+  assert.deepEqual(resizeStep(tree, "missions", {weight: 1}, null).args, {id: "missions", weight: 1});
+  assert.deepEqual(resizeStep(tree, "missing", {px: 38}, "g"), {args: null, guard: "g"}, "tipunch-mission has no 04");
+  assert.equal(resizeStep(tree, "missions", null, null).args, null);
   assert.equal(sizeMatches({size: {weight: 2}}, {weight: 1}), false);
+});
+
+test("review 1 F1: success observed, then reset / drag / layout switch is reconciled again", () => {
+  const want = {px: 46};
+  let s = resizeStep(sidebar(null, null), "agents", want, null, "tipunch-native");
+  assert.deepEqual(s.args, {id: "agents", px: 46}, "collapse asks");
+  s = resizeStep(sidebar(null, {px: 46}), "agents", want, s.guard, "tipunch-native");
+  assert.deepEqual(s, {args: null, guard: null}, "success observed clears the guard");
+  for (const [after, scope] of [[null, "tipunch-native"], [{px: 180}, "tipunch-native"], [null, "tipunch-mission"]]) {
+    const r = resizeStep(sidebar(null, after), "agents", want, s.guard, scope);
+    assert.deepEqual(r.args, {id: "agents", px: 46}, `reset/drag/switch ${JSON.stringify(after)} ${scope}`);
+  }
+  // A switch while a request is outstanding also asks again (the key holds the layout).
+  const pending = resizeStep(sidebar(null, null), "agents", want, null, "tipunch-native").guard;
+  assert.deepEqual(resizeStep(sidebar(null, null), "agents", want, pending, "tipunch-mission").args, {id: "agents", px: 46});
 });
 
 test("R2 summaries match the s3 fixture: missions with a waiting item, not waiting items", () => {
@@ -108,6 +128,35 @@ test("sectionHead: chevron, title, summary only when collapsed, one click target
   assert.equal(clicked, 1);
   const none = sectionHead(ui, t, null, {id: "missions", collapsed: true, summary: null, onToggle() {}});
   assert.deepEqual(textsOf(none), ["▸", "04 — MISSIONS"], "no data yet: no « 0 »");
+});
+
+test("review 1 F2: restart collapsed, then expand with no space, no data or a read error: 04 gets FIT_MIN, then fits", () => {
+  stubs.state.settings = {theme: "papier-dark", dark: true};
+  stubs.state.runs = [];
+  // Runs the render's deferred fit (a no-argument task) at once; data loads and polls stay idle.
+  const cx = {spawn: fn => fn.length === 0 ? fn() : null, notify() {}};
+  // Restarted collapsed: the saved size is the heading, no list was ever measured.
+  stubs.state.layout = sidebar({px: 46});
+  stubs.state.shared[COLLAPSED_KEY] = {missions: true};
+  const m = new Missions(); m.init({}, cx);
+  m.render(cx);
+  assert.deepEqual(stubs.state.runs, [], "already at the heading size");
+  stubs.state.shared[COLLAPSED_KEY] = {missions: false};
+  // No space (stubs: spaces() = []): the expanded branch shows a message, no list.
+  assert.deepEqual(stubs.texts(m.render(cx)), ["▾", "04 — MISSIONS", "Sélectionner un espace."]);
+  assert.deepEqual(stubs.state.runs, [["layout.resize", {id: "missions", px: 120}]]);
+  // Taken: nothing more; the list later reports its height and fitting resumes.
+  stubs.state.layout = sidebar({px: 120});
+  m.render(cx);
+  assert.equal(stubs.state.runs.length, 1);
+  m.fit(250);
+  assert.deepEqual(stubs.state.runs[1], ["layout.resize", {id: "missions", px: 250 + 44 + 10}]);
+  // The list goes (no data / read error branch): back to FIT_MIN, not the stale list height.
+  stubs.state.layout = sidebar({px: 304});
+  m.render(cx);
+  assert.deepEqual(stubs.state.runs[2], ["layout.resize", {id: "missions", px: 120}]);
+  m.close();
+  delete stubs.state.runs; delete stubs.state.layout; delete stubs.state.shared[COLLAPSED_KEY];
 });
 
 test("collapsed renders: 04 and 01 show their heading only, expanded ones keep their content", () => {

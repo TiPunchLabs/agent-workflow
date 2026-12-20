@@ -1512,12 +1512,14 @@ export function collapsedPx(type) {
 /**
  * Wanted size of the 04 block: its heading when collapsed; the rest of the column while 01 is
  * collapsed (no cap, H3); otherwise its list fitted between `fit.min` and `fit.max` (`fit.px`
- * = list height + chrome). null while the list height is not known yet.
+ * = list height + chrome). With no measured list (just reopened, no space, no data, read error)
+ * it gets `fit.min`, a safe expanded size, until the list reports its height.
  */
 export function missionsSize(value, type, fit) {
   if (collapsedOf(value, "missions")) return {px: collapsedPx(type)};
   if (collapsedOf(value, "agents")) return {weight: 1};
-  if (typeof fit?.px !== "number") return null;
+  if (!fit) return null;
+  if (typeof fit.px !== "number") return {px: fit.min};
   return {px: Math.max(fit.min, Math.min(fit.max, Math.round(fit.px)))};
 }
 
@@ -1544,15 +1546,19 @@ export function findNode(node, id) {
 }
 
 /**
- * The layout.resize args that bring block `id` to `want`, or null when nothing is to do: the block
- * is absent from the shown layout, already at that size, or the same resize was already asked
- * (`last` = the previous return value's key; no loop when a resize does not take).
+ * One reconcile step of block `id` towards `want` in the shown layout `tree` (named `scope`).
+ * Returns {args, guard}: `args` = the layout.resize to run, or null; `guard` = what to keep for
+ * the next step. A request stays outstanding (not repeated, so a resize that never takes cannot
+ * loop) until the block is seen at the wanted size; that clears the guard, so a later reset,
+ * divider drag or layout switch (another scope) is reconciled again.
  */
-export function resizeFor(tree, id, want, last) {
+export function resizeStep(tree, id, want, guard, scope = "") {
   const node = want && findNode(tree, id);
-  if (!node || sizeMatches(node, want)) return null;
+  if (!node) return {args: null, guard};
+  if (sizeMatches(node, want)) return {args: null, guard: null};
   const args = {id, ...want};
-  return JSON.stringify(args) === last ? null : args;
+  const key = scope + " " + JSON.stringify(args);
+  return key === guard ? {args: null, guard} : {args, guard: key};
 }
 
 /** R2 summary of a collapsed 04: open missions, then missions with a waiting item (« 4 · 3 en attente »). */

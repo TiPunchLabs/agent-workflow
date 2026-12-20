@@ -2,7 +2,7 @@ import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
 import {agents, spaces, terminals, theme, settings, run, setAgentOrder, props, layoutOptions, layout, shared, setShared} from "herdr";
 import {ROLE_GROUPS, STATUS_TEXT, roster, pilotHint, cardTitle, isNative, role as colour, typeFor, typeset, control,
-  COLLAPSED_KEY, collapsedOf, toggleCollapsed, teamSize, resizeFor, teamSummary, sectionHead} from "./amw.js";
+  COLLAPSED_KEY, collapsedOf, toggleCollapsed, teamSize, resizeStep, teamSummary, sectionHead} from "./amw.js";
 
 function shortMission(id) {
   return id ? id.slice(id.lastIndexOf("/") + 1) : "";
@@ -11,10 +11,9 @@ function shortMission(id) {
 export default class Team extends View {
   /** Sizes the 01 block to its state (layout.resize is a UI click): its heading when collapsed, else the rest. */
   fit(type) {
-    const args = resizeFor(layout(), "agents", teamSize(shared(COLLAPSED_KEY), type), this.resized);
-    if (!args) return;
-    this.resized = JSON.stringify(args);
-    run("layout.resize", args);
+    const step = resizeStep(layout(), "agents", teamSize(shared(COLLAPSED_KEY), type), this.sizeGuard, shared("layout"));
+    this.sizeGuard = step.guard;
+    if (step.args) run("layout.resize", step.args);
   }
 
   render(cx) {
