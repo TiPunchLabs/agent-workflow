@@ -1,9 +1,10 @@
 import {View, div} from "gpui-kit";
 import {v_flex, h_flex} from "gpui-base";
-import {agents, spaces, terminals, panes, focused, readTextFile, run, theme, settings, shared, home} from "herdr";
+import {agents, spaces, terminals, panes, focused, readTextFile, run, theme, settings, shared, setShared, home, layout} from "herdr";
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, activeMission, followData, selectedMission,
-  nativeContext, nativeContextLine, nativeContextRows, SELECTED_KEY, MISSION_STATUS_TEXT, typeFor, typeset, control, panelTitle} from "./amw.js";
+  nativeContext, nativeContextLine, nativeContextRows, SELECTED_KEY, MISSION_STATUS_TEXT, typeFor, typeset, control,
+  COLLAPSED_KEY, collapsedOf, toggleCollapsed, contextSize, resizeStep, sectionHead} from "./amw.js";
 
 function current() {
   const space = spaces().find(s => s.active);
@@ -62,10 +63,20 @@ export default class Context extends View {
       fn => cx.spawn(fn));
   }
 
+  /** Sizes the 05 block to its state (layout.resize is a UI click): its heading when collapsed, else its fixed height. */
+  fit(type) {
+    const step = resizeStep(layout(), "context-head", contextSize(shared(COLLAPSED_KEY), type), this.sizeGuard, shared("layout"));
+    this.sizeGuard = step.guard;
+    if (step.args) run("layout.resize", step.args);
+  }
+
   render(cx) {
     this.sync(cx);
     const t = theme();
     const type = typeFor(settings().theme);
+    const collapsed = collapsedOf(shared(COLLAPSED_KEY), "context-head");
+    // Out of render: the state comes from a click or a restart, not from a host event.
+    cx?.spawn(async () => this.fit(type));
     // Papier: 5/2 px instead of 8/3 so the 146 px block keeps the executor buttons whole under the taller
     // Anton heading (R1 captures: the row lost 4 px); historical spacing unchanged.
     const ui = typeset(v_flex().size_full().bg(t.chrome).px(14).py(type ? 5 : 8).gap(type ? 2 : 3).overflow_y_scrollbar(), type, "body");
@@ -74,8 +85,12 @@ export default class Context extends View {
     const data = state?.data || null;
     const sel = selectedMission(shared(SELECTED_KEY), r?.mission || "", data);
     const m = activeMission(data, sel.id);
-    const head = h_flex().flex_none().gap(8).items_center().child(panelTitle(typeset(line("05 — CONTEXTE", 12, t.foreground), type, "group"), type).flex_none());
-    if (m) head.child(line([m.project, MISSION_STATUS_TEXT[m.status] || m.status, sel.source === "click" ? "sélection" : "suivie"].filter(Boolean).join(" · "), 11, t.dim).min_w_0().truncate());
+    // The heading line (project · status · suivie/sélection) is also the collapsed summary (H5).
+    const summary = m ? {text: [m.project, MISSION_STATUS_TEXT[m.status] || m.status, sel.source === "click" ? "sélection" : "suivie"].filter(Boolean).join(" · "), color: t.dim} : null;
+    const head = sectionHead({div, h_flex}, t, type, {id: "context-head", collapsed, summary, always: true, bold: false,
+      onToggle: () => setShared(COLLAPSED_KEY, toggleCollapsed(shared(COLLAPSED_KEY), "context-head"))});
+    // Collapsed: same padding as 04/01 (collapsedPx), heading line only; the stack below takes the height.
+    if (collapsed) return typeset(v_flex().size_full().bg(t.chrome).px(14).py(10), type, "body").child(head);
     ui.child(head);
     const title = m ? (typeof m.title === "string" ? m.title : sel.id) : state?.error || sel.id || "";
     if (title) ui.child(line(title, 13, m ? t.foreground : t.muted).min_w_0().truncate());

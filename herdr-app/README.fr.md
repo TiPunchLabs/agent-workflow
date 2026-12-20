@@ -49,7 +49,7 @@ reste installé comme repli.
 | `mods/tp-evidence` | 03 — Validation : critères de toutes les missions actives (mission suivie d'abord) |
 | `layouts/tipunch-native.json` | le layout par défaut (S2–S4) : compteurs dans l'en-tête, liste des missions, colonne de contexte à onglets ; voir « Le layout natif » |
 | `mods/tp-missions` | 04 — Missions (tipunch-native) : missions ouvertes par projet ; un clic sélectionne la mission que montrent les panneaux ; un clic sur le titre la replie |
-| `mods/tp-context` | 05 — Contexte (tipunch-native) : mission sélectionnée, dossier montré par Files/Changes, ligne d'écart et « Voir l'exécuteur » |
+| `mods/tp-context` | 05 — Contexte (tipunch-native) : mission sélectionnée, dossier montré par Files/Changes, ligne d'écart et « Voir l'exécuteur » ; un clic sur le titre la replie |
 | `mods/tp-tabs` | bande d'onglets de la pile de contexte (Validation, Files, Changes, Report) |
 | `mods/tp-attention` | centre d'attention (S3) : dialogue ouvert depuis le compteur de l'en-tête ou un toast ; tout ce qui attend, par projet et mission, détail de décision, navigation ; n'enregistre rien ; « Détacher ↗ » l'ouvre dans sa propre fenêtre du système (lecture seule, « Rattacher » la ramène) |
 | `mods/tp-stats` | Statistiques (S4) : dialogue ouvert depuis la palette ou les compteurs de l'en-tête ; affiche le bloc `stats` publié, en lecture seule ; « Détacher ↗ » l'ouvre dans sa propre fenêtre du système |
@@ -163,6 +163,10 @@ comme « Mission suivie : … · done » au lieu de « … absente … (close ou
   deux layouts, et l'état est un état d'interface (`amw.collapsed` par `setShared`, conservé au
   redémarrage). Les tailles le suivent par le `layout.resize` de Herdr : faire glisser le
   séparateur entre les deux sections est annulé au clic ou au redémarrage suivant.
+  05 — Contexte (tipunch-native, colonne de droite) se replie de la même façon. Sa ligne de titre
+  (« projet · statut · suivie/sélection ») reste visible et sert de résumé, et les onglets
+  Validation / Files / Changes / Report en dessous prennent la hauteur libérée. Dépliée, elle
+  garde ses 146 px.
 - **Files et Changes sont les panneaux de Herdr.** Ils montrent le dossier du terminal qui a le
   focus, pas la mission sélectionnée. 05 — Contexte nomme toujours ce dossier et le compare au
   worktree de la mission ou au chemin du projet (`missions[].worktree`, `projects[].path` dans `.amw-herdr.json`) : en cas d'écart il le dit et propose « Voir
