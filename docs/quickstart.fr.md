@@ -52,7 +52,6 @@ agent_name = "pilotage"
 kind = "claude"
 start_args = ["--permission-mode", "acceptEdits", "--allowedTools", "Bash(bin/aw:*)", "Bash(herdr:*)", "Bash(git -C:*)", "Bash(jq:*)"]
 label = "PILOTAGE — Claude"
-attention_budget_ratio = 0.20
 correction_cycles_default = 2
 
 [reviewer]
@@ -60,7 +59,7 @@ label = "REVUE — Codex"
 agent_name = "review"
 kind = "codex"
 cwd = "/home/you/agent-workflow"
-start_args = ["-C", "/home/you/agent-workflow", "--sandbox", "workspace-write", "--ask-for-approval", "on-request", "-c", "sandbox_workspace_write.network_access=false", "-c", "check_for_update_on_startup=false"]
+start_args = ["-C", "/home/you/agent-workflow", "-c", "check_for_update_on_startup=false"]
 
 [[projects]]
 id = "my-app"
@@ -158,22 +157,28 @@ Dans le pilote, dites ce que vous voulez, en quelques mots :
 
 > « Nouvelle mission sur my-app : ajouter un endpoint /health qui renvoie la version »
 
-Le pilote alors :
+Le pilote ouvre une session ordinaire et se retire quand vous voulez travailler vous-même avec le
+modèle (« ouvre-moi une session sur my-app pour explorer… »). Ici, vous demandez un résultat : il
+mène donc une mission, aussi épaisse que le besoin. La plus petite laisse un `mission.md` de quelques
+lignes et une entrée de registre, emploie un sous-agent natif ou un exécutant, et finit par une
+réponse courte. Pour une mission complète, il :
 
 1. lit le projet et écrit `mission.md` dans
    `/home/you/code/my-app/docs/missions/<AAAA-MM-JJ>-<slug>/` (objectif, critères d'acceptation
    avec leur vérification, hypothèses, limites, plafond de revues) ;
 2. enregistre la mission dans `missions.local.toml` et lance `bin/aw check` ;
 3. démarre un exécutant (une session Claude Code distincte dans le dossier du projet) qui livre
-   `report.md`, puis un relecteur Codex qui écrit `review-N.md` ;
+   `report.md`, puis, quand le risque l'exige, un relecteur Codex qui écrit
+   `reviews/review-N.md` ;
 4. fait suivre corrections et nouvelles revues jusqu'à ce que les critères tiennent ou que le
    plafond de revues soit atteint.
 
-Il ne revient vers vous que pour les décisions réservées au propriétaire : un changement
-substantiel de périmètre, un merge, un déploiement ou une publication, un cycle de correction
-au-delà du plafond, tout ce qui dépasse les autorisations du projet, ou un blocage qu'il ne peut
-lever (par exemple un dialogue de permission ou de confiance d'un agent : il n'y répond jamais
-lui-même). Chaque demande arrive avec une recommandation, une alternative et les conséquences.
+Votre mandat peut couvrir plusieurs actions (« … jusqu'à la pull request ») : il ne redemande pas
+ce que vous avez nommé. Il revient pour les décisions réservées : un changement significatif de
+périmètre, une opération irréversible, la production, un cycle de revue au-delà du plafond, tout
+ce que vous n'avez pas nommé, ou un blocage qu'il ne peut lever (par exemple un dialogue de
+permission ou de confiance d'un agent : il n'y répond jamais lui-même). Chaque demande arrive avec
+une recommandation, une alternative et les conséquences.
 Cycle de vie complet : [`../CLAUDE.fr.md`](../CLAUDE.fr.md) §2–§3.
 
 ## 7. « Fais-moi le point »
@@ -206,10 +211,10 @@ une mission en cadrage et une décision ouverte, il affiche :
 
 | Quoi | Où |
 |---|---|
-| `mission.md`, `report.md`, `review-N.md`, `AUDIT.md` | le projet : `<path>/<missions_dir>/<AAAA-MM-JJ>-<slug>/` |
+| `mission.md`, `report.md`, `reviews/review-N.md`, `AUDIT.md` | le projet : `<path>/<missions_dir>/<AAAA-MM-JJ>-<slug>/` |
 | projets, pilote, relecteur | `projects.local.toml` (dossier du poste) |
 | missions, étapes, critères, décisions, état de reprise | `missions.local.toml` |
-| artefacts traités, tentatives de revue, vos minutes | `state/*.local.toml` (ajout seul) |
+| artefacts traités, tentatives de revue | `state/*.local.toml` (ajout seul) |
 | données des panneaux Herdr App | `.amw-herdr.json`, généré par `bin/aw`, jamais édité |
 
 Rien n'est perdu quand un agent ou la fenêtre redémarre : la session suivante reprend à partir

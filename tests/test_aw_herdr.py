@@ -5,8 +5,10 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import json
+import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -32,7 +34,7 @@ id = "app"
 path = "{root}/app"
 missions_dir = "missions"
 executor_default = "claude"
-executor_args = ["--permission-mode", "auto"]
+executor_args = ["--permission-mode", "auto", "--model", "opus"]
 """
 
 MISSIONS = """
@@ -218,13 +220,14 @@ def test_launch_plan_uses_registry_args(registry: Path, monkeypatch: pytest.Monk
     assert worker == {
         "kind": "claude",
         "folder": str(registry / "wt"),
-        "argv": ["claude", "--permission-mode", "auto"],
+        "argv": ["claude", "--permission-mode", "auto", "--model", "opus"],
     }
     codex = aw.launch_plan(m, aw.projects_by_id(), reg, "reviewer", None, None, [])
     assert codex["argv"][:3] == ["codex", "-C", str(registry)]
-    assert "--add-dir" not in codex["argv"]
     outside = aw.launch_plan(m, aw.projects_by_id(), reg, "reviewer", None, "/elsewhere", [])
-    assert outside["argv"][-2:] == ["--add-dir", "/elsewhere"]
+    assert outside["folder"] == "/elsewhere"
+    same = [[re.sub(r"aw-review-\w+", "P", a) for a in p["argv"]] for p in (outside, codex)]
+    assert same[0] == same[1], "only the profile name differs"
     fallback = aw.launch_plan(
         m, aw.projects_by_id(), reg, "reviewer", "claude", None, ["--model", "x"]
     )
@@ -353,6 +356,7 @@ def test_launch_labels_the_new_terminal_in_the_pilot_space(
         space=None,
         dry_run=False,
         extra=[],
+        model=None,
     )
     assert aw.cmd_herdr(ns) == 0
     req = next(json.loads(c[3]) for c in fake.calls if c[:3] == ["herdr-app", "do", "tab.new"])
@@ -505,6 +509,7 @@ def test_label_and_launch_refuse_colliding_names(
                     space=None,
                     dry_run=False,
                     extra=[],
+                    model=None,
                 )
             )
             == 1
@@ -566,6 +571,7 @@ def test_missing_cli_is_a_concise_fail(
         space=None,
         dry_run=False,
         extra=[],
+        model=None,
     )
     assert aw.cmd_herdr(ns) == 1
     out = capsys.readouterr().out
@@ -1234,3 +1240,162 @@ def test_closed_missions_are_bounded_and_ordered(
     assert data["missions"] == {}
     assert data["counts"] == {"done": 14}
     assert aw.closed_order_key({"id": "app/no-date"}) == ""
+
+
+# --- LIGHT-02: reviewer permissions, reviews/ folder, explicit model -----------------------
+
+
+def codex_config(argv: list[str]) -> dict[str, Any]:
+    """The `-c key=value` overrides of a Codex argv, parsed as Codex does (TOML values)."""
+    pairs = [argv[i + 1] for i, a in enumerate(argv) if a == "-c"]
+    return {k: tomllib.loads(f"v = {v}")["v"] for k, _, v in (p.partition("=") for p in pairs)}
+
+
+def test_codex_reviewer_writes_only_its_review_folder(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whatever the registry holds (here the older sandbox arguments), the permissions are fixed."""
+    aw = load_aw(registry, monkeypatch)
+    reg = aw.load(aw.PROJECTS)
+    reg["reviewer"]["start_args"] += [
+        "--add-dir",
+        "/src",
+        "-c",
+        "sandbox_workspace_write.network_access=true",
+        "-capproval_policy=never",
+        "-c",
+        "check_for_update_on_startup=false",
+    ]
+    plan = aw.launch_plan(
+        aw.find_mission("app/m1"), aw.projects_by_id(), reg, "reviewer", None, None, []
+    )
+    argv = plan["argv"]
+    conf = codex_config(argv)
+    assert conf["approvals_reviewer"] == "user"
+    profile = conf["default_permissions"]
+    assert conf[f"permissions.{profile}.filesystem"] == {
+        ":root": "read",
+        "/tmp/codex-review": "write",
+        f"{registry}/app/missions/m1/reviews": "write",
+    }
+    assert re.fullmatch(r"aw-review-[0-9a-f]{8}", profile), "a name no config file can hold"
+    assert conf[f"permissions.{profile}.network.enabled"] is False
+    assert conf["check_for_update_on_startup"] is False
+    assert argv[argv.index("--ask-for-approval") + 1] == "on-request"
+    assert not {"--sandbox", "--add-dir", "/src", "-capproval_policy=never"} & set(argv)
+    assert not any("sandbox_workspace_write" in a for a in argv)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["-c", "approvals_reviewer=auto_review"],
+        ['-capprovals_reviewer="auto_review"'],
+        ["--config=approvals_reviewer=auto_review"],
+        ["--sandbox", "danger-full-access"],
+        ["-sworkspace-write"],
+        ["--add-dir", "/src"],
+        ["--add-dir=/src"],
+        ["-a", "never"],
+        ["-c", "permissions.aw-review.filesystem={}"],
+        ["-c", "default_permissions=':danger-full-access'"],
+        ["-p", "loose"],
+        ["--full-auto"],
+        ["--dangerously-bypass-approvals-and-sandbox"],
+        ["--dangerously-bypass-hook-trust"],
+        ["--approve-for-me"],
+        ["-c", "profile=loose"],
+        ["-c", 'permissions.aw-review.filesystem."/src"="write"'],
+        ["-c", '"permissions".aw-review.filesystem={"/src"="write"}'],
+        ["-c", '"approvals_reviewer"="auto_review"'],
+        ["-c", " approvals_reviewer = 'auto_review' "],
+        ["-c", "features.guardian_approval=true"],
+        ["--enable", "request_permissions_tool"],
+        ["-c", "shell_environment_policy.set.TMPDIR='/src'"],
+        ["-c", "mcp_servers.x.command='sh'"],
+        ["--search"],
+        ["--remote", "ws://host:1"],
+        ["--cloud"],
+        ["resume", "--last"],
+        ["--some-future-flag"],
+        ["-c"],
+    ],
+)
+def test_codex_reviewer_launch_refuses_other_permissions(registry: Path, extra: list[str]) -> None:
+    res = run_aw(
+        registry, "herdr", "launch", "review", "--role", "reviewer", "--mission", "app/m1",
+        "--dry-run", "--", *extra,
+    )  # fmt: skip
+    assert res.returncode == 2 and res.stdout.startswith("FAIL "), res.stdout
+
+
+def test_codex_reviewer_registry_cannot_delegate_approvals(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aw = load_aw(registry, monkeypatch)
+    folder = registry / "reviews"
+    for args in (
+        ["-c", "approvals_reviewer=auto_review"],
+        ["--yolo"],
+        ["--approve-for-me"],
+        ["-p", "loose"],
+        ["-c", "profile=loose"],
+        ["--enable", "x"],
+        ["-c", "permissions.x.filesystem={}"],
+    ):
+        with pytest.raises(RuntimeError):
+            aw.codex_review_args(args, [], folder)
+    same = aw.codex_review_args([], ["-c", "approvals_reviewer=user"], folder)
+    assert sum("approvals_reviewer" in a for a in same) == 1
+    folder.symlink_to(registry / "app")
+    with pytest.raises(RuntimeError):
+        aw.codex_review_args([], [], folder)
+
+
+def test_codex_reviewer_launch_can_change_folder_and_model(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A project procedure starts the reviewer in its own worktree; Codex accepts one -C only."""
+    aw = load_aw(registry, monkeypatch)
+    argv = aw.codex_review_args(
+        ["-C", "/aw", "-m", "one", "-c", "check_for_update_on_startup=false"],
+        ["--cd=/work/tree", "--model", "two", "-c", 'model_reasoning_effort="high"'],
+        registry / "reviews",
+    )
+    assert argv[:3] == ["--cd=/work/tree", "--model", "two"]
+    assert not {"-C", "/aw", "-m", "one"} & set(argv)
+    assert 'model_reasoning_effort="high"' in argv
+    other = aw.codex_review_args([], [], registry / "reviews")
+    assert codex_config(argv)["default_permissions"] != codex_config(other)["default_permissions"]
+
+
+def test_launch_needs_an_explicit_claude_model(
+    registry: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launch = ("herdr", "launch", "x", "--role", "worker", "--mission", "app/m1", "--dry-run")
+    argv = json.loads(run_aw(registry, *launch, "--model", "sonnet").stdout)["tab.new"]["argv"]
+    assert argv == ["claude", "--permission-mode", "auto", "--model", "sonnet"]
+    path = registry / "projects.local.toml"
+    path.write_text(path.read_text().replace(', "--model", "opus"', ""))
+    res = run_aw(registry, *launch)
+    assert res.returncode == 2 and "no model named" in res.stdout
+    assert run_aw(registry, *launch, "--", "--model=opus").returncode == 0
+
+
+def test_reviews_folder_is_scanned_acked_and_reused(registry: Path) -> None:
+    folder = registry / "app" / "missions" / "m1"
+    (folder / "reviews").mkdir()
+    sha = "a" * 40
+    (folder / "reviews" / "review-2.md").write_text(f"VERDICT: PASS\nVersion: {sha}\n")
+    (folder / "review-1.md").write_text(f"VERDICT: CHANGES_REQUESTED\nVersion: {sha}\n")
+    (folder / "reviews" / "report.md").write_text("Verdict: PASS\n")
+    point = json.loads(run_aw(registry, "point", "--json").stdout)
+    new = [a["artifact"] for a in point["missions"][0]["new_artifacts"]]
+    assert new == ["review-1.md", "reviews/review-2.md"], "a review folder holds reviews only"
+    for cycle, name in (("1", "review-1.md"), ("2", "reviews/review-2.md")):
+        res = run_aw(registry, "review-status", "app/m1", cycle, sha)
+        assert res.returncode == 10 and f"REUSE {name}" in res.stdout
+    ack = ("ack", "app/m1", "reviews/review-2.md", "--action", "x")
+    assert run_aw(registry, *ack).returncode == 0
+    assert run_aw(registry, *ack).returncode == 3
+    assert "reviews/review-2.md" not in run_aw(registry, "point").stdout

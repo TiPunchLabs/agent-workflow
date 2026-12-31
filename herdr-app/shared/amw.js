@@ -502,15 +502,23 @@ export async function reportSources(read, dir) {
   const get = async name => {
     try { const text = await read(d + "/" + name); return typeof text === "string" ? text : null; } catch { return null; }
   };
+  // Reviews live in reviews/ since LIGHT-02 (the reviewer's only writable folder), before beside the report.
+  const getReview = async key => {
+    for (const name of ["reviews/" + key + ".md", key + ".md"]) {
+      const text = await get(name);
+      if (text != null) return {path: d + "/" + name, text};
+    }
+    return null;
+  };
   const out = [];
   const report = await get("report.md");
   if (report != null) out.push({key: "report", label: "Rapport", path: d + "/report.md", text: report});
   const reviews = [];
   for (let n = 1; n <= 9; n++) {
-    const codex = await get("review-" + n + ".md"), claude = await get("review-" + n + "-claude.md");
+    const codex = await getReview("review-" + n), claude = await getReview("review-" + n + "-claude");
     if (codex == null && claude == null) break;
-    if (codex != null) reviews.push({key: "review-" + n, label: "Revue " + n, path: d + "/review-" + n + ".md", text: codex});
-    if (claude != null) reviews.push({key: "review-" + n + "-claude", label: "Revue " + n + " (Claude)", path: d + "/review-" + n + "-claude.md", text: claude});
+    if (codex != null) reviews.push({key: "review-" + n, label: "Revue " + n, ...codex});
+    if (claude != null) reviews.push({key: "review-" + n + "-claude", label: "Revue " + n + " (Claude)", ...claude});
   }
   out.push(...reviews.reverse());
   const mission = await get("mission.md");

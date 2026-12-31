@@ -394,6 +394,9 @@ côté du panneau, Échap ou × le ferment comme avant. La taille dure tant que 
   projet (les barres montrent les minutes estimées ; les minutes observées sont écrites à côté),
   entrées dont la mission n'est pas au registre, et le ratio à une baseline quand elle nomme une
   mission. L'attention passe avant les missions par projet, pour rester visible en 1366×768.
+- L'objectif de 20 % est retiré ([ADR 0017](../docs/adr/0017-proportionate-orchestration.fr.md)) :
+  les graphiques ci-dessous restent pour les données passées, et rien de nouveau n'est à
+  enregistrer.
 - Graphiques d'attention, en premier après les compteurs (`attention.series`, calculé par `bin/aw` ;
   `PathBuilder` natif + `window.paint_path` pour la courbe, barres en div ailleurs ; couleurs des clés
   `chart1`…`chart8` du thème sous Papier (pas d'orange : l'orange signifie une décision), sinon la

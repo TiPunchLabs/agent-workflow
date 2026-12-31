@@ -2,7 +2,7 @@
 
 🇬🇧 [English](0008-owner-attention-budget.md) | 🇫🇷 **Français**
 
-- Statut : Acceptée
+- Statut : Remplacée par [0017](0017-proportionate-orchestration.fr.md)
 - Date : 2026-11-14 (premier commit qui l'enregistre)
 
 ## Contexte
