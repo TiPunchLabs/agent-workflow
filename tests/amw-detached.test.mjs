@@ -7,7 +7,7 @@ import {execFileSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {DETACHED, LOOK_SYNC, detachedHome, mainHomeOf, shWord, launcherArgs, launchWindow, handoffToMain, isDetached, ATTENTION_MOD,
-  STATS_MOD} from "../herdr-app/shared/amw.js";
+  STATS_MOD, roster, dataRoot, detachedSpace, detachedHint, mainWindowState, detachPick, followMain, copyLife, DETACH_PICK_KEY} from "../herdr-app/shared/amw.js";
 
 const HOME = "/home/u/.config/herdr-app";
 
@@ -197,4 +197,115 @@ test("PD-12: a non-AMW main layout, an odd appearance or unreadable files change
   assert.equal(h.read("settings.json").appearance, "dark", "an unknown appearance value is not copied");
   assert.deepEqual(h.read("layouts/.state/amw-attention.json").theme, pick);
   assert.ok(lines(4).includes(h.det + "|"), "the window still starts");
+});
+
+/*
+ * Mission 2027-01-01-detached-window-empty: the detached window is another herdr-app run, whose own
+ * selected space may hold no pilot. SPACES is what it sees: its own space "a" is the active one.
+ */
+const SPACES = [{id: "a", active: true, folder: "/home/u", machine: null}, {id: "b", active: false, folder: "/b", machine: null},
+  {id: "c", active: false, folder: "/c", machine: null}];
+const pilotIn = (space, address, root, state = "live") => ({address, state, labels: {"herdr.space": space, "amw.role": "pilot", "amw.root": root}});
+const rootFor = (terms, main, published = false) => {
+  const space = detachedSpace(SPACES, terms, {space: main, published});
+  return dataRoot(roster(terms, [], space.id), space);
+};
+
+test("detached window: the pilot of another space is found, whatever space this window remembers", () => {
+  const terms = [pilotIn("b", "t1", "/aw")];
+  assert.equal(dataRoot(roster(terms, [], "a"), SPACES[0]), "/home/u", "the defect: its own space has no pilot");
+  assert.equal(rootFor(terms, "b"), "/aw", "main window on the pilot's space");
+  for (const main of ["", "gone", "a", "c"]) assert.equal(rootFor(terms, main), "/aw", "main space: " + main);
+});
+
+test("detached window: two pilots in two spaces → the main window's one, never a guess", () => {
+  const terms = [pilotIn("b", "t1", "/aw"), pilotIn("c", "t2", "/other")];
+  assert.equal(rootFor(terms, "b"), "/aw");
+  assert.equal(rootFor(terms, "c"), "/other");
+  assert.equal(detachedSpace(SPACES, terms, {space: "a"}).id, "a");
+  assert.match(detachedHint(roster(terms, [], "a"), terms, SPACES), /^Plusieurs espaces ont un pilote/);
+});
+
+test("detached window: stale, multiple and no pilot answer as the main window does", () => {
+  const stale = [pilotIn("b", "t1", "/aw", "finished")];
+  assert.equal(rootFor(stale, "b"), "/aw");
+  assert.equal(rootFor(stale, "a"), "/aw", "the only stopped pilot");
+  assert.match(detachedHint(roster(stale, [], "b"), stale, SPACES), /t1 arrêté/);
+  const mixed = [...stale, pilotIn("c", "t2", "/other")];
+  assert.equal(rootFor(mixed, "b"), "/aw", "main window on the stopped pilot: same data as there");
+  assert.equal(rootFor(mixed, "a"), "/other", "else a live pilot wins over a stopped one");
+  const twice = [pilotIn("b", "t1", "/aw"), pilotIn("b", "t2", "/aw")];
+  assert.equal(detachedSpace(SPACES, twice, {space: "b"}).id, "b");
+  assert.match(detachedHint(roster(twice, [], "b"), twice, SPACES), /^Plusieurs pilotes étiquetés/);
+  assert.equal(detachedSpace(SPACES, [], {space: "b"}).id, "b");
+  assert.equal(detachedSpace(SPACES, [], {space: ""}).id, "a");
+  assert.equal(detachedSpace([], [], {space: "b"}), null);
+  assert.match(detachedHint(roster([], [], "a"), [], SPACES), /^Aucun pilote actif/);
+  const one = [pilotIn("b", "t1", "/aw")];
+  assert.equal(detachedHint(roster(one, [], "b"), one, SPACES), "", "pilot there: the missing file is the message");
+});
+
+test("review 1 F1: main space without pilot but with published data → that data, not another project's pilot", () => {
+  for (const state of ["live", "finished"]) {
+    const terms = [pilotIn("b", "t1", "/other", state)];
+    assert.equal(rootFor(terms, "c", true), "/c", "same as the main window, " + state);
+    assert.equal(rootFor(terms, "c", false), "/other", "nothing published there, " + state);
+  }
+});
+
+test("review 1 F3: one pilot outside the listed spaces is not « plusieurs espaces »", () => {
+  const terms = [pilotIn("gone", "t1", "/aw")];
+  assert.match(detachedHint(roster(terms, [], "a"), terms, SPACES), /^Aucun pilote actif/);
+});
+
+test("mainWindowState: main space and item asked at detach; unreadable or odd files keep the last answer", () => {
+  const view = JSON.stringify({active: "b", spaces: {}});
+  const asked = JSON.stringify({layout: "x", [DETACH_PICK_KEY]: detachPick("d|m|D-1", 5)});
+  const s = mainWindowState(view, asked);
+  assert.deepEqual(s, {space: "b", pick: "d|m|D-1", at: 5});
+  for (const bad of [null, "", "{ half", "null", "[]", "3"]) assert.deepEqual(mainWindowState(bad, bad, s), s, String(bad));
+  assert.deepEqual(mainWindowState('{"active": 3}', JSON.stringify({[DETACH_PICK_KEY]: {pick: 1, at: "x"}})), {space: "", pick: "", at: 0});
+  assert.deepEqual(detachPick("", 7), {pick: "", at: 7}, "detached from the list");
+});
+
+test("followMain: reads the main home's two files and its space's data file, reports changes once, stops with the copy", async () => {
+  const files = {[HOME + "/view.json"]: '{"active": "b"}', [HOME + "/shared.json"]: "{}"};
+  const reads = [], seen = [], ticks = [];
+  let task = null;
+  const cx = {spawn: fn => { task = fn(cx); }, timer: {after: (_ms, fn) => { ticks.push(fn); return {cancel() {}}; }}};
+  const host = (home, checking = false) => ({appHome: () => home, checking: () => checking, window: () => ({visible: true}),
+    readTextFile: p => {
+      reads.push(p);
+      if (p in files) return Promise.resolve(files[p]);
+      return p.endsWith("/.amw-herdr.json") ? Promise.resolve(null) : Promise.reject(new Error("no"));
+    }});
+  const settle = () => new Promise(r => setTimeout(r, 5));
+  const life = copyLife("test-follow-main");
+  followMain(host(HOME), cx, ATTENTION_MOD, life, () => SPACES, s => seen.push(s));
+  followMain(host(HOME + "-amw-attention", true), cx, ATTENTION_MOD, life, () => SPACES, s => seen.push(s));
+  assert.equal(task, null, "main window or check: nothing runs");
+  followMain(host(HOME + "-amw-attention"), cx, ATTENTION_MOD, life, () => SPACES, s => seen.push(s));
+  await settle();
+  assert.deepEqual(seen, [{space: "b", pick: "", at: 0, published: false}]);
+  ticks.shift()();
+  await settle();
+  assert.equal(seen.length, 1, "unchanged");
+  files[HOME + "/shared.json"] = JSON.stringify({[DETACH_PICK_KEY]: detachPick("d|m|D-1", 9)});
+  delete files[HOME + "/view.json"];
+  files["/b/.amw-herdr.json"] = "{}";
+  ticks.shift()();
+  await settle();
+  assert.deepEqual(seen[1], {space: "b", pick: "d|m|D-1", at: 9, published: true}, "an unreadable file keeps the last space; published data seen");
+  life.end();
+  await task;
+  assert.deepEqual([...new Set(reads)].sort(), ["/b/.amw-herdr.json", HOME + "/shared.json", HOME + "/view.json"].sort());
+});
+
+test("the two detachable mods choose their space through detachedSpace() only when detached", () => {
+  for (const mod of [ATTENTION_MOD, STATS_MOD]) {
+    const c = readFileSync(new URL("../herdr-app/mods/" + mod + "/main.js", import.meta.url), "utf8");
+    assert.match(c, /main \? detachedSpace\(spaces\(\), terminals\(\), main\) : spaces\(\)\.find\(s => s\.active\)/, mod);
+    assert.match(c, /this\.main = this\.detached \? mainWindowState\(null, null\) : null;/, mod);
+    assert.doesNotMatch(c, /\bcurrent\(\)/, mod + ": every read goes through the same space");
+  }
 });

@@ -104,6 +104,11 @@ précédente.
   « Détacher » (une fenêtre ouverte suit alors tout de suite l'apparence copiée ; un choix de
   thème s'applique à son prochain démarrage). Sans `appearance` nulle part, les deux fenêtres
   suivent le réglage du système en direct.
+  Leurs données suivent la fenêtre principale : toutes les 3 s, elles lisent (sans jamais y écrire)
+  dans le home principal `view.json`, pour l'espace affiché, et `shared.json`, pour l'élément ouvert
+  au moment de « Détacher » (`amw.detached.pick`) ; la lecture s'arrête quand la fenêtre est cachée.
+  Si cet espace n'a ni pilote ni données publiées dans son dossier, elles prennent le seul espace
+  qui a un pilote actif, sinon le seul qui a un pilote arrêté.
 - **Retour arrière.** Aspect seul : choisir `tipunch-ink` comme ci-dessus. Changement entier :
   `git checkout baa9614 -- herdr-app && herdr-app/install.sh` (la base d'avant Papier). Les
   layouts restaurés renomment `ink` et l'emportent sur les choix mémorisés ; les fichiers
@@ -504,8 +509,9 @@ palette, l'ajouter à `tp-brand/mod.json` et à `paletteAction()`). Candidats no
 - Le centre d'attention n'enregistre aucune réponse et ne change aucune décision : le
   propriétaire répond dans le terminal du pilote, le pilote met le registre à jour. Ses seules
   commandes sont `agent.focus`, `layout.show`, `layout.select`, `closeOverlay`, la sélection
-  `amw.selected` et l'effacement de `amw.attention.pick` (la décision qu'un autre appelant lui a
-  demandé de montrer). Ces étapes de navigation sont exportées par `shared/amw.js`
+  `amw.selected`, l'effacement de `amw.attention.pick` (la décision qu'un autre appelant lui a
+  demandé de montrer) et, au moment de « Détacher », `amw.detached.pick` (l'élément sur lequel
+  s'ouvre sa fenêtre détachée). Ces étapes de navigation sont exportées par `shared/amw.js`
   (`focusPilotCommand`, `focusAgentCommand`, `contextCommands`, `selectMissionWrite`,
   `pickDecisionWrite`, `runCommands`) pour être réutilisées ; un test vérifie que chaque `run()` des `tp-*` est une commande de navigation
   et que seul `tp-brand` notifie.
