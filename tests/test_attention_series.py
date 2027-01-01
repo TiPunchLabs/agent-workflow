@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -307,14 +308,10 @@ def test_baseline_command_records_once(registry: Path) -> None:
     assert (registry / "state" / "attention.local.toml").read_text() == text
 
 
-def test_check_warns_on_new_mission_without_baseline(registry: Path) -> None:
+def test_check_never_asks_for_a_baseline(registry: Path) -> None:
+    """The 20 % objective is retired (ADR 0017): no warning, the historical series still computed."""
     out = run_aw(registry, "check")
     assert out.returncode == 0, out.stdout
-    warns = [line for line in out.stdout.splitlines() if "no attention baseline" in line]
-    expected = (
-        "WARN mission beta/2026-12-20-new: no attention baseline "
-        "(bin/aw attention baseline beta/2026-12-20-new <minutes>)"
-    )
-    assert warns == [expected], "only open missions framed from the rule day on"
-    run_aw(registry, "attention", "baseline", "beta/2026-12-20-new", "60", "--basis", "x")
-    assert "no attention baseline" not in run_aw(registry, "check").stdout
+    assert "baseline" not in out.stdout and "0 warning(s)" in out.stdout
+    data = json.loads((registry / ".amw-herdr.json").read_text())
+    assert data["stats"]["attention"]["series"]["target"] == 0.2

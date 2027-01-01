@@ -2,7 +2,7 @@
 
 🇬🇧 **English** | 🇫🇷 [Français](0007-owner-reserved-decisions-and-review-cap.fr.md)
 
-- Status: Accepted
+- Status: Superseded by [0017](0017-proportionate-orchestration.md)
 - Date: 2026-11-14 (first commit that records it)
 
 ## Context

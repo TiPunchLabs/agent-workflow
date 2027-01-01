@@ -178,6 +178,12 @@ test("report sources: report, reviews latest first, mission; probing stops at th
   assert.deepEqual(await reportSources(broken, "/m"), []);
 });
 
+test("report sources: reviews in reviews/ are found, first there, next to older ones", async () => {
+  const files = {"/m/review-1.md": "1", "/m/reviews/review-2.md": "2", "/m/review-2.md": "old copy", "/m/reviews/review-3-claude.md": "3c"};
+  const s = await reportSources(async p => files[p] ?? null, "/m");
+  assert.deepEqual(s.map(x => [x.path, x.text]), [["/m/reviews/review-3-claude.md", "3c"], ["/m/reviews/review-2.md", "2"], ["/m/review-1.md", "1"]]);
+});
+
 test("context rows for the narrow column: headline, shown folder always named, mission folder on mismatch", async () => {
   const {nativeContextRows, shortPath} = await import("../herdr-app/shared/amw.js");
   assert.equal(shortPath("/home/u/Workspace/a/b/c", "/home/u"), "…/a/b/c");

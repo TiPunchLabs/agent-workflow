@@ -16,17 +16,21 @@ Driving coding agents by hand means copying prompts between terminals, re-readin
 logs, and remembering which agent works on what. This station turns that into a
 repeatable mission loop:
 
-- one **pilot** agent frames each mission, splits it into verifiable steps, dispatches
-  them and routes reviews;
-- each step is done by a separate **executor** agent in the project folder;
-- an independent **reviewer** agent (a different model) checks the result adversarially;
-- the **owner** only takes the reserved decisions (scope, merge, publication, extra
-  review cycles) and asks for a status in one sentence.
+- one **pilot** agent chooses the lightest useful organisation: it opens an ordinary Claude Code
+  session and leaves, or it runs a mission whose formalism follows the need;
+- in a mission, an **executor** does the work in the project folder: a separate Claude Code
+  session, or a native subagent of the pilot for a short task;
+- when an error would be serious, hidden or irreversible, an independent **reviewer** agent (a
+  different model) checks the result adversarially;
+- the **owner** gives a mandate that may cover several actions, keeps the reserved decisions
+  (scope, irreversible operations, production, extra review cycles) and asks for a status in one
+  sentence.
+
+Starting a Claude Code session yourself, without the pilot, stays a normal way to work.
 
 Everything needed to resume lives in plain files (TOML registries + Markdown artifacts),
 so a restarted agent, or a different one, picks up where the last one stopped.
-A target is measured: the owner's active time per mission stays ≤ 20 % of doing the work
-without the workflow (`bin/aw attention summary`).
+The owner is solicited only to advance the work, take a decision or unblock it.
 
 ## How it works
 
@@ -39,27 +43,27 @@ without the workflow (`bin/aw attention summary`).
  │     ├──► EXÉCUTION — <project>   Claude Code in the project folder        │
  │     │        writes code + report.md (Verdict:, Version: <sha>)           │
  │     ├──► REVUE — Codex           independent reviewer (rules: AGENTS.md)  │
- │     │        writes review-N.md (VERDICT:, findings, AC table)            │
+ │     │        writes reviews/review-N.md (VERDICT:, findings, AC)          │
  │     └──► REVUE SECOURS — Claude  fallback reviewer when Codex is out      │
  │  NOTIFICATIONS tab: bin/aw-watch → Herdr notification on new artifacts    │
  └───────────────────────────────────────────────────────────────────────────┘
         │ pointers + resume state                  │ artifacts
         ▼                                          ▼
  projects.local.toml / missions.local.toml   <project>/docs/missions/<date>-<slug>/
- state/*.local.toml (append-only ledgers)    mission.md, report.md, review-N.md
+ state/*.local.toml (append-only ledgers)    mission.md, report.md, reviews/review-N.md
 ```
 
 | Role | Who | Writes |
 |---|---|---|
 | Pilot | Claude Code session `pilotage`, started in this folder | `mission.md`, registries, decisions |
-| Executor | a **separate** Claude Code session in the project folder | code, `report.md` |
-| Reviewer | Codex session `review` (fallback: a fresh Claude Code session `review-claude`) | `review-N.md` only |
-| Arbiter | the owner | reserved decisions (scope, merge, publication, cycles beyond the cap) |
+| Executor | a **separate** Claude Code session in the project folder, or a native subagent for a short task | code, `report.md` when one is needed |
+| Reviewer | Codex session `review` (fallback: a fresh Claude Code session `review-claude`) | `reviews/review-N.md` only |
+| Arbiter | the owner | the mandate, and the reserved decisions (scope, irreversible operations, production, cycles beyond the cap) |
 
-Every executor and reviewer signals the pilot when its `report.md` / `review-N.md` is final, or
-when it is blocked: one `REPORT READY …`, `REVIEW READY …` or `BLOCKED …` line sent to the pilot
-terminal (Claude Code with `hc send`; Codex through the pre-approved `aw-review-signal`, installed
-from `bin/review-tools/` to `~/.local/libexec/agent-workflow/` outside the reviewer's writable
+In a mission, a separate Claude Code executor or reviewer session signals the pilot when its `report.md` /
+`review-N.md` is final, or when it is blocked: one `REPORT READY …`, `REVIEW READY …` or
+`BLOCKED …` line sent with `hc send`. For Codex the pilot watches the review file; when the brief
+asks for a signal, Codex uses the pre-approved `aw-review-signal`, never `hc send` (installed from `bin/review-tools/` to `~/.local/libexec/agent-workflow/` outside the reviewer's writable
 roots, which needs no approval prompt). `bin/aw-watch` stays an
 optional desktop notification.
 
@@ -80,7 +84,7 @@ The panels read only what the workflow writes: herdr-core terminal labels set by
 herdr-app/install.sh                          # install or update the layout and its mods
 bin/aw herdr pilot                            # in the pilot's terminal: register the only pilot
 bin/aw herdr focus <mission id>               # mission shown by the panels
-bin/aw herdr launch <name> --role worker --mission <id> --subject "<2-4 words>"
+bin/aw herdr launch <name> --role worker --mission <id> --model <model> --subject "<2-4 words>"
 bin/aw herdr launch review --role reviewer --mission <id> --subject "<2-4 words>"
 bin/aw herdr close <name>                     # close a worker's or reviewer's own tab
 bin/aw herdr status                           # who is who
@@ -245,7 +249,7 @@ schema:
 |---|---|---|
 | `projects.example.toml` | `projects.local.toml` | pilot, reviewers, projects, Herdr panes |
 | `missions.example.toml` | `missions.local.toml` | missions, steps, decisions, resume state |
-| `state/attention.example.toml` | `state/attention.local.toml` | owner's minutes and baselines |
+| `state/attention.example.toml` | `state/attention.local.toml` | owner's minutes (historical, optional) |
 
 `bin/aw` does not expand `~` or environment variables: use absolute paths.
 `state/transitions.local.toml` and `state/reviews.local.toml` are created by `bin/aw ack`
@@ -268,9 +272,7 @@ herdr agent start pilotage --kind claude --pane "$HERDR_PANE_ID" -- \
 herdr pane rename "$HERDR_PANE_ID" "PILOTAGE — Claude"
 # Reviewer (in another shell pane)
 herdr agent start review --kind codex --pane "$HERDR_PANE_ID" -- \
-  -C "$PWD" \
-  --sandbox workspace-write --ask-for-approval on-request \
-  -c sandbox_workspace_write.network_access=false -c check_for_update_on_startup=false
+  <argv printed by `bin/aw herdr launch review --role reviewer --mission <id> --dry-run`, after "codex">
 herdr pane rename "$HERDR_PANE_ID" "REVUE — Codex"
 ```
 
@@ -297,8 +299,6 @@ herdr pane run "$P" bin/aw-watch   # Herdr notification on each new report.md / 
 ```bash
 bin/aw check                 # registries + paths
 bin/aw point                 # what the pilot would report
-bin/aw attention summary     # the owner's minutes vs baseline
-bin/aw attention baseline <mission> <minutes> --basis "…"   # baseline at framing
 bin/aw herdr status          # Herdr App roles (exit 1 unless exactly one live pilot)
 herdr-app/install.sh --check # installed layout vs herdr-app/
 ```

@@ -16,6 +16,7 @@ import json
 import math
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -75,6 +76,8 @@ ARTIFACT_RE = re.compile(
 )
 VERSION_RE = re.compile(r"(?im)^(?:-\s*)?version\s*:\s*`?([0-9a-f]{7,64})")
 REVIEW_FILE_RE = re.compile(r"^review(?:-(\d+))?(-claude)?\.md$")
+REVIEW_DIR = "reviews"  # in the mission folder: the only project path a Codex reviewer may write
+REVIEW_SCRATCH = Path("/tmp/codex-review")  # same scratch as bin/review-tools (AGENTS.md rule 8)
 
 
 def now() -> str:
@@ -129,6 +132,19 @@ def missions() -> list[dict[str, Any]]:
 def mission_dir(m: dict[str, Any], projects: dict[str, dict[str, Any]]) -> Path:
     """Resolve a mission's artifact directory."""
     return Path(projects[m["project"]]["path"]) / m["dir"]
+
+
+def mission_artifacts(d: Path) -> list[Path]:
+    """Artifacts of a mission folder: its own files, then the reviews in its review-only folder."""
+    if not d.is_dir():
+        return []
+    out = [f for f in sorted(d.iterdir()) if f.is_file() and ARTIFACT_RE.match(f.name)]
+    reviews = d / REVIEW_DIR
+    if reviews.is_dir():
+        out += [
+            f for f in sorted(reviews.iterdir()) if f.is_file() and REVIEW_FILE_RE.match(f.name)
+        ]
+    return out
 
 
 def handled() -> dict[tuple[str, str], list[dict[str, Any]]]:
@@ -196,7 +212,6 @@ def cmd_check(_: argparse.Namespace) -> int:
     if not Path(pilot.get("folder", "")).is_dir():
         errors.append("pilot.folder missing or not a directory")
     projects = projects_by_id()
-    baselined = {b.get("mission") for b in load(ATTENTION).get("baselines", [])}
     for pid, p in projects.items():
         for key in ("path",):
             if not Path(p.get(key, "")).is_dir():
@@ -229,16 +244,6 @@ def cmd_check(_: argparse.Namespace) -> int:
                     errors.append(f"mission {mid} step {s['id']}: unknown dependency {dep}")
         if m.get("status") != "done" and not m.get("next_action"):
             warnings.append(f"mission {mid}: active without next_action")
-        day = mission_day(mid)
-        if (
-            m.get("status") != "done"
-            and day is not None
-            and day >= BASELINE_RULE_DAY
-            and mid not in baselined
-        ):
-            warnings.append(
-                f"mission {mid}: no attention baseline (bin/aw attention baseline {mid} <minutes>)"
-            )
         crit_ids: set[str] = set()
         for c in m.get("criteria", []):
             cid = c.get("id", "?")
@@ -285,14 +290,14 @@ def scan() -> dict[str, Any]:
         d = mission_dir(m, projects)
         registered_dirs.add(d.resolve())
         new = []
-        if d.is_dir():
-            for f in sorted(d.iterdir()):
-                if not f.is_file() or not ARTIFACT_RE.match(f.name):
-                    continue
-                info = classify(f, m.get("version_under_review", ""))
-                done = [t for t in idx.get((m["id"], f.name), []) if t["sha256"] == info["sha256"]]
-                if not done:
-                    new.append(info)
+        for f in mission_artifacts(d):
+            info = classify(f, m.get("version_under_review", ""))
+            info["artifact"] = str(f.relative_to(d))
+            done = [
+                t for t in idx.get((m["id"], info["artifact"]), []) if t["sha256"] == info["sha256"]
+            ]
+            if not done:
+                new.append(info)
         entry = {
             "id": m["id"],
             "project": m["project"],
@@ -524,7 +529,7 @@ def review_files(m: dict[str, Any], cycle: int, sha: str) -> list[dict[str, Any]
     """List finalized review files of a cycle whose Version matches the SHA."""
     out = []
     d = mission_dir(m, projects_by_id())
-    for f in sorted(d.glob("review*.md")):
+    for f in mission_artifacts(d):
         rm = REVIEW_FILE_RE.match(f.name)
         if not rm or int(rm.group(1) or 1) != cycle:
             continue
@@ -533,7 +538,7 @@ def review_files(m: dict[str, Any], cycle: int, sha: str) -> list[dict[str, Any]
         if vm and ver and (ver.group(1).startswith(sha) or sha.startswith(ver.group(1))):
             out.append(
                 {
-                    "artifact": f.name,
+                    "artifact": str(f.relative_to(d)),
                     "verdict": vm.group(1),
                     "reviewer_kind": "claude" if rm.group(2) else "codex",
                 }
@@ -791,6 +796,122 @@ def tab_label(role: str, kind: str, project: str, subject: str) -> str:
     return TAB_LABELS[(role, kind)].format(project=project, subject=subject).strip()
 
 
+def split_options(args: list[str], valued: dict[str, str]) -> list[tuple[str, str, list[str]]]:
+    """Group argv into (canonical option or "", value, original tokens).
+
+    `valued` maps each spelling of an option that takes a value to its canonical name; the forms
+    `--opt value`, `--opt=value`, `-o value` and `-ovalue` are recognised.
+    """
+    out: list[tuple[str, str, list[str]]] = []
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        name, eq, value = tok.partition("=")
+        if tok in valued and i + 1 < len(args):
+            out.append((valued[tok], args[i + 1], [tok, args[i + 1]]))
+            i += 2
+            continue
+        if eq and name in valued:
+            out.append((valued[name], value, [tok]))
+        elif tok[:2] in valued and not tok.startswith("--") and len(tok) > 2:
+            out.append((valued[tok[:2]], tok[2:], [tok]))
+        else:
+            out.append(("", tok, [tok]))
+        i += 1
+    return out
+
+
+MODEL_OPTIONS = {"--model": "model", "-m": "model"}
+
+
+def drop_model(args: list[str]) -> list[str]:
+    """argv without its model option."""
+    return [t for name, _, toks in split_options(args, MODEL_OPTIONS) if not name for t in toks]
+
+
+CODEX_OPTIONS = {
+    "-c": "config",
+    "--config": "config",
+    "-s": "sandbox",
+    "--sandbox": "sandbox",
+    "-a": "approval",
+    "--ask-for-approval": "approval",
+    "--add-dir": "add-dir",
+    "-C": "cd",
+    "--cd": "cd",
+    **MODEL_OPTIONS,
+}
+# All a reviewer's arguments may set. Anything else is refused: a new Codex option (the way
+# --approve-for-me appeared) must not widen the permissions unnoticed.
+CODEX_REVIEW_CONFIG = {
+    "check_for_update_on_startup",
+    "model",
+    "model_reasoning_effort",
+    "model_reasoning_summary",
+    "model_verbosity",
+}
+CODEX_REVIEW_FLAGS = {"--no-alt-screen", "--no-daemon"}
+# Older registry templates set these; `bin/aw` drops them there in favour of its own permissions.
+CODEX_LEGACY_CONFIG = {"sandbox_mode", "sandbox_workspace_write", "approval_policy"}
+
+
+def codex_review_args(args: list[str], extra: list[str], review_dir: Path) -> list[str]:
+    """Codex reviewer argv: reads everything, writes its review folder and scratch, asks the owner.
+
+    `args` come from the registry, `extra` from the launch; the last folder or model given wins.
+    Raises RuntimeError on anything that is not a known harmless option, except the older sandbox
+    options of a registry, which are dropped.
+    """
+    kept: list[str] = []
+    single: dict[str, list[str]] = {}
+    for given, source in ((args, "registry"), (extra, "launch")):
+        for name, value, toks in split_options(given, CODEX_OPTIONS):
+            key, _, val = (part.strip() for part in value.partition("="))
+            legacy = name in ("sandbox", "approval", "add-dir") or (
+                name == "config" and key.split(".")[0] in CODEX_LEGACY_CONFIG
+            )
+            if name in ("cd", "model"):
+                single[name] = toks
+            elif (name == "config" and key in CODEX_REVIEW_CONFIG) or (
+                not name and value in CODEX_REVIEW_FLAGS
+            ):
+                kept += toks
+            elif name == "config" and key == "approvals_reviewer" and val.strip("\"'") == "user":
+                continue  # set below
+            elif not (legacy and source == "registry"):
+                raise RuntimeError(
+                    f"{' '.join(toks)}: refused for a Codex reviewer ({source}); bin/aw fixes its "
+                    "permissions and the owner answers its requests"
+                )
+    if review_dir.is_symlink():
+        raise RuntimeError(f"{review_dir}: must be a real folder, not a link")
+    writable = {":root": "read", str(REVIEW_SCRATCH): "write", str(review_dir): "write"}
+    table = ",".join(f"{toml_str(k)}={toml_str(v)}" for k, v in writable.items())
+    # Codex merges profiles of the same name from every config file: a fresh name merges with none.
+    profile = f"aw-review-{secrets.token_hex(4)}"
+    return [
+        *(t for toks in single.values() for t in toks),
+        *kept,
+        "--ask-for-approval",
+        "on-request",
+        "-c",
+        'approvals_reviewer="user"',
+        "-c",
+        f'default_permissions="{profile}"',
+        "-c",
+        f"permissions.{profile}.filesystem={{{table}}}",
+        "-c",
+        f"permissions.{profile}.network.enabled=false",
+        "-c",
+        f"shell_environment_policy.set.TMPDIR={toml_str(str(REVIEW_SCRATCH))}",
+    ]
+
+
+def has_model(argv: list[str]) -> bool:
+    """Whether an agent argv names its model."""
+    return any(name for name, _, _ in split_options(argv, MODEL_OPTIONS))
+
+
 def launch_plan(
     m: dict[str, Any],
     projects: dict[str, dict[str, Any]],
@@ -799,8 +920,13 @@ def launch_plan(
     kind: str | None,
     cwd: str | None,
     extra: list[str],
+    model: str | None = None,
 ) -> dict[str, Any]:
-    """Resolve kind, folder and argv of a worker or reviewer from the registries."""
+    """Resolve kind, folder and argv of a worker or reviewer from the registries.
+
+    A Codex reviewer gets the review permissions of `codex_review_args`, whatever the registry says.
+    `model` replaces the registry's model.
+    """
     project = projects[m["project"]]
     if role == "worker":
         kind = kind or project.get("executor_default", "claude")
@@ -814,15 +940,13 @@ def launch_plan(
         )
         args = list(registry.get(section, {}).get("start_args", []))
     folder = cwd or m.get("worktree") or project["path"]
-    home = registry.get("reviewer", {}).get("cwd", "")
-    if (
-        role == "reviewer"
-        and kind == "codex"
-        and home
-        and not Path(folder).resolve().is_relative_to(Path(home).resolve())
-    ):
-        args += ["--add-dir", str(folder)]
-    return {"kind": kind, "folder": str(folder), "argv": [kind, *args, *extra]}
+    if model:
+        args = [*drop_model(args), "--model", model]
+    if role == "reviewer" and kind == "codex":
+        argv = codex_review_args(args, extra, mission_dir(m, projects) / REVIEW_DIR)
+    else:
+        argv = [*args, *extra]
+    return {"kind": kind, "folder": str(folder), "argv": [kind, *argv]}
 
 
 # What counts as "waiting for the owner" (CLAUDE.md §4c). The panels show these labels as is.
@@ -1001,10 +1125,8 @@ def ledger(path: Path, table: str, key: str) -> list[dict[str, Any]]:
     return rows
 
 
-ATTENTION_TARGET = 0.2  # owner's active time per mission ≤ 20 % of its baseline (CLAUDE.md §6)
-BASELINE_RULE_DAY = dt.date(
-    2026, 12, 18
-)  # « baseline at framing »: missions framed from this day on
+# Former objective (ADR 0008, retired by ADR 0017): only the historical charts still use it.
+ATTENTION_TARGET = 0.2
 SERIES_PROJECT_SLOTS = 6  # + « autres » + « hors registre » = 8 categorical slots
 OTHERS, OUTSIDE = "autres", "hors registre"
 OTHER_KIND = "other"  # a hand-edited kind outside ATTENTION_KINDS (`attention add` refuses them)
@@ -1724,7 +1846,16 @@ def herdr_launch(args: argparse.Namespace) -> int:
         print(f"FAIL unknown mission {args.mission}")
         return 2
     projects = projects_by_id()
-    plan = launch_plan(m, projects, load(PROJECTS), args.role, args.kind, args.cwd, args.extra)
+    try:
+        plan = launch_plan(
+            m, projects, load(PROJECTS), args.role, args.kind, args.cwd, args.extra, args.model
+        )
+    except RuntimeError as exc:
+        print(f"FAIL {exc}")
+        return 2
+    if plan["kind"] == "claude" and not has_model(plan["argv"]):
+        print("FAIL no model named: pass --model <model> or set it in the registry arguments")
+        return 2
     label = args.tab_label or tab_label(args.role, plan["kind"], m["project"], args.subject)
     terms = [] if args.dry_run else live_terminals()
     problems = name_conflicts(terms, args.name)
@@ -1749,6 +1880,9 @@ def herdr_launch(args: argparse.Namespace) -> int:
     if args.dry_run:
         print(json.dumps({"tab.new": request, "labels": labels}, ensure_ascii=False, indent=1))
         return 0
+    if args.role == "reviewer":
+        (mission_dir(m, projects) / REVIEW_DIR).mkdir(exist_ok=True)
+        REVIEW_SCRATCH.mkdir(mode=0o700, exist_ok=True)
     created = app_do("tab.new", request)
     term = created.get("terminal")
     if not term:
@@ -1867,6 +2001,7 @@ def add_herdr_parser(sub: Any) -> None:
     p.add_argument("--subject", default="", help="2-4 words for the tab label (CLAUDE.md §4a)")
     p.add_argument("--tab-label", help="full label instead of the computed one")
     p.add_argument("--kind", choices=["claude", "codex"])
+    p.add_argument("--model", help="agent model (alias or id); replaces the registry's")
     p.add_argument("--cwd", help="default: the mission worktree, else the project path")
     p.add_argument("--space", help="default: the pilot's space")
     p.add_argument("--dry-run", action="store_true")
@@ -1903,7 +2038,7 @@ def main() -> int:
     p.add_argument("--kind")
     p.add_argument("--cwd")
     p.set_defaults(func=cmd_agent_check)
-    p = sub.add_parser("attention", help="log or summarize human attention")
+    p = sub.add_parser("attention", help="historical ledger of the owner's minutes (optional)")
     p.add_argument("action", choices=["add", "summary", "baseline"])
     p.add_argument("mission", nargs="?")
     p.add_argument("kind", nargs="?")

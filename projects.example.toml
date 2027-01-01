@@ -14,8 +14,8 @@ kind = "claude"
 pane = "w1:p1"
 start_args = ["--permission-mode", "acceptEdits", "--allowedTools", "Bash(bin/aw:*)", "Bash(herdr:*)", "Bash(git -C:*)", "Bash(jq:*)"]
 label = "PILOTAGE — Claude"
-attention_budget_ratio = 0.20        # owner's active time per mission ≤ 20 % of the baseline
 correction_cycles_default = 2        # used when a project has no convention of its own
+# direct_sessions = "verified 2026-01-31"   # only once your global « Before Delivering or Publishing » rules are approved and a new session was seen following them (CLAUDE.md §1)
 
 [reviewer]
 label = "REVUE — Codex"
@@ -23,7 +23,7 @@ agent_name = "review"
 kind = "codex"
 herdr_workspace = "w1"
 cwd = "/path/to/agent-workflow"
-start_args = ["-C", "/path/to/agent-workflow", "--sandbox", "workspace-write", "--ask-for-approval", "on-request", "-c", "sandbox_workspace_write.network_access=false", "-c", "check_for_update_on_startup=false"]
+start_args = ["-C", "/path/to/agent-workflow", "-c", "check_for_update_on_startup=false"]   # bin/aw adds the permissions: writes only <mission>/reviews and /tmp/codex-review, no network, requests to the owner
 
 [fallback_reviewer]
 # Claude Code review relay: dedicated pane, fresh context per review, cwd = the mission's project.
@@ -47,7 +47,7 @@ artifact_convention = "laptop-bootstrap-v1"
 max_reviews = 3                      # = correction_cycles_default + 1
 executor_default = "claude"
 reviewer_default = "codex"
-executor_args = ["--permission-mode", "acceptEdits"]
+executor_args = ["--permission-mode", "acceptEdits"]   # no model here: choose it at launch (--model)
 notes = []
 
 [projects.herdr]

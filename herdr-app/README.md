@@ -377,6 +377,8 @@ The size lasts while the dialog is open.
   show estimated minutes; observed minutes are written beside them), entries whose mission is not
   in the registry, and the ratio to a baseline when one names a mission. Attention comes before
   the missions per project, so it is visible at 1366×768.
+- The 20 % objective is retired ([ADR 0017](../docs/adr/0017-proportionate-orchestration.md)): the
+  charts below stay for past data, and nothing new has to be recorded.
 - Attention charts, first after the counters (`attention.series`, computed by `bin/aw`; native
   `PathBuilder` + `window.paint_path` for the curve, div bars elsewhere; colours from the theme's
   `chart1`…`chart8` keys under Papier (no orange: orange means a decision), else the dataviz

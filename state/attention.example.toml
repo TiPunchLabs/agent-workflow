@@ -1,6 +1,6 @@
-# Owner's active attention. Copy to state/attention.local.toml (gitignored).
-# Entries are appended by `bin/aw attention add`; a baseline is recorded at framing with
-# `bin/aw attention baseline <mission> <minutes> --basis "…"` (one per mission; correct it by hand).
+# Owner's active attention: historical ledger, optional since ADR 0017 (no target, no baseline or
+# minutes to record). Copy to state/attention.local.toml (gitignored) to keep the past charts.
+# Still accepted: `bin/aw attention add` and `bin/aw attention baseline <mission> <minutes> --basis "…"`.
 # Counted: framing, exchanges, copy-paste, reviews, decisions, manual fixes, context recovery.
 # Not counted: compute or waiting time.
 # transitions.local.toml and reviews.local.toml need no example: bin/aw creates them
