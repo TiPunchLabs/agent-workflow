@@ -101,6 +101,11 @@ stays available as the theme `tipunch-ink`, pixel-identical to the previous vers
   only: a detached window already open keeps its look until « Détacher » runs again (a running
   window then follows the copied appearance at once; a theme pick applies when it next starts).
   With no `appearance` set anywhere, both windows follow the system setting live.
+  Their data follow the main window: every 3 s they read (never write) the main home's `view.json`,
+  for the space shown there, and `shared.json`, for the item open at « Détacher »
+  (`amw.detached.pick`); polling pauses while the window is hidden. If that space has neither a
+  pilot nor published data in its folder, they take the only space with a live pilot, else the only
+  one with a stopped pilot.
 - **Rollback.** Look only: pick `tipunch-ink` as above. Whole change:
   `git checkout baa9614 -- herdr-app && herdr-app/install.sh` (the base before Papier). The
   restored layouts name `ink` again and win over the stored picks; the leftover `themes/*.json`
@@ -481,8 +486,9 @@ it, and write a new mod only for what is missing. A mod reads `.amw-herdr.json` 
 - They never rename tabs or write files. `bin/aw herdr pilot` names the pilot's tab once.
 - The Attention Center records no answer and changes no decision: the owner answers in the
   pilot's terminal, the pilot updates the registry. Its only commands are `agent.focus`,
-  `layout.show`, `layout.select`, `closeOverlay`, the `amw.selected` selection and clearing
-  `amw.attention.pick` (the decision another caller asked it to show). These navigation steps are
+  `layout.show`, `layout.select`, `closeOverlay`, the `amw.selected` selection, clearing
+  `amw.attention.pick` (the decision another caller asked it to show) and, at « Détacher »,
+  `amw.detached.pick` (the item its detached window opens on). These navigation steps are
   exported by `shared/amw.js` (`focusPilotCommand`, `focusAgentCommand`, `contextCommands`,
   `selectMissionWrite`, `pickDecisionWrite`, `runCommands`) for reuse; a test checks
   that every `tp-*` `run()` is a navigation command and that only `tp-brand` notifies.

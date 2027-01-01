@@ -4,7 +4,8 @@ import {agents, spaces, terminals, readTextFile, theme, settings, props, closeOv
 import * as host from "herdr";
 import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, followData, statsView, chartMode, chartColors,
   chartNoteInk, role, typeFor, typeset, control, frNum, markTop as boxTop, chartsLayout,
-  dialogBox, dialogSizeButtons, resizableDialog, STATS_MOD, isDetached, launchWindow, handoffToMain} from "./amw.js";
+  dialogBox, dialogSizeButtons, resizableDialog, STATS_MOD, isDetached, launchWindow, handoffToMain,
+  followMain, mainWindowState, detachedSpace, detachedHint} from "./amw.js";
 
 /*
  * AMW statistics (S4, F04/F05): a dialog opened by `mod.open {name: "tp-stats"}` from the palette
@@ -19,8 +20,9 @@ const PLOT_H = 140, AXIS_W = 48, PLOT_PAD = 28;
 // Chart widths follow the dialog's size preset; set at the start of each render (one dialog at a time).
 let PLOT_W = 600, STACK_W = 400, CHART_BAR_W = 220;
 
-function current() {
-  const space = spaces().find(s => s.active);
+/** The space read and its data root. `main`: a detached window's mainWindowState(), null in the main window. */
+function current(main = null) {
+  const space = main ? detachedSpace(spaces(), terminals(), main) : spaces().find(s => s.active);
   const r = space ? roster(terminals(), agents(), space.id) : null;
   return {space, r, root: r ? dataRoot(r, space) : ""};
 }
@@ -268,8 +270,10 @@ export default class Stats extends View {
     this.guard = loadGuard();
     // Its own OS window (mission 2026-12-18-attention-float): read-only, actions only toward the main window.
     this.detached = isDetached(props());
+    this.main = this.detached ? mainWindowState(null, null) : null;
     if (host.checking?.()) return;
-    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-stats");
+    this.life = followData(host, cx, () => current(this.main).root, cx => { this.dirty = true; cx.notify(); }, "tp-stats");
+    if (this.detached) followMain(host, cx, STATS_MOD, this.life, spaces, (main, cx) => { this.main = main; cx.notify(); });
     // Ages (« il y a N j ») move with the clock: one redraw a minute while open (cancellable timer).
     cx.spawn(async cx => {
       for (;;) {
@@ -286,7 +290,7 @@ export default class Stats extends View {
   }
 
   sync(cx) {
-    const {root} = current();
+    const {root} = current(this.main);
     if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, ""]))) return;
     this.dirty = false;
     guardedRefresh(this.guard, this.state, JSON.stringify([root, ""]),
@@ -376,7 +380,7 @@ export default class Stats extends View {
     const t = theme();
     TY = typeFor(settings().theme);
     const kit = {...KIT, type: TY};
-    const {space, r, root} = current();
+    const {space, r, root} = current(this.main);
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
     const data = state?.data || null;
     const v = statsView(data, Date.now());
@@ -403,10 +407,12 @@ export default class Stats extends View {
         }))
         .child(action(t, "close", "×", () => closeOverlay(overlay)));
     }
+    const hint = this.detached ? detachedHint(r, terminals(), spaces()) : "";
     let body;
     if (!space) body = text("Ouvrir un espace.", 14, t.muted);
     else if (!state) body = text(root ? "Lecture…" : "Aucun pilote : pas de données.", 14, t.muted);
     else if (state.error) body = text(state.error, 13, TY ? role(t, "danger") : t.muted);
+    else if (v.state === "absent" && hint) body = text(hint, 14, t.muted);
     else if (v.state === "absent") body = text("Aucune donnée publiée. Dans le terminal du pilote : bin/aw herdr publish.", 14, t.muted);
     else if (v.state === "old") body = text("Statistiques indisponibles : données publiées par un bin/aw sans bloc stats. Dans le terminal du pilote : bin/aw herdr publish.", 14, t.muted);
     else if (v.state === "error") body = text("Statistiques indisponibles : " + v.reason, 14, t.muted);

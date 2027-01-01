@@ -6,6 +6,7 @@ import {roster, dataRoot, loadMission, loadGuard, guardedRefresh, attentionView,
   attentionKey, waitText, agentStateText, decisionDetail, missingLine, parseKeys, keysSlot, followData,
   PICK_KEY, focusPilotCommand, focusAgentCommand, contextCommands, selectMissionWrite, runCommands,
   copyableId, COPIED_MS, dialogBox, dialogSizeButtons, resizableDialog, ATTENTION_MOD, isDetached, launchWindow, handoffToMain,
+  followMain, mainWindowState, detachedSpace, detachedHint, DETACH_PICK_KEY, detachPick,
   role, typeFor, typeset, control, needsDecision, DECISION_KINDS} from "./amw.js";
 
 /*
@@ -29,8 +30,9 @@ function paint(path, color) {
 const KIT = {div, h_flex, v_flex, PathBuilder, paint, closeOverlay};
 const TICK_MS = 60000;
 
-function current() {
-  const space = spaces().find(s => s.active);
+/** The space read and its data root. `main`: a detached window's mainWindowState(), null in the main window. */
+function current(main = null) {
+  const space = main ? detachedSpace(spaces(), terminals(), main) : spaces().find(s => s.active);
   const r = space ? roster(terminals(), agents(), space.id) : null;
   return {space, r, root: r ? dataRoot(r, space) : ""};
 }
@@ -82,8 +84,15 @@ export default class AttentionCenter extends View {
     this.keys = [];
     // Its own OS window (mission 2026-12-18-attention-float): read-only, actions only toward the main window.
     this.detached = isDetached(props());
+    this.main = this.detached ? mainWindowState(null, null) : null;
     if (host.checking?.()) return;
-    this.life = followData(host, cx, () => current().root, cx => { this.dirty = true; cx.notify(); }, "tp-attention");
+    this.life = followData(host, cx, () => current(this.main).root, cx => { this.dirty = true; cx.notify(); }, "tp-attention");
+    if (this.detached) followMain(host, cx, ATTENTION_MOD, this.life, spaces, (main, cx) => {
+      // A new « Détacher » shows the item read there; « ← Liste » stays possible afterwards.
+      if (main.at !== this.main.at) this.pick = main.pick;
+      this.main = main;
+      cx.notify();
+    });
     // Wait durations move with the clock: one redraw a minute while open (cancellable timer, AC-P4).
     cx.spawn(async cx => {
       for (;;) {
@@ -127,7 +136,7 @@ export default class AttentionCenter extends View {
   }
 
   sync(cx) {
-    const {root} = current();
+    const {root} = current(this.main);
     if (!cx || (!this.dirty && this.state?.key === JSON.stringify([root, ""]))) return;
     this.dirty = false;
     guardedRefresh(this.guard, this.state, JSON.stringify([root, ""]),
@@ -176,6 +185,7 @@ export default class AttentionCenter extends View {
 
   /** « Détacher »: the center's own OS window starts (or stays, if it runs), then the dialog closes. */
   detach() {
+    setShared(DETACH_PICK_KEY, detachPick(this.pick));
     launchWindow(host, "detach", ATTENTION_MOD).catch(() => {});
     this.close_();
   }
@@ -285,7 +295,7 @@ export default class AttentionCenter extends View {
     TY = typeFor(settings().theme);
     const kit = {...KIT, type: TY};
     const now = Date.now();
-    const {space, r, root} = current();
+    const {space, r, root} = current(this.main);
     const state = this.state?.key === JSON.stringify([root, ""]) ? this.state : null;
     const data = state?.data || null;
     const view = attentionView(data, "", r ? r.members : []);
@@ -317,10 +327,12 @@ export default class AttentionCenter extends View {
         .child(action(t, "detach", "Détacher ↗", () => this.detach()))
         .child(action(t, "close", "×", () => this.close_()));
     }
+    const hint = this.detached ? detachedHint(r, terminals(), spaces()) : "";
     let body;
     if (!space) body = text("Ouvrir un espace.", 14, t.muted);
     else if (!state) body = text(root ? "Lecture…" : "Aucun pilote : pas de données.", 14, t.muted);
     else if (state.error) body = text(state.error, 13, TY ? role(t, "danger") : t.muted);
+    else if (!data && hint) body = text(hint, 14, t.muted);
     else if (!data) body = text("Aucune donnée publiée (" + root + "/.amw-herdr.json absent). Dans le terminal du pilote : bin/aw herdr publish.", 14, t.muted);
     else if (view.outdated) body = text(view.summary, 14, t.muted);
     else if (this.pick) body = this.decision(t, view.items.find(i => attentionKey(i) === this.pick), data, r, now);

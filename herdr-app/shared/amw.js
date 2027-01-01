@@ -1364,6 +1364,95 @@ export async function handoffToMain(host, mod) {
 export const isDetached = p => p?.detached === true;
 
 /*
+ * What a detached window takes from the main one (mission 2027-01-01-detached-window-empty). It is
+ * another herdr-app run, with its own selected space: followed alone, that space may hold no pilot, so
+ * no data. It therefore reads, never writes, two files Herdr keeps in the main home: view.json
+ * (`active`: the space shown there) and shared.json (DETACH_PICK_KEY: the item open at « Détacher »).
+ */
+
+/** UI state the main window writes at « Détacher »: detachPick(). `at` tells a new request from one already shown. */
+export const DETACH_PICK_KEY = "amw.detached.pick";
+
+/** The value of DETACH_PICK_KEY: the attentionKey() being read, "" for the list. */
+export function detachPick(pick, at = Date.now()) {
+  return {pick: String(pick || ""), at};
+}
+
+/** {space, pick, at} from the texts of the main home's view.json and shared.json; an unreadable one keeps `last`. */
+export function mainWindowState(viewText, sharedText, last = {space: "", pick: "", at: 0}) {
+  const parse = text => { try { return JSON.parse(text) || {}; } catch { return {}; } };
+  const active = parse(viewText).active;
+  const asked = parse(sharedText)[DETACH_PICK_KEY];
+  const valid = typeof asked?.pick === "string" && typeof asked?.at === "number";
+  return {
+    space: typeof active === "string" && active ? active : last.space,
+    pick: valid ? asked.pick : last.pick,
+    at: valid ? asked.at : last.at,
+  };
+}
+
+/**
+ * Keeps a detached window's mainWindowState() current: read at once, then every POLL_MS while visible.
+ * `published`: the folder of the main window's space (`listOf()`: spaces()) holds a data file, which
+ * the main window shows even without a pilot label. An unreadable file counts: the error is shown there.
+ */
+export function followMain(host, cx, mod, life, listOf, changed) {
+  if (host.checking?.()) return;
+  const home = mainHomeOf(host.appHome(), mod);
+  if (!home) return;
+  cx.spawn(async cx => {
+    let last;
+    for (let first = true; !life.dead; first = false) {
+      if (first || host.window?.()?.visible !== false) {
+        const texts = [];
+        for (const file of ["/view.json", "/shared.json"]) {
+          try { texts.push(await life.wait(host.readTextFile(home + file), null)); } catch { texts.push(null); }
+          if (life.dead) return;
+        }
+        const next = mainWindowState(texts[0], texts[1], last);
+        const folder = dataRoot({root: ""}, (listOf() || []).find(s => s.id === next.space));
+        next.published = false;
+        if (folder) {
+          try { next.published = await life.wait(host.readTextFile(folder + "/" + DATA_FILE), null) != null; } catch { next.published = true; }
+          if (life.dead) return;
+        }
+        if (JSON.stringify(next) !== JSON.stringify(last)) changed(next, cx);
+        last = next;
+      }
+      await life.sleep(cx, POLL_MS);
+    }
+  });
+}
+
+/**
+ * The space a detached window reads, from `main` (followMain()): the main window's when it has a pilot
+ * label (live, stopped or several) or published data, so the same answer as there; else the only
+ * space with a live pilot, else the only one with a stopped pilot, else the main window's or its own.
+ * Two candidates are never told apart by a guess.
+ */
+export function detachedSpace(list, terms, main) {
+  const all = list || [];
+  const followed = all.find(s => s.id === main?.space);
+  if (followed && main.published) return followed;
+  const shown = followed || all.find(s => s.active) || null;
+  const problem = s => roster(terms, [], s.id).problem;
+  if (shown && problem(shown) !== "none") return shown;
+  const live = all.filter(s => [null, "multiple"].includes(problem(s)));
+  const found = live.length ? live : all.filter(s => problem(s) === "stale");
+  return found.length === 1 ? found[0] : shown;
+}
+
+/** Why a detached window has no data, and what to do; "" when a pilot is there (its file is missing). */
+export function detachedHint(r, terms, list) {
+  if (!r?.problem) return "";
+  const withPilot = (list || []).filter(s => roster(terms, [], s.id).problem !== "none");
+  if (r.problem === "none" && withPilot.length > 1) {
+    return "Plusieurs espaces ont un pilote : dans la fenêtre principale, afficher l'espace voulu. Cette fenêtre le suivra.";
+  }
+  return pilotHint(r);
+}
+
+/*
  * Papier themes (mission 2026-12-18-amw-papier, PD-1). Colours come from theme() only: a role is
  * the theme's own key when the theme defines it (themes/papier-*.json carry the AMW roles), else
  * the native name below. The fallbacks reproduce the historical look under themes/tipunch-ink.json
